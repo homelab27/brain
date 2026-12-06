@@ -12,6 +12,8 @@ mod brains;
 mod code;
 mod code_graph;
 mod context;
+mod curator;
+mod doctor;
 mod graph;
 mod knowledge;
 mod review;

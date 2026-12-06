@@ -98,6 +98,18 @@ pub struct SymbolSearchParams {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct DoctorParams {
+    pub brain: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct CuratorListParams {
+    pub brain: Option<String>,
+    pub status: Option<String>,
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct ContextParams {
     pub task: String,
     pub brain: Option<String>,
@@ -336,6 +348,52 @@ impl BrainServer {
             .search_symbols(&brain, &params.query, params.limit.unwrap_or(20))
             .map_err(internal)?;
         success_json(&hits)
+    }
+
+    #[tool(description = "Ejecuta el Doctor y devuelve sus hallazgos")]
+    fn doctor_run(
+        &self,
+        Parameters(params): Parameters<DoctorParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let report = storage.run_doctor(&brain).map_err(internal)?;
+        success_json(&report)
+    }
+
+    #[tool(description = "Devuelve el último informe del Doctor")]
+    fn doctor_report(
+        &self,
+        Parameters(params): Parameters<DoctorParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let report = storage.latest_doctor_report(&brain).map_err(internal)?;
+        success_json(&report)
+    }
+
+    #[tool(description = "Ejecuta el Curator y genera propuestas de mantenimiento")]
+    fn curator_run(
+        &self,
+        Parameters(params): Parameters<DoctorParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let proposals = storage.run_curator(&brain).map_err(internal)?;
+        success_json(&proposals)
+    }
+
+    #[tool(description = "Lista las propuestas pendientes del Curator")]
+    fn curator_proposals(
+        &self,
+        Parameters(params): Parameters<CuratorListParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let proposals = storage
+            .list_curator_proposals(&brain, params.status.as_deref(), params.limit.unwrap_or(20))
+            .map_err(internal)?;
+        success_json(&proposals)
     }
 
     #[tool(description = "Construye un Context Pack acotado para una tarea")]

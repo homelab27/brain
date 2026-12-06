@@ -4,6 +4,7 @@ use uuid::Uuid;
 
 pub mod context;
 pub mod error;
+pub mod governance;
 pub mod graph;
 pub mod knowledge;
 pub mod model;
@@ -15,6 +16,7 @@ pub use context::{
     ContextExclusion, ContextItem, ContextPack, ContextPackInfo, ContextRequest, estimate_tokens,
 };
 pub use error::BrainError;
+pub use governance::{AuditEvent, CuratorProposal, DoctorFinding, DoctorReport};
 pub use graph::{CodeGraphStats, CommitGraphStats, CommitInfo, GraphImpactNode};
 pub use knowledge::{
     CorrectionDetail, DecisionDetail, DiscoveryDetail, GraphNeighbor, GraphStats, ItemSource,

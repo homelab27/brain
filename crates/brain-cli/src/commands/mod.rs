@@ -5,6 +5,7 @@ mod code;
 mod context;
 mod export;
 mod frontmatter;
+mod governance;
 mod import;
 mod items;
 mod session;
@@ -22,6 +23,9 @@ pub use code::{
 };
 pub use context::{ContextCommand, run_context};
 pub use export::export;
+pub use governance::{
+    AuditCommand, CuratorCommand, DoctorCommand, run_audit, run_curator, run_doctor,
+};
 pub use import::import;
 pub use items::{ItemCommand, SourceCommand, TagCommand, run_item, run_source, run_tag};
 pub use session::{SessionCommand, run_session};

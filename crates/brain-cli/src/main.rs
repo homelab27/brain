@@ -242,6 +242,21 @@ enum Command {
         #[command(subcommand)]
         command: commands::JobsCommand,
     },
+    /// Diagnóstico de integridad del conocimiento
+    Doctor {
+        #[command(subcommand)]
+        command: commands::DoctorCommand,
+    },
+    /// Propuestas de mantenimiento del conocimiento
+    Curator {
+        #[command(subcommand)]
+        command: commands::CuratorCommand,
+    },
+    /// Consulta la auditoría
+    Audit {
+        #[command(subcommand)]
+        command: commands::AuditCommand,
+    },
     /// Construye y consulta Context Packs
     Context {
         #[command(subcommand)]
@@ -549,6 +564,18 @@ fn main() -> anyhow::Result<()> {
         Command::Jobs { command } => {
             let brain = require_brain(&brain_key)?;
             commands::run_jobs(&storage, &brain, command)?;
+        }
+        Command::Doctor { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_doctor(&storage, &brain, command)?;
+        }
+        Command::Curator { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_curator(&storage, &brain, command)?;
+        }
+        Command::Audit { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_audit(&storage, &brain, command)?;
         }
         Command::Context { command } => {
             let brain = require_brain(&brain_key)?;
