@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 exclude = ["apps/desktop/src-tauri"]
-members = ["crates/brain-core", "crates/brain-storage", "crates/brain-cli", "crates/brain-mcp", "crates/brain-tui", "crates/brain-api", "crates/brain-scanner", "crates/brain-git"]
+members = ["crates/brain-core", "crates/brain-storage", "crates/brain-cli", "crates/brain-mcp", "crates/brain-tui", "crates/brain-api", "crates/brain-scanner", "crates/brain-git", "crates/brain-llm"]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,6 +15,7 @@ assert_cmd = "2.2.2"
 brain-core = { path = "crates/brain-core" }
 brain-mcp = { path = "crates/brain-mcp" }
 brain-git = { path = "crates/brain-git" }
+brain-llm = { path = "crates/brain-llm" }
 brain-scanner = { path = "crates/brain-scanner" }
 brain-api = { path = "crates/brain-api" }
 brain-tui = { path = "crates/brain-tui" }
@@ -28,6 +29,7 @@ sha2 = "0.11.3"
 http-body-util = "0.1.5"
 ignore = "0.4.35"
 ratatui = "0.30.2"
+reqwest = { version = "0.13.5", default-features = false, features = ["blocking", "json", "rustls"] }
 rmcp = { version = "3.12.1", features = ["server", "macros", "transport-io", "schemars"] }
 serde_yaml_ng = "0.10.0"
 tempfile = "3.27.0"

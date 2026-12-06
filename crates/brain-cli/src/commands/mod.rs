@@ -5,6 +5,7 @@ mod code;
 mod context;
 mod export;
 mod frontmatter;
+mod generation;
 mod governance;
 mod import;
 mod items;
@@ -23,6 +24,7 @@ pub use code::{
 };
 pub use context::{ContextCommand, run_context};
 pub use export::export;
+pub use generation::{GenerateCommand, LlmCommand, run_generate, run_llm};
 pub use governance::{
     AuditCommand, CuratorCommand, DoctorCommand, run_audit, run_curator, run_doctor,
 };

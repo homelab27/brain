@@ -21,6 +21,29 @@ pub struct Config {
     pub default_brain: Option<String>,
     pub backup_retention_days: u32,
     pub telemetry: bool,
+    pub llm: LlmConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LlmConfig {
+    pub mode: String,
+    pub provider: String,
+    pub model: String,
+    pub base_url: String,
+    pub api_key_env: String,
+}
+
+impl Default for LlmConfig {
+    fn default() -> Self {
+        Self {
+            mode: "disabled".into(),
+            provider: String::new(),
+            model: String::new(),
+            base_url: String::new(),
+            api_key_env: "BRAIN_LLM_API_KEY".into(),
+        }
+    }
 }
 
 impl Default for Config {
@@ -30,6 +53,7 @@ impl Default for Config {
             default_brain: None,
             backup_retention_days: 30,
             telemetry: false,
+            llm: LlmConfig::default(),
         }
     }
 }

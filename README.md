@@ -13,7 +13,7 @@ Infraestructura de conocimiento local-first, multiproyecto y multiagente. Centra
 
 ## Estado
 
-Fases 0-10 completadas (2026-12-06): workspace, SQLite v4, memoria, búsqueda BM25, MCP, portabilidad, backups, wiki, cards con revisión, grafos, TUI, API, escritorio, scanner, Git Sync, Context Engine, Doctor, Curator y auditoría.
+Fases 0-10 completadas, incluida la Fase 8 LLM Engine (2026-12-06): workspace, SQLite v4, memoria, BM25, MCP, portabilidad, backups, wiki, cards, grafos, TUI, API, escritorio, scanner, Git Sync, Context Engine, Doctor, Curator, auditoría y generación LLM.
 
 ```bash
 brain create "Homelab 27" --kind infrastructure
@@ -34,6 +34,10 @@ brain --brain homelab-27 doctor run
 brain --brain homelab-27 curator run
 brain --brain homelab-27 curator list
 brain --brain homelab-27 audit list
+brain llm status
+brain --brain homelab-27 generate wiki "documentar la API"
+brain --brain homelab-27 generate submit <job> --file items.json
+brain --brain homelab-27 generate list
 brain --brain homelab-27 files
 brain tui
 brain serve --addr 127.0.0.1:8787

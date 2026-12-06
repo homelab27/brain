@@ -242,6 +242,16 @@ enum Command {
         #[command(subcommand)]
         command: commands::JobsCommand,
     },
+    /// Genera wiki/cards y gestiona jobs de generación
+    Generate {
+        #[command(subcommand)]
+        command: commands::GenerateCommand,
+    },
+    /// Estado del motor LLM
+    Llm {
+        #[command(subcommand)]
+        command: commands::LlmCommand,
+    },
     /// Diagnóstico de integridad del conocimiento
     Doctor {
         #[command(subcommand)]
@@ -564,6 +574,13 @@ fn main() -> anyhow::Result<()> {
         Command::Jobs { command } => {
             let brain = require_brain(&brain_key)?;
             commands::run_jobs(&storage, &brain, command)?;
+        }
+        Command::Generate { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_generate(&storage, &brain, command, &config.llm)?;
+        }
+        Command::Llm { command } => {
+            commands::run_llm(&config.llm, command)?;
         }
         Command::Doctor { command } => {
             let brain = require_brain(&brain_key)?;

@@ -14,6 +14,7 @@ mod code_graph;
 mod context;
 mod curator;
 mod doctor;
+mod generation;
 mod graph;
 mod knowledge;
 mod review;

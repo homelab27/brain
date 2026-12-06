@@ -102,7 +102,7 @@ pub fn run_context(storage: &Storage, brain: &str, command: ContextCommand) -> R
     Ok(())
 }
 
-fn parse_budget(value: &str) -> Result<u32> {
+pub(crate) fn parse_budget(value: &str) -> Result<u32> {
     let value = value.trim().to_lowercase();
     let parsed = if let Some(number) = value.strip_suffix('k') {
         number.parse::<u32>()? * 1000

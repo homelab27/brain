@@ -3,7 +3,9 @@
 use std::path::PathBuf;
 
 use anyhow::Result;
-use brain_core::{ContextRequest, ItemSource, ItemStatus, KnowledgeType, SessionSummaryInput};
+use brain_core::{
+    ContextRequest, GeneratedItem, ItemSource, ItemStatus, KnowledgeType, SessionSummaryInput,
+};
 use brain_storage::{ItemDetails, NewItem, SearchOptions, Storage};
 use rmcp::{
     ErrorData as McpError, ServerHandler, ServiceExt,
@@ -12,6 +14,7 @@ use rmcp::{
     schemars, tool, tool_handler, tool_router,
 };
 use serde::Deserialize;
+use serde_json::json;
 
 #[derive(Clone)]
 pub struct BrainServer {
@@ -95,6 +98,43 @@ pub struct SymbolSearchParams {
     pub query: String,
     pub brain: Option<String>,
     pub limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct PrepareGenerationParams {
+    pub kind: String,
+    pub task: String,
+    pub brain: Option<String>,
+    pub budget_tokens: Option<u32>,
+    pub include_code: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct SubmitGenerationParams {
+    pub job: String,
+    pub brain: Option<String>,
+    pub items: Vec<SubmitItem>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct SubmitItem {
+    pub kind: String,
+    pub title: String,
+    pub slug: Option<String>,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    pub card_type: Option<String>,
+    pub priority: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct JobParams {
+    pub job: String,
+    pub brain: Option<String>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -348,6 +388,78 @@ impl BrainServer {
             .search_symbols(&brain, &params.query, params.limit.unwrap_or(20))
             .map_err(internal)?;
         success_json(&hits)
+    }
+
+    #[tool(description = "Prepara un job de generación con contexto y schema")]
+    fn generation_prepare(
+        &self,
+        Parameters(params): Parameters<PrepareGenerationParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let (job, context) = storage
+            .prepare_generation(
+                &brain,
+                &params.kind,
+                &params.task,
+                params.budget_tokens.unwrap_or(6000),
+                params.include_code.unwrap_or(true),
+            )
+            .map_err(internal)?;
+        success_json(&json!({"job": job, "context": context}))
+    }
+
+    #[tool(description = "Entrega items generados para un job de generación")]
+    fn generation_submit(
+        &self,
+        Parameters(params): Parameters<SubmitGenerationParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let items: Vec<GeneratedItem> = params
+            .items
+            .into_iter()
+            .map(|item| GeneratedItem {
+                kind: item.kind,
+                title: item.title,
+                slug: item.slug,
+                summary: item.summary,
+                content: item.content,
+                tags: item.tags,
+                card_type: item.card_type,
+                priority: item.priority,
+            })
+            .collect();
+        let job = storage
+            .submit_generation(&brain, &params.job, &items)
+            .map_err(internal)?;
+        success_json(&job)
+    }
+
+    #[tool(description = "Consulta el estado de un job de generación")]
+    fn generation_status(
+        &self,
+        Parameters(params): Parameters<JobParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let job = storage
+            .get_generation_job(&brain, &params.job)
+            .map_err(internal)?;
+        success_json(&job)
+    }
+
+    #[tool(description = "Cancela un job de generación pendiente")]
+    fn generation_cancel(
+        &self,
+        Parameters(params): Parameters<JobParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let job = storage
+            .cancel_generation(&brain, &params.job)
+            .map_err(internal)?;
+        success_json(&job)
     }
 
     #[tool(description = "Ejecuta el Doctor y devuelve sus hallazgos")]
