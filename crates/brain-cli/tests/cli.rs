@@ -18,7 +18,7 @@ fn init_creates_layout_and_permissions() {
         .arg("init")
         .assert()
         .success()
-        .stdout(contains("schema v2"));
+        .stdout(contains("schema v3"));
 
     for sub in [
         "attachments",
@@ -38,7 +38,7 @@ fn init_creates_layout_and_permissions() {
         .arg("status")
         .assert()
         .success()
-        .stdout(contains("Schema: v2"))
+        .stdout(contains("Schema: v3"))
         .stdout(contains("Brains: 0 activos / 0 totales"));
 
     #[cfg(unix)]

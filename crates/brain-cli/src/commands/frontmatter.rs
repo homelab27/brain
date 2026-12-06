@@ -7,6 +7,7 @@ pub struct FrontMatter {
     pub brain: Option<String>,
     #[serde(rename = "type")]
     pub kind: Option<String>,
+    pub card_type: Option<String>,
     pub slug: Option<String>,
     pub title: Option<String>,
     pub summary: Option<String>,

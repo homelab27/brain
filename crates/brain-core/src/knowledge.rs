@@ -142,6 +142,15 @@ string_enum!(
     }
 );
 
+string_enum!(
+    #[serde(rename_all = "snake_case")]
+    ReviewStatus {
+        Pending => "pending",
+        Approved => "approved",
+        Rejected => "rejected",
+    }
+);
+
 #[allow(clippy::derivable_impls)]
 impl Default for Priority {
     fn default() -> Self {
@@ -178,6 +187,7 @@ pub struct KnowledgeItem {
     pub id: String,
     pub brain_id: String,
     pub kind: KnowledgeType,
+    pub card_type: Option<String>,
     pub slug: String,
     pub title: String,
     pub summary: String,
@@ -270,4 +280,32 @@ pub struct DiscoveryDetail {
     pub item_id: String,
     pub evidence: String,
     pub confidence: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ReviewRequest {
+    pub id: String,
+    pub brain_id: String,
+    pub item_id: Option<String>,
+    pub status: ReviewStatus,
+    pub requested_by: Option<String>,
+    pub resolved_by: Option<String>,
+    pub resolved_at: Option<String>,
+    pub notes: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GraphNeighbor {
+    pub id: String,
+    pub title: String,
+    pub kind: KnowledgeType,
+    pub relation: String,
+    pub depth: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GraphStats {
+    pub nodes: i64,
+    pub edges: i64,
 }

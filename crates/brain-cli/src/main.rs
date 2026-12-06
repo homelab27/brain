@@ -163,6 +163,26 @@ enum Command {
         #[command(subcommand)]
         command: commands::SessionCommand,
     },
+    /// Gestiona la wiki manual
+    Wiki {
+        #[command(subcommand)]
+        command: commands::WikiCommand,
+    },
+    /// Gestiona Knowledge Cards y su revisión
+    Card {
+        #[command(subcommand)]
+        command: commands::CardCommand,
+    },
+    /// Consulta revisiones
+    Review {
+        #[command(subcommand)]
+        command: commands::ReviewCommand,
+    },
+    /// Consulta el grafo de conocimiento
+    Graph {
+        #[command(subcommand)]
+        command: commands::GraphCommand,
+    },
     /// Exporta un brain a Markdown o ZIP
     Export {
         out: PathBuf,
@@ -396,6 +416,22 @@ fn main() -> anyhow::Result<()> {
         Command::Session { command } => {
             let brain = require_brain(&brain_key)?;
             commands::run_session(&storage, &brain, command)?;
+        }
+        Command::Wiki { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_wiki(&storage, &brain, command)?;
+        }
+        Command::Card { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_card(&storage, &brain, command)?;
+        }
+        Command::Review { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_review(&storage, &brain, command)?;
+        }
+        Command::Graph { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_graph(&storage, &brain, command)?;
         }
         Command::Export { out, zip } => {
             let brain = require_brain(&brain_key)?;

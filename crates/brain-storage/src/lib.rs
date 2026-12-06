@@ -9,7 +9,9 @@ use rusqlite::{Connection, params};
 
 mod backup;
 mod brains;
+mod graph;
 mod knowledge;
+mod review;
 mod sessions;
 
 pub use backup::verify_integrity;
@@ -21,6 +23,10 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (
         2,
         include_str!("../../../migrations/0002_knowledge_memory.sql"),
+    ),
+    (
+        3,
+        include_str!("../../../migrations/0003_cards_and_reviews.sql"),
     ),
 ];
 

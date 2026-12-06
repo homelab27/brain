@@ -4,7 +4,7 @@ use brain_core::{
 };
 use rusqlite::{OptionalExtension, params};
 
-use super::ensure_tag;
+use super::{ensure_tag, upsert_graph_node};
 use crate::{Storage, storage_err};
 
 pub struct NewSource<'a> {
@@ -134,23 +134,61 @@ impl Storage {
         }
         let metadata = serde_json::json!({}).to_string();
         let id = new_id();
-        self.connection()
-            .execute(
-                "INSERT INTO knowledge_relations
-                 (id, brain_id, source_id, target_id, relation_type, confidence, origin, metadata)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![
-                    id,
-                    brain_id,
-                    source.id,
-                    target.id,
-                    relation_type.as_str(),
-                    confidence,
-                    origin.as_str(),
-                    metadata
-                ],
+        let tx = self
+            .connection()
+            .unchecked_transaction()
+            .map_err(storage_err)?;
+        tx.execute(
+            "INSERT INTO knowledge_relations
+             (id, brain_id, source_id, target_id, relation_type, confidence, origin, metadata)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                id,
+                brain_id,
+                source.id,
+                target.id,
+                relation_type.as_str(),
+                confidence,
+                origin.as_str(),
+                metadata
+            ],
+        )
+        .map_err(storage_err)?;
+        upsert_graph_node(&tx, &brain_id, &source.id, source.kind, &source.title)?;
+        upsert_graph_node(&tx, &brain_id, &target.id, target.kind, &target.title)?;
+        let source_node: String = tx
+            .query_row(
+                "SELECT id FROM graph_nodes
+                 WHERE brain_id = ?1 AND graph = 'knowledge' AND ref_id = ?2",
+                params![brain_id, source.id],
+                |row| row.get(0),
             )
             .map_err(storage_err)?;
+        let target_node: String = tx
+            .query_row(
+                "SELECT id FROM graph_nodes
+                 WHERE brain_id = ?1 AND graph = 'knowledge' AND ref_id = ?2",
+                params![brain_id, target.id],
+                |row| row.get(0),
+            )
+            .map_err(storage_err)?;
+        tx.execute(
+            "INSERT OR IGNORE INTO graph_edges
+             (id, brain_id, graph, source_node_id, target_node_id, relation, confidence,
+              origin, metadata)
+             VALUES (?1, ?2, 'knowledge', ?3, ?4, ?5, ?6, ?7, '{}')",
+            params![
+                new_id(),
+                brain_id,
+                source_node,
+                target_node,
+                relation_type.as_str(),
+                confidence,
+                origin.as_str()
+            ],
+        )
+        .map_err(storage_err)?;
+        tx.commit().map_err(storage_err)?;
         self.relation_by_id(&id)
     }
 
@@ -183,16 +221,36 @@ impl Storage {
 
     pub fn delete_relation(&self, brain_key: &str, id: &str) -> Result<(), BrainError> {
         let brain_id = self.resolve_brain_id(brain_key)?;
-        let changed = self
+        let relation: Option<(String, String, String)> = self
             .connection()
+            .query_row(
+                "SELECT source_id, target_id, relation_type FROM knowledge_relations
+                 WHERE id = ?1 AND brain_id = ?2",
+                params![id, brain_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .map_err(storage_err)?;
+        let Some((source_id, target_id, relation_type)) = relation else {
+            return Err(BrainError::NotFound(format!("relación '{id}'")));
+        };
+        self.connection()
             .execute(
                 "DELETE FROM knowledge_relations WHERE id = ?1 AND brain_id = ?2",
                 params![id, brain_id],
             )
             .map_err(storage_err)?;
-        if changed == 0 {
-            return Err(BrainError::NotFound(format!("relación '{id}'")));
-        }
+        self.connection()
+            .execute(
+                "DELETE FROM graph_edges
+                 WHERE brain_id = ?1 AND graph = 'knowledge' AND relation = ?2
+                   AND source_node_id = (SELECT id FROM graph_nodes
+                     WHERE brain_id = ?1 AND graph = 'knowledge' AND ref_id = ?3)
+                   AND target_node_id = (SELECT id FROM graph_nodes
+                     WHERE brain_id = ?1 AND graph = 'knowledge' AND ref_id = ?4)",
+                params![brain_id, relation_type, source_id, target_id],
+            )
+            .map_err(storage_err)?;
         Ok(())
     }
 

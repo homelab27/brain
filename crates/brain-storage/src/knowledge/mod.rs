@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{Storage, storage_err};
 
-pub(crate) const ITEM_COLS: &str = "k.id, k.brain_id, k.type, k.slug, k.title, k.summary, k.content, k.status, k.priority, k.scope, k.language, k.branch, k.commit_hash, k.revision, k.author, k.source, k.metadata, k.content_hash, k.created_at, k.updated_at, k.deleted_at, COALESCE((SELECT group_concat(t.name, '|') FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = k.id), '') AS tags";
+pub(crate) const ITEM_COLS: &str = "k.id, k.brain_id, k.type, k.slug, k.title, k.summary, k.content, k.status, k.priority, k.scope, k.language, k.branch, k.commit_hash, k.revision, k.author, k.source, k.metadata, k.content_hash, k.created_at, k.updated_at, k.deleted_at, COALESCE((SELECT group_concat(t.name, '|') FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = k.id), '') AS tags, k.card_type";
 
 pub(crate) fn content_hash(title: &str, content: &str) -> String {
     let body = content.trim();
@@ -42,6 +42,7 @@ pub(crate) fn row_to_item(row: &Row<'_>) -> Result<KnowledgeItem, BrainError> {
         id: row.get(0).map_err(storage_err)?,
         brain_id: row.get(1).map_err(storage_err)?,
         kind: kind.parse().map_err(BrainError::Storage)?,
+        card_type: row.get(22).map_err(storage_err)?,
         slug: row.get(3).map_err(storage_err)?,
         title: row.get(4).map_err(storage_err)?,
         summary: row.get(5).map_err(storage_err)?,
@@ -98,6 +99,39 @@ pub(crate) fn ensure_tag(
     )
     .map_err(storage_err)?;
     Ok(id)
+}
+
+pub(crate) fn normalize_card_type(value: &str) -> Result<String, BrainError> {
+    let value = value.trim().to_lowercase().replace([' ', '-'], "_");
+    if value.is_empty()
+        || value.len() > 40
+        || !value
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+    {
+        return Err(BrainError::Invalid(
+            "card_type inválido: usa minúsculas, dígitos y '_'".into(),
+        ));
+    }
+    Ok(value)
+}
+
+pub(crate) fn upsert_graph_node(
+    tx: &Transaction<'_>,
+    brain_id: &str,
+    item_id: &str,
+    kind: brain_core::KnowledgeType,
+    label: &str,
+) -> Result<(), BrainError> {
+    tx.execute(
+        "INSERT INTO graph_nodes (id, brain_id, graph, kind, ref_id, label)
+         VALUES (?1, ?2, 'knowledge', ?3, ?4, ?5)
+         ON CONFLICT(brain_id, graph, ref_id)
+         DO UPDATE SET kind = excluded.kind, label = excluded.label",
+        params![new_id(), brain_id, kind.as_str(), item_id, label],
+    )
+    .map_err(storage_err)?;
+    Ok(())
 }
 
 impl Storage {

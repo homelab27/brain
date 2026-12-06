@@ -5,6 +5,7 @@ mod frontmatter;
 mod import;
 mod items;
 mod session;
+mod wiki_card;
 
 pub use backup::{backup, restore};
 pub use capture::{
@@ -15,6 +16,10 @@ pub use export::export;
 pub use import::import;
 pub use items::{ItemCommand, SourceCommand, TagCommand, run_item, run_source, run_tag};
 pub use session::{SessionCommand, run_session};
+pub use wiki_card::{
+    CardCommand, GraphCommand, ReviewCommand, WikiCommand, run_card, run_graph, run_review,
+    run_wiki,
+};
 
 use brain_core::KnowledgeItem;
 

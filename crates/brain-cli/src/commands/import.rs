@@ -92,6 +92,7 @@ fn import_file(
 
     let mut input = NewItem::new(kind, &title, body.trim_end());
     input.id = front_matter.id.as_deref();
+    input.card_type = front_matter.card_type.as_deref();
     input.slug = front_matter.slug.as_deref();
     input.summary = &summary;
     input.tags = front_matter.tags.clone().unwrap_or_default();

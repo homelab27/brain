@@ -13,15 +13,17 @@ Infraestructura de conocimiento local-first, multiproyecto y multiagente. Centra
 
 ## Estado
 
-Fases 0-3 completadas (2026-12-06): workspace, esquema SQLite v2, registry de brains, memoria, sesiones, búsqueda BM25, CLI, MCP, import/export y backups.
+Fases 0-4 completadas (2026-12-06): workspace, esquema SQLite v3, brains, memoria, sesiones, búsqueda BM25, MCP, import/export, backups, wiki manual, Knowledge Cards con revisión y grafo.
 
 ```bash
 brain create "Homelab 27" --kind infrastructure
-brain --brain homelab-27 remember "FTS5 permite BM25 en SQLite" --title FTS5
-brain --brain homelab-27 search BM25
-brain --brain homelab-27 export ./export --zip
-brain import ./export --brain homelab-27
-brain backup
+brain --brain homelab-27 wiki create "Arquitectura" --content "Vista general"
+brain --brain homelab-27 card create "Protección" --card-type constraint --priority critical --content "No borrar datos"
+brain --brain homelab-27 card review proteccion --by qoder
+brain --brain homelab-27 card approve proteccion --by destroyer
+brain --brain homelab-27 relate arquitectura produccion --relation documents
+brain --brain homelab-27 graph sync
+brain --brain homelab-27 graph neighbors arquitectura --depth 2
 ```
 
 Servidor MCP por STDIO:

@@ -65,6 +65,7 @@ fn write_tree(
             id: Some(item.id.clone()),
             brain: Some(info.slug.clone()),
             kind: Some(item.kind.as_str().to_string()),
+            card_type: item.card_type.clone(),
             slug: Some(item.slug.clone()),
             title: Some(item.title.clone()),
             summary: Some(item.summary.clone()),

@@ -5,7 +5,9 @@ use brain_core::{
 };
 use rusqlite::{OptionalExtension, Transaction, params, params_from_iter, types::Value};
 
-use super::{ITEM_COLS, content_hash, ensure_tag, row_to_item};
+use super::{
+    ITEM_COLS, content_hash, ensure_tag, normalize_card_type, row_to_item, upsert_graph_node,
+};
 use crate::{Storage, storage_err};
 
 pub enum ItemDetails<'a> {
@@ -29,6 +31,7 @@ pub enum ItemDetails<'a> {
 pub struct NewItem<'a> {
     pub id: Option<&'a str>,
     pub kind: KnowledgeType,
+    pub card_type: Option<&'a str>,
     pub title: &'a str,
     pub summary: &'a str,
     pub content: &'a str,
@@ -49,6 +52,7 @@ impl<'a> NewItem<'a> {
         Self {
             id: None,
             kind,
+            card_type: None,
             title,
             summary: "",
             content,
@@ -102,6 +106,7 @@ impl Storage {
         let status = input.status.unwrap_or_else(|| input.kind.default_status());
         let priority = input.priority.unwrap_or_default();
         let scope = input.scope.unwrap_or_default();
+        let card_type = input.card_type.map(normalize_card_type).transpose()?;
         let hash = content_hash(title, input.content);
         let metadata = serde_json::to_string(&input.metadata)
             .map_err(|error| BrainError::Invalid(error.to_string()))?;
@@ -166,8 +171,8 @@ impl Storage {
         tx.execute(
             "INSERT INTO knowledge_items
              (id, brain_id, type, slug, title, summary, content, status, priority, scope,
-              author, source, metadata, content_hash, revision)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, 1)",
+              author, source, metadata, content_hash, card_type, revision)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, 1)",
             params![
                 id,
                 brain_id,
@@ -182,10 +187,12 @@ impl Storage {
                 input.author,
                 input.source.as_str(),
                 metadata,
-                hash
+                hash,
+                card_type
             ],
         )
         .map_err(storage_err)?;
+        upsert_graph_node(&tx, &brain_id, &id, input.kind, title)?;
         tx.execute(
             "INSERT INTO knowledge_revisions
              (id, item_id, revision, title, summary, content, metadata, author)
@@ -328,6 +335,7 @@ impl Storage {
             ],
         )
         .map_err(storage_err)?;
+        upsert_graph_node(&tx, &item.brain_id, &item.id, item.kind, title)?;
         tx.execute(
             "INSERT INTO knowledge_revisions
              (id, item_id, revision, title, summary, content, metadata, author)
@@ -374,6 +382,13 @@ impl Storage {
         if changed == 0 {
             return Err(BrainError::NotFound(format!("item '{key}'")));
         }
+        self.connection()
+            .execute(
+                "DELETE FROM graph_nodes
+                 WHERE brain_id = ?1 AND graph = 'knowledge' AND ref_id = ?2",
+                params![item.brain_id, item.id],
+            )
+            .map_err(storage_err)?;
         Ok(())
     }
 
