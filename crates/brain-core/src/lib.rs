@@ -8,6 +8,7 @@ pub mod knowledge;
 pub mod model;
 pub mod scan;
 pub mod session;
+pub mod sync;
 
 pub use error::BrainError;
 pub use graph::{CodeGraphStats, CommitGraphStats, CommitInfo, GraphImpactNode};
@@ -22,6 +23,7 @@ pub use scan::{
     CodeFileInfo, Repository, ScanChunk, ScanFile, ScanReport, ScanStats, ScanSymbol, SymbolHit,
 };
 pub use session::{Session, SessionEvent, SessionStatus, SessionSummary, SessionSummaryInput};
+pub use sync::{JobInfo, ScanSnapshotInfo, SyncReport};
 
 /// Versión del esquema que espera esta compilación.
 pub const SCHEMA_VERSION: u32 = 4;

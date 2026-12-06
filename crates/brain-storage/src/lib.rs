@@ -15,9 +15,11 @@ mod graph;
 mod knowledge;
 mod review;
 mod sessions;
+mod sync;
 
 pub use backup::verify_integrity;
 pub use brains::NewBrain;
+pub use code::ScanContext;
 pub use knowledge::{ItemDetails, NewItem, NewSource, SearchHit, SearchOptions, UpdateItem};
 
 const MIGRATIONS: &[(u32, &str)] = &[

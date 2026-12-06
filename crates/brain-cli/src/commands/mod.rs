@@ -7,6 +7,7 @@ mod frontmatter;
 mod import;
 mod items;
 mod session;
+mod sync;
 mod wiki_card;
 
 pub use api::serve;
@@ -22,6 +23,7 @@ pub use export::export;
 pub use import::import;
 pub use items::{ItemCommand, SourceCommand, TagCommand, run_item, run_source, run_tag};
 pub use session::{SessionCommand, run_session};
+pub use sync::{JobsCommand, run_daemon, run_jobs, run_sync, run_watch};
 pub use wiki_card::{
     CardCommand, GraphCommand, ReviewCommand, WikiCommand, run_card, run_graph, run_review,
     run_wiki,

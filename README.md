@@ -13,7 +13,7 @@ Infraestructura de conocimiento local-first, multiproyecto y multiagente. Centra
 
 ## Estado
 
-Fases 0-7 completadas (2026-12-06): workspace, esquema SQLite v4, brains, memoria, sesiones, búsqueda BM25, MCP, import/export, backups, wiki, cards con revisión, grafo de conocimiento, TUI, API local, escritorio, scanner de código y grafo de código con impacto.
+Fases 0-8 completadas (2026-12-06): workspace, esquema SQLite v4, brains, memoria, sesiones, búsqueda BM25, MCP, import/export, backups, wiki, cards con revisión, grafos de conocimiento y código, TUI, API local, escritorio, scanner y Git Sync con watcher/daemon.
 
 ```bash
 brain create "Homelab 27" --kind infrastructure
@@ -24,8 +24,10 @@ brain --brain homelab-27 symbols scan --limit 10
 brain --brain homelab-27 graph code-build
 brain --brain homelab-27 graph impact hello --depth 3
 brain --brain homelab-27 graph dependencies src/lib.rs
-brain --brain homelab-27 commits sync
-brain --brain homelab-27 commits list
+brain --brain homelab-27 sync /ruta/al/repo
+brain --brain homelab-27 watch /ruta/al/repo --interval-sec 3
+brain --brain homelab-27 daemon
+brain --brain homelab-27 jobs list
 brain --brain homelab-27 files
 brain tui
 brain serve --addr 127.0.0.1:8787

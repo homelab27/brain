@@ -214,6 +214,34 @@ enum Command {
         #[command(subcommand)]
         command: commands::CommitsCommand,
     },
+    /// Sincroniza un repositorio git con el índice
+    Sync {
+        path: Option<PathBuf>,
+        #[arg(long, default_value_t = 200)]
+        commits: usize,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Vigila un repositorio por polling
+    Watch {
+        path: Option<PathBuf>,
+        #[arg(long, default_value_t = 3)]
+        interval_sec: u64,
+        #[arg(long)]
+        once: bool,
+    },
+    /// Sincroniza periódicamente todos los repositorios
+    Daemon {
+        #[arg(long, default_value_t = 300)]
+        interval_sec: u64,
+        #[arg(long)]
+        once: bool,
+    },
+    /// Consulta la cola de trabajos
+    Jobs {
+        #[command(subcommand)]
+        command: commands::JobsCommand,
+    },
     /// Abre la interfaz de terminal
     Tui,
     /// Sirve la API local en loopback
@@ -492,6 +520,30 @@ fn main() -> anyhow::Result<()> {
         Command::Commits { command } => {
             let brain = require_brain(&brain_key)?;
             commands::run_commits(&storage, &brain, command)?;
+        }
+        Command::Sync {
+            path,
+            commits,
+            json,
+        } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_sync(&storage, &brain, path, commits, json)?;
+        }
+        Command::Watch {
+            path,
+            interval_sec,
+            once,
+        } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_watch(&storage, &brain, path, interval_sec, once)?;
+        }
+        Command::Daemon { interval_sec, once } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_daemon(&storage, &brain, interval_sec, once)?;
+        }
+        Command::Jobs { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_jobs(&storage, &brain, command)?;
         }
         Command::Tui => {
             brain_tui::run(storage, brain_key.as_deref())?;

@@ -9,6 +9,12 @@ use sha2::{Digest, Sha256};
 
 use crate::{Storage, storage_err};
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ScanContext<'a> {
+    pub branch: Option<&'a str>,
+    pub commit: Option<&'a str>,
+}
+
 impl Storage {
     pub fn ensure_repository(
         &self,
@@ -103,6 +109,23 @@ impl Storage {
         files: &[ScanFile],
         skipped_files: i64,
     ) -> Result<ScanReport, BrainError> {
+        self.store_scan_with_context(
+            brain_key,
+            root,
+            files,
+            skipped_files,
+            ScanContext::default(),
+        )
+    }
+
+    pub fn store_scan_with_context(
+        &self,
+        brain_key: &str,
+        root: &Path,
+        files: &[ScanFile],
+        skipped_files: i64,
+        context: ScanContext<'_>,
+    ) -> Result<ScanReport, BrainError> {
         let repository = self.ensure_repository(brain_key, root, None)?;
         let snapshot_id = new_id();
         let working_tree_hash = tree_hash(files);
@@ -113,11 +136,12 @@ impl Storage {
         tx.execute(
             "INSERT INTO scan_snapshots
              (id, repository_id, branch, commit_hash, working_tree_hash, status, stats)
-             VALUES (?1, ?2, ?3, NULL, ?4, 'running', '{}')",
+             VALUES (?1, ?2, ?3, ?4, ?5, 'running', '{}')",
             params![
                 snapshot_id,
                 repository.id,
-                repository.default_branch,
+                context.branch.unwrap_or(&repository.default_branch),
+                context.commit,
                 working_tree_hash
             ],
         )

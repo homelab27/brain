@@ -16,6 +16,31 @@ pub fn is_git_repository(root: &Path) -> bool {
         .unwrap_or(false)
 }
 
+pub fn current_branch(root: &Path) -> Result<String> {
+    run_git(root, &["rev-parse", "--abbrev-ref", "HEAD"])
+}
+
+pub fn head_commit(root: &Path) -> Result<String> {
+    run_git(root, &["rev-parse", "HEAD"])
+}
+
+fn run_git(root: &Path, args: &[&str]) -> Result<String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(args)
+        .output()
+        .context("no se pudo ejecutar git")?;
+    if !output.status.success() {
+        bail!(
+            "git {:?} falló: {}",
+            args,
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
+
 pub fn read_commits(root: &Path, limit: usize) -> Result<Vec<CommitInfo>> {
     if limit == 0 {
         return Ok(Vec::new());
@@ -94,5 +119,7 @@ mod tests {
         assert_eq!(commits[0].summary, "segundo commit");
         assert_eq!(commits[1].summary, "primer commit");
         assert_eq!(commits[0].parents, vec![commits[1].hash.clone()]);
+        assert!(!current_branch(root).unwrap().is_empty());
+        assert_eq!(head_commit(root).unwrap(), commits[0].hash);
     }
 }
