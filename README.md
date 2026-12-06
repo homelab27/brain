@@ -13,7 +13,7 @@ Infraestructura de conocimiento local-first, multiproyecto y multiagente. Centra
 
 ## Estado
 
-Fases 0-13 completadas (2026-12-06): workspace, SQLite v5, memoria, BM25, MCP, portabilidad, backups, wiki, cards, grafos, TUI, API, escritorio, scanner, Git Sync, Context Engine, Doctor, Curator, auditoría, generación LLM y embeddings híbridos.
+Fases 0-14 completadas (2026-12-06): Brain local-first con Rust/SQLite, memoria, BM25, MCP, portabilidad, backups, wiki, cards, grafos, TUI, API, escritorio, scanner, Git Sync, Context Engine, Doctor, Curator, auditoría, LLM, embeddings híbridos y Agent Bridge.
 
 ```bash
 brain create "Homelab 27" --kind infrastructure
@@ -42,6 +42,10 @@ brain --brain homelab-27 embeddings build
 brain --brain homelab-27 embeddings status
 brain --brain homelab-27 search "SQLite" --mode hybrid
 brain --brain homelab-27 embeddings clear --yes
+brain agents list
+brain agents detect .
+brain agents install claude-code . --brain homelab-27 --instructions
+brain agents uninstall claude-code .
 brain --brain homelab-27 files
 brain tui
 brain serve --addr 127.0.0.1:8787

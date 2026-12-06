@@ -264,6 +264,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "brain-agent"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "brain-api"
 version = "0.1.0"
 dependencies = [
@@ -287,6 +298,7 @@ dependencies = [
  "anyhow",
  "assert_cmd",
  "axum",
+ "brain-agent",
  "brain-api",
  "brain-core",
  "brain-embeddings",

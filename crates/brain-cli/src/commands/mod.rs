@@ -1,3 +1,4 @@
+mod agents;
 mod api;
 mod backup;
 mod capture;
@@ -14,6 +15,7 @@ mod session;
 mod sync;
 mod wiki_card;
 
+pub use agents::{AgentsCommand, run_agents};
 pub use api::serve;
 pub use backup::{backup, restore};
 pub use capture::{

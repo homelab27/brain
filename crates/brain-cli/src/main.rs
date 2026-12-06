@@ -244,6 +244,11 @@ enum Command {
         #[command(subcommand)]
         command: commands::JobsCommand,
     },
+    /// Configura el servidor MCP en harnesses de agentes
+    Agents {
+        #[command(subcommand)]
+        command: commands::AgentsCommand,
+    },
     /// Genera wiki/cards y gestiona jobs de generación
     Generate {
         #[command(subcommand)]
@@ -584,6 +589,9 @@ fn main() -> anyhow::Result<()> {
         Command::Jobs { command } => {
             let brain = require_brain(&brain_key)?;
             commands::run_jobs(&storage, &brain, command)?;
+        }
+        Command::Agents { command } => {
+            commands::run_agents(command, brain_key.as_deref(), &config.data_dir)?;
         }
         Command::Generate { command } => {
             let brain = require_brain(&brain_key)?;

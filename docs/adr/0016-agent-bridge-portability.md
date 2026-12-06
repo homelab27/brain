@@ -1,0 +1,25 @@
+# ADR-016: Agent Bridge, portabilidad y distribución
+
+- Estado: aceptado
+- Fecha: 2026-12-06
+
+## Contexto
+
+La fase 14 conecta Brain con los harnesses del usuario sin acoplarse a uno concreto y cierra la portabilidad y distribución.
+
+## Decisión
+
+- Agent Bridge con adaptadores para Claude Code/Desktop, Cursor, Qwen Code, Qoder, Codex, OpenCode y Gemini CLI, más un cliente MCP genérico.
+- La instalación escribe configuración de proyecto (`.mcp.json`, `.cursor/mcp.json`, `.qwen/settings.json`, `.qoder/mcp.json`, `.codex/config.toml`, `opencode.json`, `.gemini/settings.json`) con formatos JSON/TOML/OpenCode documentados. El adaptador genérico imprime el snippet sin escribir.
+- Instalación reversible: dry-run, backup del archivo previo, manifiesto en `agent-installs.json`, restauración exacta en la desinstalación y sin tocar servidores MCP ajenos.
+- Instrucciones opcionales mediante un bloque delimitado en `AGENTS.md` (`brain:begin`/`brain:end`), eliminable sin alterar el resto del archivo.
+- Matriz de capacidades por harness (hooks, skills, notas) sin asumir paridad entre versiones. No se instalan hooks ni skills automáticamente; la captura de sesión es opt-in vía herramientas MCP.
+- Portabilidad: exportación Markdown/ZIP e importación con IDs preservados, duplicados reportados y rechazo de archivos inseguros. Backups SQLite verificados y Git Sync en solo lectura completan la sincronización; nunca se sincroniza el archivo SQLite activo ni se requiere cuenta cloud.
+- Distribución: workflow de release por tag `v*` que compila `brain` en Linux y macOS y sube artefactos. Firma/notarización y Homebrew quedan pendientes.
+- La matriz de rutas debe verificarse por versión del harness; algunas instalaciones de Codex usan configuración global.
+
+## Consecuencias
+
+- Cambiar de agente no pierde conocimiento ni obliga a reinstalar Brain.
+- El instalador es seguro por defecto: dry-run, backup y desinstalación reversible.
+- La integración profunda por hooks requiere trabajo específico por harness y versión.

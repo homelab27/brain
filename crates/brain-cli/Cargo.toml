@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = { workspace = true }
+brain-agent = { workspace = true }
 brain-api = { workspace = true }
 brain-core = { workspace = true }
 brain-git = { workspace = true }

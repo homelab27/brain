@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 exclude = ["apps/desktop/src-tauri"]
-members = ["crates/brain-core", "crates/brain-storage", "crates/brain-cli", "crates/brain-mcp", "crates/brain-tui", "crates/brain-api", "crates/brain-scanner", "crates/brain-git", "crates/brain-llm", "crates/brain-embeddings"]
+members = ["crates/brain-core", "crates/brain-storage", "crates/brain-cli", "crates/brain-mcp", "crates/brain-tui", "crates/brain-api", "crates/brain-scanner", "crates/brain-git", "crates/brain-llm", "crates/brain-embeddings", "crates/brain-agent"]
 
 [workspace.package]
 version = "0.1.0"
@@ -18,6 +18,7 @@ brain-embeddings = { path = "crates/brain-embeddings" }
 brain-git = { path = "crates/brain-git" }
 brain-llm = { path = "crates/brain-llm" }
 brain-scanner = { path = "crates/brain-scanner" }
+brain-agent = { path = "crates/brain-agent" }
 brain-api = { path = "crates/brain-api" }
 brain-tui = { path = "crates/brain-tui" }
 brain-storage = { path = "crates/brain-storage" }
