@@ -102,7 +102,7 @@ pub fn run_embeddings(
             for chunk in sources.chunks(batch) {
                 let texts: Vec<String> = chunk.iter().map(|source| source.text.clone()).collect();
                 let embedded = brain_embeddings::embed_texts(&client, &texts)?;
-                for (source, vector) in chunk.iter().zip(embedded.into_iter()) {
+                for (source, vector) in chunk.iter().zip(embedded) {
                     vectors.push((source.id.clone(), source.content_hash.clone(), vector));
                 }
             }
