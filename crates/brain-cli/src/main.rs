@@ -163,6 +163,31 @@ enum Command {
         #[command(subcommand)]
         command: commands::SessionCommand,
     },
+    /// Exporta un brain a Markdown o ZIP
+    Export {
+        out: PathBuf,
+        #[arg(long)]
+        zip: bool,
+    },
+    /// Importa Markdown o ZIP
+    Import {
+        path: PathBuf,
+        #[arg(long)]
+        allow_duplicate: bool,
+    },
+    /// Crea un backup verificado de la base de datos
+    Backup {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Restaura un backup verificado
+    Restore {
+        backup: PathBuf,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Inicia el servidor MCP por STDIO
+    Mcp,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -173,7 +198,7 @@ fn main() -> anyhow::Result<()> {
         .brain_name
         .clone()
         .or_else(|| config.default_brain.clone());
-    let storage = Storage::open(&config.database_path())?;
+    let mut storage = Storage::open(&config.database_path())?;
 
     match cli.command {
         Command::Init => {
@@ -371,6 +396,35 @@ fn main() -> anyhow::Result<()> {
         Command::Session { command } => {
             let brain = require_brain(&brain_key)?;
             commands::run_session(&storage, &brain, command)?;
+        }
+        Command::Export { out, zip } => {
+            let brain = require_brain(&brain_key)?;
+            commands::export(&storage, &brain, &out, zip)?;
+        }
+        Command::Import {
+            path,
+            allow_duplicate,
+        } => {
+            let report = commands::import(&storage, &path, brain_key.as_deref(), allow_duplicate)?;
+            println!(
+                "Importados: {}; omitidos: {}",
+                report.imported,
+                report.skipped.len()
+            );
+            for skipped in report.skipped {
+                println!("  {skipped}");
+            }
+        }
+        Command::Backup { out } => {
+            let backups = config.data_dir.join("backups");
+            commands::backup(&storage, &backups, out, config.backup_retention_days)?;
+        }
+        Command::Restore { backup, yes } => {
+            let backups = config.data_dir.join("backups");
+            commands::restore(&mut storage, &backup, &backups, yes)?;
+        }
+        Command::Mcp => {
+            brain_mcp::serve(config.database_path(), brain_key.clone())?;
         }
     }
     Ok(())

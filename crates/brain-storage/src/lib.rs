@@ -7,10 +7,12 @@ use std::time::Duration;
 use brain_core::{BrainError, SCHEMA_VERSION};
 use rusqlite::{Connection, params};
 
+mod backup;
 mod brains;
 mod knowledge;
 mod sessions;
 
+pub use backup::verify_integrity;
 pub use brains::NewBrain;
 pub use knowledge::{ItemDetails, NewItem, NewSource, SearchHit, SearchOptions, UpdateItem};
 

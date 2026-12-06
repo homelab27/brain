@@ -27,6 +27,7 @@ pub enum ItemDetails<'a> {
 }
 
 pub struct NewItem<'a> {
+    pub id: Option<&'a str>,
     pub kind: KnowledgeType,
     pub title: &'a str,
     pub summary: &'a str,
@@ -46,6 +47,7 @@ pub struct NewItem<'a> {
 impl<'a> NewItem<'a> {
     pub fn new(kind: KnowledgeType, title: &'a str, content: &'a str) -> Self {
         Self {
+            id: None,
             kind,
             title,
             summary: "",
@@ -141,7 +143,26 @@ impl Storage {
             }
         }
 
-        let id = new_id();
+        let id = match input.id {
+            Some(id) => {
+                let id = id.trim();
+                if id.is_empty() {
+                    return Err(BrainError::Invalid("el id no puede estar vacío".into()));
+                }
+                let taken: bool = tx
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM knowledge_items WHERE id = ?1)",
+                        params![id],
+                        |row| row.get(0),
+                    )
+                    .map_err(storage_err)?;
+                if taken {
+                    return Err(BrainError::Conflict(format!("el id '{id}' ya existe")));
+                }
+                id.to_string()
+            }
+            None => new_id(),
+        };
         tx.execute(
             "INSERT INTO knowledge_items
              (id, brain_id, type, slug, title, summary, content, status, priority, scope,

@@ -1,11 +1,18 @@
+mod backup;
 mod capture;
+mod export;
+mod frontmatter;
+mod import;
 mod items;
 mod session;
 
+pub use backup::{backup, restore};
 pub use capture::{
     RememberInput, SearchInput, correction, decision, discovery, relate, relations, remember,
     search,
 };
+pub use export::export;
+pub use import::import;
 pub use items::{ItemCommand, SourceCommand, TagCommand, run_item, run_source, run_tag};
 pub use session::{SessionCommand, run_session};
 
