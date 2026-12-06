@@ -234,10 +234,9 @@ fn resolve_import(
             let text = text.trim();
             let module = if let Some(rest) = text.strip_prefix("from ") {
                 rest.split(" import").next()?.trim()
-            } else if let Some(rest) = text.strip_prefix("import ") {
-                rest.split(',').next()?.trim()
             } else {
-                return None;
+                let rest = text.strip_prefix("import ")?;
+                rest.split(',').next()?.trim()
             };
             let dots = module.chars().take_while(|ch| *ch == '.').count();
             let rest = &module[dots..];
