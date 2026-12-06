@@ -1,0 +1,20 @@
+# Rust / Cargo
+target/
+**/target/
+
+# Node / Tauri
+node_modules/
+dist/
+
+# Datos locales de Brain
+.brain/
+*.db
+*.db-wal
+*.db-shm
+
+# Entornos y secretos
+.env
+.env.*
+
+# Sistema
+.DS_Store
