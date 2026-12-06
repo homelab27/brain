@@ -10,6 +10,7 @@ use rusqlite::{Connection, params};
 mod backup;
 mod brains;
 mod code;
+mod code_graph;
 mod graph;
 mod knowledge;
 mod review;

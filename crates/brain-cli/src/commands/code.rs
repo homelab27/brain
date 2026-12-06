@@ -137,3 +137,122 @@ pub fn run_files(storage: &Storage, brain: &str, limit: usize, json: bool) -> Re
     }
     Ok(())
 }
+
+#[derive(Subcommand)]
+pub enum CommitsCommand {
+    Sync {
+        #[arg(long, default_value_t = 200)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
+    List {
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+pub fn build_code_graph(storage: &Storage, brain: &str, json: bool) -> Result<()> {
+    let stats = storage.build_code_graph(brain)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&stats)?);
+    } else {
+        println!("Code graph: {} nodos, {} aristas", stats.nodes, stats.edges);
+    }
+    Ok(())
+}
+
+pub fn code_graph_stats(storage: &Storage, brain: &str, json: bool) -> Result<()> {
+    let stats = storage.code_graph_stats(brain)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&stats)?);
+    } else {
+        println!("Code graph: {} nodos, {} aristas", stats.nodes, stats.edges);
+    }
+    Ok(())
+}
+
+pub fn run_impact(
+    storage: &Storage,
+    brain: &str,
+    target: &str,
+    depth: u32,
+    reverse: bool,
+    json: bool,
+) -> Result<()> {
+    let nodes = if reverse {
+        storage.impact_nodes(brain, target, depth)?
+    } else {
+        storage.dependency_nodes(brain, target, depth)?
+    };
+    if json {
+        println!("{}", serde_json::to_string_pretty(&nodes)?);
+    } else if nodes.is_empty() {
+        println!("Sin relaciones.");
+    } else {
+        for node in nodes {
+            println!(
+                "d{}  {:<12} {:<32} {} ({})",
+                node.depth, node.kind, node.label, node.id, node.relation
+            );
+        }
+    }
+    Ok(())
+}
+
+pub fn run_commits(storage: &Storage, brain: &str, command: CommitsCommand) -> Result<()> {
+    match command {
+        CommitsCommand::Sync { limit, json } => {
+            let repositories = storage.list_repositories(brain)?;
+            if repositories.is_empty() {
+                anyhow::bail!("no hay repositorios; usa brain repo add");
+            }
+            let mut results = Vec::new();
+            for repository in repositories {
+                let root = std::path::Path::new(&repository.root_path);
+                if !brain_git::is_git_repository(root) {
+                    results.push(serde_json::json!({
+                        "repository": repository.name,
+                        "skipped": "no es un repositorio git"
+                    }));
+                    continue;
+                }
+                let commits = brain_git::read_commits(root, limit)?;
+                let stats = storage.ingest_commits(brain, &repository.id, &commits)?;
+                results.push(serde_json::json!({
+                    "repository": repository.name,
+                    "id": repository.id,
+                    "commits": commits.len(),
+                    "stats": stats
+                }));
+            }
+            if json {
+                println!("{}", serde_json::to_string_pretty(&results)?);
+            } else {
+                for result in results {
+                    println!("{result}");
+                }
+            }
+        }
+        CommitsCommand::List { limit, json } => {
+            let commits = storage.list_commits(brain, limit)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&commits)?);
+            } else if commits.is_empty() {
+                println!("No hay commits; usa brain commits sync");
+            } else {
+                for commit in commits {
+                    println!(
+                        "{}  {}  {}",
+                        &commit.hash[..commit.hash.len().min(12)],
+                        &commit.committed_at[..commit.committed_at.len().min(10)],
+                        commit.summary
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}

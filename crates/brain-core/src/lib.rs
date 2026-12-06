@@ -3,12 +3,14 @@
 use uuid::Uuid;
 
 pub mod error;
+pub mod graph;
 pub mod knowledge;
 pub mod model;
 pub mod scan;
 pub mod session;
 
 pub use error::BrainError;
+pub use graph::{CodeGraphStats, CommitGraphStats, CommitInfo, GraphImpactNode};
 pub use knowledge::{
     CorrectionDetail, DecisionDetail, DiscoveryDetail, GraphNeighbor, GraphStats, ItemSource,
     ItemStatus, KnowledgeItem, KnowledgeRelation, KnowledgeRevision, KnowledgeSource,

@@ -140,6 +140,28 @@ pub enum GraphCommand {
         #[arg(long)]
         json: bool,
     },
+    CodeBuild {
+        #[arg(long)]
+        json: bool,
+    },
+    CodeStats {
+        #[arg(long)]
+        json: bool,
+    },
+    Dependencies {
+        target: String,
+        #[arg(long, default_value_t = 3)]
+        depth: u32,
+        #[arg(long)]
+        json: bool,
+    },
+    Impact {
+        target: String,
+        #[arg(long, default_value_t = 3)]
+        depth: u32,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 pub fn run_wiki(storage: &Storage, brain: &str, command: WikiCommand) -> Result<()> {
@@ -385,6 +407,18 @@ pub fn run_graph(storage: &Storage, brain: &str, command: GraphCommand) -> Resul
                 println!("Nodos: {}  Aristas: {}", stats.nodes, stats.edges);
             }
         }
+        GraphCommand::CodeBuild { json } => super::code::build_code_graph(storage, brain, json)?,
+        GraphCommand::CodeStats { json } => super::code::code_graph_stats(storage, brain, json)?,
+        GraphCommand::Dependencies {
+            target,
+            depth,
+            json,
+        } => super::code::run_impact(storage, brain, &target, depth, false, json)?,
+        GraphCommand::Impact {
+            target,
+            depth,
+            json,
+        } => super::code::run_impact(storage, brain, &target, depth, true, json)?,
     }
     Ok(())
 }

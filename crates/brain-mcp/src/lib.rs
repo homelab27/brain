@@ -98,6 +98,14 @@ pub struct SymbolSearchParams {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ImpactParams {
+    pub target: String,
+    pub brain: Option<String>,
+    pub depth: Option<u32>,
+    pub direction: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct SessionSummaryParams {
     pub session: String,
     pub brain: Option<String>,
@@ -317,6 +325,23 @@ impl BrainServer {
             .search_symbols(&brain, &params.query, params.limit.unwrap_or(20))
             .map_err(internal)?;
         success_json(&hits)
+    }
+
+    #[tool(description = "Analiza impacto o dependencias de un símbolo, archivo o módulo")]
+    fn brain_impact(
+        &self,
+        Parameters(params): Parameters<ImpactParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let depth = params.depth.unwrap_or(3);
+        let nodes = if params.direction.as_deref() == Some("dependencies") {
+            storage.dependency_nodes(&brain, &params.target, depth)
+        } else {
+            storage.impact_nodes(&brain, &params.target, depth)
+        }
+        .map_err(internal)?;
+        success_json(&nodes)
     }
 
     #[tool(description = "Inicia una sesión de trabajo en el brain")]

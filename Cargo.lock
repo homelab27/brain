@@ -265,6 +265,7 @@ dependencies = [
  "assert_cmd",
  "brain-api",
  "brain-core",
+ "brain-git",
  "brain-mcp",
  "brain-scanner",
  "brain-storage",
@@ -289,6 +290,15 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "uuid",
+]
+
+[[package]]
+name = "brain-git"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "brain-core",
+ "tempfile",
 ]
 
 [[package]]

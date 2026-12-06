@@ -12,6 +12,7 @@ path = "src/main.rs"
 anyhow = { workspace = true }
 brain-api = { workspace = true }
 brain-core = { workspace = true }
+brain-git = { workspace = true }
 brain-mcp = { workspace = true }
 brain-scanner = { workspace = true }
 brain-tui = { workspace = true }

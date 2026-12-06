@@ -209,6 +209,11 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Gestiona el historial de commits
+    Commits {
+        #[command(subcommand)]
+        command: commands::CommitsCommand,
+    },
     /// Abre la interfaz de terminal
     Tui,
     /// Sirve la API local en loopback
@@ -483,6 +488,10 @@ fn main() -> anyhow::Result<()> {
         Command::Files { limit, json } => {
             let brain = require_brain(&brain_key)?;
             commands::run_files(&storage, &brain, limit, json)?;
+        }
+        Command::Commits { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_commits(&storage, &brain, command)?;
         }
         Command::Tui => {
             brain_tui::run(storage, brain_key.as_deref())?;
