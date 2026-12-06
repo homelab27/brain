@@ -13,12 +13,15 @@ Infraestructura de conocimiento local-first, multiproyecto y multiagente. Centra
 
 ## Estado
 
-Fase 0 completada (2026-12-06): ADRs, workspace Cargo, esquema SQLite v1 con FTS5, fixtures y CI.
+Fases 0-1 completadas (2026-12-06): workspace, esquema SQLite v1, registry de brains, configuración, seguridad y CLI.
 
 ```bash
-cargo test --workspace
-cargo run -p brain-cli -- --home ~/.brain init
+cargo run -p brain-cli -- create "Homelab 27" --kind infrastructure
+cargo run -p brain-cli -- list
+cargo run -p brain-cli -- show homelab-27
 ```
+
+Datos en `~/.brain/` (o `--home`/`BRAIN_HOME`): `brain.db`, `config.toml`, adjuntos, backups, exports, logs, cache, índices y plantillas.
 
 ## Documentación
 

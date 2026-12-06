@@ -7,6 +7,10 @@ use std::time::Duration;
 use brain_core::{BrainError, SCHEMA_VERSION};
 use rusqlite::Connection;
 
+mod brains;
+
+pub use brains::NewBrain;
+
 const MIGRATION_0001: &str = include_str!("../../../migrations/0001_initial.sql");
 
 pub struct Storage {
@@ -20,7 +24,9 @@ impl Storage {
             fs::create_dir_all(parent)?;
         }
         let conn = Connection::open(path).map_err(storage_err)?;
-        Self::from_conn(conn, Some(path.to_path_buf()))
+        let storage = Self::from_conn(conn, Some(path.to_path_buf()))?;
+        restrict_database_files(path);
+        Ok(storage)
     }
 
     pub fn open_in_memory() -> Result<Self, BrainError> {
@@ -102,6 +108,23 @@ impl Storage {
     }
 }
 
-fn storage_err(error: rusqlite::Error) -> BrainError {
+#[cfg(unix)]
+fn restrict_database_files(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+
+    for suffix in ["", "-wal", "-shm"] {
+        let target = PathBuf::from(format!("{}{suffix}", path.display()));
+        if let Ok(metadata) = fs::metadata(&target) {
+            let mut permissions = metadata.permissions();
+            permissions.set_mode(0o600);
+            let _ = fs::set_permissions(&target, permissions);
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn restrict_database_files(_path: &Path) {}
+
+pub(crate) fn storage_err(error: rusqlite::Error) -> BrainError {
     BrainError::Storage(error.to_string())
 }

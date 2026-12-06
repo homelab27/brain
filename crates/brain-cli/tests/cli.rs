@@ -2,26 +2,124 @@ use assert_cmd::Command;
 use predicates::str::contains;
 use tempfile::tempdir;
 
+fn cli(home: &str) -> Command {
+    let mut command = Command::cargo_bin("brain").unwrap();
+    command.args(["--home", home]);
+    command
+}
+
 #[test]
-fn init_and_status_work() {
+fn init_creates_layout_and_permissions() {
     let dir = tempdir().unwrap();
     let home = dir.path().join("data");
     let home_arg = home.to_str().unwrap();
 
-    Command::cargo_bin("brain")
-        .unwrap()
-        .args(["--home", home_arg, "init"])
+    cli(home_arg)
+        .arg("init")
         .assert()
         .success()
         .stdout(contains("schema v1"));
 
-    Command::cargo_bin("brain")
-        .unwrap()
-        .args(["--home", home_arg, "status"])
+    for sub in [
+        "attachments",
+        "backups",
+        "exports",
+        "logs",
+        "cache",
+        "indexes",
+        "templates",
+    ] {
+        assert!(home.join(sub).is_dir(), "falta {sub}");
+    }
+    assert!(home.join("config.toml").is_file());
+    assert!(home.join("brain.db").is_file());
+
+    cli(home_arg)
+        .arg("status")
         .assert()
         .success()
         .stdout(contains("Schema: v1"))
-        .stdout(contains("Brains: 0"));
+        .stdout(contains("Brains: 0 activos / 0 totales"));
 
-    assert!(home.join("brain.db").exists());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode =
+            |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&home), 0o700);
+        assert_eq!(mode(&home.join("config.toml")), 0o600);
+        assert_eq!(mode(&home.join("brain.db")), 0o600);
+    }
+}
+
+#[test]
+fn brain_lifecycle_through_cli() {
+    let dir = tempdir().unwrap();
+    let home = dir.path().join("data");
+    let home_arg = home.to_str().unwrap();
+
+    cli(home_arg)
+        .args([
+            "create",
+            "Homelab 27",
+            "--description",
+            "Servidor",
+            "--kind",
+            "infrastructure",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("homelab-27"));
+
+    cli(home_arg)
+        .args(["list", "--json"])
+        .assert()
+        .success()
+        .stdout(contains("\"slug\": \"homelab-27\""));
+
+    cli(home_arg)
+        .args(["show", "homelab-27"])
+        .assert()
+        .success()
+        .stdout(contains("kind: infrastructure"));
+
+    cli(home_arg)
+        .args(["rename", "homelab-27", "Homelab Principal"])
+        .assert()
+        .success()
+        .stdout(contains("Homelab Principal"));
+
+    cli(home_arg)
+        .args(["archive", "homelab-27"])
+        .assert()
+        .success()
+        .stdout(contains("archived"));
+
+    cli(home_arg)
+        .args(["list"])
+        .assert()
+        .success()
+        .stdout(contains("No hay brains"));
+
+    cli(home_arg)
+        .args(["list", "--all"])
+        .assert()
+        .success()
+        .stdout(contains("homelab-27"));
+
+    cli(home_arg)
+        .args(["delete", "homelab-27"])
+        .assert()
+        .failure()
+        .stderr(contains("--yes"));
+
+    cli(home_arg)
+        .args(["delete", "homelab-27", "--yes"])
+        .assert()
+        .success();
+
+    cli(home_arg)
+        .args(["show", "homelab-27"])
+        .assert()
+        .failure();
 }

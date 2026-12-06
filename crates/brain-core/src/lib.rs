@@ -3,8 +3,10 @@
 use uuid::Uuid;
 
 pub mod error;
+pub mod model;
 
 pub use error::BrainError;
+pub use model::{Brain, BrainKind, BrainStatus, slugify, validate_slug};
 
 /// Versión del esquema que espera esta compilación.
 pub const SCHEMA_VERSION: u32 = 1;
