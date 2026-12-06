@@ -13,7 +13,12 @@ Infraestructura de conocimiento local-first, multiproyecto y multiagente. Centra
 
 ## Estado
 
-Fase 0 pendiente: ADRs, esqueleto del workspace, esquema SQLite y CI.
+Fase 0 completada (2026-12-06): ADRs, workspace Cargo, esquema SQLite v1 con FTS5, fixtures y CI.
+
+```bash
+cargo test --workspace
+cargo run -p brain-cli -- --home ~/.brain init
+```
 
 ## Documentación
 

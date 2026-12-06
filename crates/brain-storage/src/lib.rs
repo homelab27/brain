@@ -1,0 +1,107 @@
+//! Almacenamiento SQLite: apertura, PRAGMAs y migraciones.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use brain_core::{BrainError, SCHEMA_VERSION};
+use rusqlite::Connection;
+
+const MIGRATION_0001: &str = include_str!("../../../migrations/0001_initial.sql");
+
+pub struct Storage {
+    conn: Connection,
+    path: Option<PathBuf>,
+}
+
+impl Storage {
+    pub fn open(path: &Path) -> Result<Self, BrainError> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let conn = Connection::open(path).map_err(storage_err)?;
+        Self::from_conn(conn, Some(path.to_path_buf()))
+    }
+
+    pub fn open_in_memory() -> Result<Self, BrainError> {
+        let conn = Connection::open_in_memory().map_err(storage_err)?;
+        Self::from_conn(conn, None)
+    }
+
+    fn from_conn(conn: Connection, path: Option<PathBuf>) -> Result<Self, BrainError> {
+        let mut storage = Self { conn, path };
+        storage.configure()?;
+        storage.migrate()?;
+        Ok(storage)
+    }
+
+    fn configure(&self) -> Result<(), BrainError> {
+        self.conn
+            .busy_timeout(Duration::from_secs(5))
+            .map_err(storage_err)?;
+        self.conn
+            .execute_batch(
+                "PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;",
+            )
+            .map_err(storage_err)
+    }
+
+    fn migrate(&mut self) -> Result<u32, BrainError> {
+        self.conn
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version INTEGER PRIMARY KEY,
+                    applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                );",
+            )
+            .map_err(storage_err)?;
+        let applied: Option<u32> = self
+            .conn
+            .query_row("SELECT MAX(version) FROM schema_migrations", [], |row| {
+                row.get(0)
+            })
+            .map_err(storage_err)?;
+        if applied.unwrap_or(0) < 1 {
+            let tx = self.conn.transaction().map_err(storage_err)?;
+            tx.execute_batch(MIGRATION_0001).map_err(storage_err)?;
+            tx.execute("INSERT INTO schema_migrations (version) VALUES (1)", [])
+                .map_err(storage_err)?;
+            tx.commit().map_err(storage_err)?;
+        }
+        let version = self.schema_version()?;
+        if version != SCHEMA_VERSION {
+            return Err(BrainError::Storage(format!(
+                "esquema v{version}, se esperaba v{SCHEMA_VERSION}"
+            )));
+        }
+        Ok(version)
+    }
+
+    pub fn schema_version(&self) -> Result<u32, BrainError> {
+        let version: Option<u32> = self
+            .conn
+            .query_row("SELECT MAX(version) FROM schema_migrations", [], |row| {
+                row.get(0)
+            })
+            .map_err(storage_err)?;
+        Ok(version.unwrap_or(0))
+    }
+
+    pub fn brain_count(&self) -> Result<i64, BrainError> {
+        self.conn
+            .query_row("SELECT COUNT(*) FROM brains", [], |row| row.get(0))
+            .map_err(storage_err)
+    }
+
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    pub fn connection(&self) -> &Connection {
+        &self.conn
+    }
+}
+
+fn storage_err(error: rusqlite::Error) -> BrainError {
+    BrainError::Storage(error.to_string())
+}

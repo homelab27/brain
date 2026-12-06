@@ -1,0 +1,15 @@
+//! Dominio compartido de Brain.
+
+use uuid::Uuid;
+
+pub mod error;
+
+pub use error::BrainError;
+
+/// Versión del esquema que espera esta compilación.
+pub const SCHEMA_VERSION: u32 = 1;
+
+/// Identificador ordenable (UUIDv7) para entidades y eventos.
+pub fn new_id() -> String {
+    Uuid::now_v7().to_string()
+}
