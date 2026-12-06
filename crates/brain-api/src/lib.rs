@@ -12,7 +12,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use brain_core::{Brain, BrainError, ItemStatus, KnowledgeType, Session, SessionStatus};
+use brain_core::{
+    Brain, BrainError, ContextPack, ContextPackInfo, ContextRequest, ItemStatus, KnowledgeType,
+    Session, SessionStatus,
+};
 use brain_storage::{NewItem, SearchOptions, Storage};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -36,6 +39,15 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/brains/{brain}/search", get(search))
         .route("/api/v1/brains/{brain}/sessions", get(sessions))
         .route("/api/v1/brains/{brain}/remember", post(remember))
+        .route("/api/v1/brains/{brain}/context", post(build_context))
+        .route(
+            "/api/v1/brains/{brain}/context/packs",
+            get(list_context_packs),
+        )
+        .route(
+            "/api/v1/brains/{brain}/context/packs/{id}",
+            get(get_context_pack),
+        )
         .layer(middleware::from_fn_with_state(state.clone(), authorize));
     Router::new()
         .route("/api/v1/health", get(health))
@@ -226,6 +238,64 @@ async fn remember(
     Ok(Json(item))
 }
 
+#[derive(Debug, Deserialize)]
+struct ContextBody {
+    task: String,
+    budget_tokens: Option<u32>,
+    branch: Option<String>,
+    commit: Option<String>,
+    include_code: Option<bool>,
+    max_candidates: Option<usize>,
+}
+
+async fn build_context(
+    State(state): State<AppState>,
+    Path(brain): Path<String>,
+    Json(body): Json<ContextBody>,
+) -> ApiResult<ContextPack> {
+    let storage = storage(&state)?;
+    let pack = storage
+        .build_context_pack(
+            &brain,
+            ContextRequest {
+                task: body.task,
+                budget_tokens: body.budget_tokens.unwrap_or(6000),
+                branch: body.branch,
+                commit: body.commit,
+                include_code: body.include_code.unwrap_or(true),
+                max_candidates: body.max_candidates.unwrap_or(40),
+            },
+        )
+        .map_err(api_error)?;
+    Ok(Json(pack))
+}
+
+#[derive(Debug, Deserialize)]
+struct ContextListQuery {
+    limit: Option<usize>,
+}
+
+async fn list_context_packs(
+    State(state): State<AppState>,
+    Path(brain): Path<String>,
+    Query(query): Query<ContextListQuery>,
+) -> ApiResult<Vec<ContextPackInfo>> {
+    let storage = storage(&state)?;
+    let packs = storage
+        .list_context_packs(&brain, query.limit.unwrap_or(20))
+        .map_err(api_error)?;
+    Ok(Json(packs))
+}
+
+async fn get_context_pack(
+    State(state): State<AppState>,
+    Path((brain, id)): Path<(String, String)>,
+) -> ApiResult<ContextPack> {
+    let storage = storage(&state)?;
+    let pack = storage.get_context_pack(&brain, &id).map_err(api_error)?;
+    Ok(Json(pack))
+}
+
 fn storage(state: &AppState) -> Result<Storage, ApiError> {
     Storage::open(&state.db_path).map_err(api_error)
 }
@@ -358,7 +428,7 @@ mod tests {
         assert_eq!(body["slug"], "nueva-memoria");
 
         let (status, _) = call(
-            app,
+            app.clone(),
             "GET",
             "/api/v1/brains/demo/items/does-not-exist",
             Some("secret"),
@@ -366,5 +436,28 @@ mod tests {
         )
         .await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let (status, pack) = call(
+            app.clone(),
+            "POST",
+            "/api/v1/brains/demo/context",
+            Some("secret"),
+            Some(json!({"task": "BM25", "budget_tokens": 3000, "include_code": false})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(pack["over_budget"], false);
+        assert!(!pack["knowledge"].as_array().unwrap().is_empty());
+
+        let (status, packs) = call(
+            app,
+            "GET",
+            "/api/v1/brains/demo/context/packs",
+            Some("secret"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(packs.as_array().unwrap().len(), 1);
     }
 }

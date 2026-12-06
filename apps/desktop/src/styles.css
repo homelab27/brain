@@ -222,3 +222,129 @@ footer {
 .empty {
   color: #6d8093;
 }
+
+header button.active {
+  background: #1e4250;
+  border-color: #6fd3c7;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.context-body {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.context-side {
+  border-right: 1px solid #1c2733;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  overflow: auto;
+}
+
+.context-side textarea,
+.context-side select {
+  background: #0b1117;
+  border: 1px solid #223040;
+  border-radius: 6px;
+  padding: 0.6rem;
+  font: inherit;
+  color: inherit;
+  resize: vertical;
+}
+
+.context-side label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: #8aa0b5;
+}
+
+.context-side label.check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.context-side h3 {
+  margin: 0.5rem 0 0;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #7f93a7;
+}
+
+.history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.history button {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  text-align: left;
+  background: #0f161d;
+  border-color: #1d2935;
+}
+
+.context-result {
+  overflow: auto;
+  padding: 1.5rem 2rem;
+}
+
+.pack-head h1 {
+  margin: 0;
+}
+
+.pack-head p {
+  color: #8aa0b5;
+}
+
+.pack-items {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.pack-items li {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  gap: 0.5rem;
+  align-items: baseline;
+  background: #0f161d;
+  border: 1px solid #1d2935;
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem;
+}
+
+.pack-items .score {
+  color: #6fd3c7;
+  font-variant-numeric: tabular-nums;
+}
+
+.pack-items p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #8aa0b5;
+  font-size: 0.85rem;
+}
+
+.warnings {
+  margin: 0 0 1rem;
+  padding-left: 1.2rem;
+  color: #f0c674;
+}

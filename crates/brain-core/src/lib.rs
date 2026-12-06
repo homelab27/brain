@@ -2,6 +2,7 @@
 
 use uuid::Uuid;
 
+pub mod context;
 pub mod error;
 pub mod graph;
 pub mod knowledge;
@@ -10,6 +11,9 @@ pub mod scan;
 pub mod session;
 pub mod sync;
 
+pub use context::{
+    ContextExclusion, ContextItem, ContextPack, ContextPackInfo, ContextRequest, estimate_tokens,
+};
 pub use error::BrainError;
 pub use graph::{CodeGraphStats, CommitGraphStats, CommitInfo, GraphImpactNode};
 pub use knowledge::{

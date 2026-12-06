@@ -11,6 +11,7 @@ mod backup;
 mod brains;
 mod code;
 mod code_graph;
+mod context;
 mod graph;
 mod knowledge;
 mod review;

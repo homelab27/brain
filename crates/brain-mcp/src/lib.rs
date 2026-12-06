@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use anyhow::Result;
-use brain_core::{ItemSource, ItemStatus, KnowledgeType, SessionSummaryInput};
+use brain_core::{ContextRequest, ItemSource, ItemStatus, KnowledgeType, SessionSummaryInput};
 use brain_storage::{ItemDetails, NewItem, SearchOptions, Storage};
 use rmcp::{
     ErrorData as McpError, ServerHandler, ServiceExt,
@@ -95,6 +95,17 @@ pub struct SymbolSearchParams {
     pub query: String,
     pub brain: Option<String>,
     pub limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ContextParams {
+    pub task: String,
+    pub brain: Option<String>,
+    pub budget_tokens: Option<u32>,
+    pub branch: Option<String>,
+    pub commit: Option<String>,
+    pub include_code: Option<bool>,
+    pub max_candidates: Option<usize>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -325,6 +336,29 @@ impl BrainServer {
             .search_symbols(&brain, &params.query, params.limit.unwrap_or(20))
             .map_err(internal)?;
         success_json(&hits)
+    }
+
+    #[tool(description = "Construye un Context Pack acotado para una tarea")]
+    fn brain_context(
+        &self,
+        Parameters(params): Parameters<ContextParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let pack = storage
+            .build_context_pack(
+                &brain,
+                ContextRequest {
+                    task: params.task,
+                    budget_tokens: params.budget_tokens.unwrap_or(6000),
+                    branch: params.branch,
+                    commit: params.commit,
+                    include_code: params.include_code.unwrap_or(true),
+                    max_candidates: params.max_candidates.unwrap_or(40),
+                },
+            )
+            .map_err(internal)?;
+        success_json(&pack)
     }
 
     #[tool(description = "Analiza impacto o dependencias de un símbolo, archivo o módulo")]

@@ -242,6 +242,11 @@ enum Command {
         #[command(subcommand)]
         command: commands::JobsCommand,
     },
+    /// Construye y consulta Context Packs
+    Context {
+        #[command(subcommand)]
+        command: commands::ContextCommand,
+    },
     /// Abre la interfaz de terminal
     Tui,
     /// Sirve la API local en loopback
@@ -544,6 +549,10 @@ fn main() -> anyhow::Result<()> {
         Command::Jobs { command } => {
             let brain = require_brain(&brain_key)?;
             commands::run_jobs(&storage, &brain, command)?;
+        }
+        Command::Context { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_context(&storage, &brain, command)?;
         }
         Command::Tui => {
             brain_tui::run(storage, brain_key.as_deref())?;

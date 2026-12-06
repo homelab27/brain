@@ -2,6 +2,7 @@ mod api;
 mod backup;
 mod capture;
 mod code;
+mod context;
 mod export;
 mod frontmatter;
 mod import;
@@ -19,6 +20,7 @@ pub use capture::{
 pub use code::{
     CommitsCommand, RepoCommand, run_commits, run_files, run_repo, run_scan, run_symbols,
 };
+pub use context::{ContextCommand, run_context};
 pub use export::export;
 pub use import::import;
 pub use items::{ItemCommand, SourceCommand, TagCommand, run_item, run_source, run_tag};
