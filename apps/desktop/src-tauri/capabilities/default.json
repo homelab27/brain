@@ -1,0 +1,6 @@
+{
+  "identifier": "default",
+  "description": "Ventana principal de Brain",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

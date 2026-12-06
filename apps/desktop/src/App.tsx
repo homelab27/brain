@@ -1,0 +1,243 @@
+import { useEffect, useState } from "react";
+
+type Brain = {
+  id: string;
+  slug: string;
+  name: string;
+  status: string;
+  description: string;
+};
+
+type Item = {
+  id: string;
+  slug: string;
+  title: string;
+  kind: string;
+  card_type: string | null;
+  status: string;
+  priority: string;
+  revision: number;
+  summary: string;
+  content: string;
+  tags: string[];
+  updated_at: string;
+};
+
+type SearchHit = {
+  id: string;
+  slug: string;
+  title: string;
+  kind: string;
+  status: string;
+  score: number;
+  snippet: string;
+};
+
+const DEFAULT_URL = "http://127.0.0.1:8787";
+
+export default function App() {
+  const [baseUrl, setBaseUrl] = useState(
+    () => localStorage.getItem("brain.baseUrl") ?? DEFAULT_URL,
+  );
+  const [token, setToken] = useState(
+    () => localStorage.getItem("brain.token") ?? "",
+  );
+  const [connected, setConnected] = useState(false);
+  const [brains, setBrains] = useState<Brain[]>([]);
+  const [brain, setBrain] = useState("");
+  const [items, setItems] = useState<Item[]>([]);
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [query, setQuery] = useState("");
+  const [item, setItem] = useState<Item | null>(null);
+  const [message, setMessage] = useState("Conecta con la API local de Brain");
+  const [busy, setBusy] = useState(false);
+
+  const normalizedBase = baseUrl.replace(/\/$/, "");
+
+  async function request<T>(path: string): Promise<T> {
+    const response = await fetch(`${normalizedBase}${path}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) {
+      throw new Error(`${response.status}: ${await response.text()}`);
+    }
+    return (await response.json()) as T;
+  }
+
+  useEffect(() => {
+    if (items.length > 0 && !item) {
+      setItem(items[0]);
+    }
+  }, [items, item]);
+
+  async function loadItems(slug: string) {
+    setBrain(slug);
+    setHits([]);
+    setItem(null);
+    setItems(
+      await request<Item[]>(
+        `/api/v1/brains/${encodeURIComponent(slug)}/items?limit=50`,
+      ),
+    );
+  }
+
+  async function connect() {
+    setBusy(true);
+    try {
+      const health = await fetch(`${normalizedBase}/api/v1/health`).then(
+        (response) => response.json(),
+      );
+      if (!health.ok) {
+        throw new Error("la API no responde");
+      }
+      const list = await request<Brain[]>("/api/v1/brains");
+      setBrains(list);
+      setConnected(true);
+      localStorage.setItem("brain.baseUrl", baseUrl);
+      localStorage.setItem("brain.token", token);
+      if (list.length > 0) {
+        await loadItems(list[0].slug);
+      }
+      setMessage(`Conectado: ${list.length} brains`);
+    } catch (error) {
+      setConnected(false);
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function search(event: React.FormEvent) {
+    event.preventDefault();
+    if (!brain || !query.trim()) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const results = await request<SearchHit[]>(
+        `/api/v1/brains/${encodeURIComponent(brain)}/search?q=${encodeURIComponent(query)}`,
+      );
+      setHits(results);
+      setMessage(`${results.length} resultados para "${query}"`);
+      if (results.length > 0) {
+        await openItem(results[0].slug);
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openItem(slug: string) {
+    const detail = await request<Item>(
+      `/api/v1/brains/${encodeURIComponent(brain)}/items/${encodeURIComponent(slug)}`,
+    );
+    setItem(detail);
+  }
+
+  if (!connected) {
+    return (
+      <main className="connect">
+        <section className="panel">
+          <h1>Brain</h1>
+          <p>Conocimiento local-first. Conecta con la API de tu instalación.</p>
+          <label>
+            URL de la API
+            <input value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} />
+          </label>
+          <label>
+            Token
+            <input
+              type="password"
+              value={token}
+              onChange={(event) => setToken(event.target.value)}
+              placeholder="contenido de ~/.brain/api.token"
+            />
+          </label>
+          <button onClick={connect} disabled={busy || !token}>
+            {busy ? "Conectando..." : "Conectar"}
+          </button>
+          <p className="message">{message}</p>
+        </section>
+      </main>
+    );
+  }
+
+  const list = hits.length > 0 ? hits : items;
+  return (
+    <main className="app">
+      <header>
+        <div className="brand">Brain</div>
+        <select value={brain} onChange={(event) => loadItems(event.target.value)}>
+          {brains.map((entry) => (
+            <option key={entry.id} value={entry.slug}>
+              {entry.name} ({entry.slug})
+            </option>
+          ))}
+        </select>
+        <form onSubmit={search}>
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscar en el conocimiento (BM25)"
+          />
+          <button type="submit" disabled={busy}>
+            Buscar
+          </button>
+        </form>
+        <button
+          className="ghost"
+          onClick={() => {
+            setConnected(false);
+            setItem(null);
+            setHits([]);
+            setItems([]);
+          }}
+        >
+          Desconectar
+        </button>
+      </header>
+      <div className="body">
+        <aside>
+          <h2>{hits.length > 0 ? "Resultados" : "Conocimiento"}</h2>
+          <ul>
+            {list.map((entry) => (
+              <li key={entry.id}>
+                <button onClick={() => openItem(entry.slug)}>
+                  <span className="kind">{entry.kind}</span>
+                  <span className="title">{entry.title}</span>
+                  {entry.status && <span className="status">{entry.status}</span>}
+                </button>
+              </li>
+            ))}
+            {list.length === 0 && <li className="empty">Sin items.</li>}
+          </ul>
+        </aside>
+        <section className="detail">
+          {item ? (
+            <>
+              <div className="meta">
+                <span>{item.kind}</span>
+                {item.card_type && <span>{item.card_type}</span>}
+                <span>{item.status}</span>
+                <span>r{item.revision}</span>
+                <span>{item.priority}</span>
+              </div>
+              <h1>{item.title}</h1>
+              <p className="slug">{item.slug}</p>
+              {item.tags.length > 0 && (
+                <p className="tags">{item.tags.join(" · ")}</p>
+              )}
+              {item.summary && <p className="summary">{item.summary}</p>}
+              <pre>{item.content}</pre>
+            </>
+          ) : (
+            <p className="empty">Selecciona un item.</p>
+          )}
+        </section>
+      </div>
+      <footer>{message}</footer>
+    </main>
+  );
+}

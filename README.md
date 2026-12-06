@@ -13,18 +13,24 @@ Infraestructura de conocimiento local-first, multiproyecto y multiagente. Centra
 
 ## Estado
 
-Fases 0-4 completadas (2026-12-06): workspace, esquema SQLite v3, brains, memoria, sesiones, búsqueda BM25, MCP, import/export, backups, wiki manual, Knowledge Cards con revisión y grafo.
+Fases 0-5 completadas (2026-12-06): workspace, esquema SQLite v3, brains, memoria, sesiones, búsqueda BM25, MCP, import/export, backups, wiki, cards con revisión, grafo, TUI, API local y escritorio.
 
 ```bash
 brain create "Homelab 27" --kind infrastructure
-brain --brain homelab-27 wiki create "Arquitectura" --content "Vista general"
-brain --brain homelab-27 card create "Protección" --card-type constraint --priority critical --content "No borrar datos"
-brain --brain homelab-27 card review proteccion --by qoder
-brain --brain homelab-27 card approve proteccion --by destroyer
-brain --brain homelab-27 relate arquitectura produccion --relation documents
-brain --brain homelab-27 graph sync
-brain --brain homelab-27 graph neighbors arquitectura --depth 2
+brain --brain homelab-27 remember "FTS5 permite BM25" --title FTS5
+brain tui
+brain serve --addr 127.0.0.1:8787
 ```
+
+Escritorio (Tauri + React):
+
+```bash
+cd apps/desktop
+npm install
+npm run dev        # o npm run tauri dev con Rust >= 1.92
+```
+
+La API requiere `Authorization: Bearer <token>`; el token está en `~/.brain/api.token`.
 
 Servidor MCP por STDIO:
 

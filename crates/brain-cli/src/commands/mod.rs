@@ -1,3 +1,4 @@
+mod api;
 mod backup;
 mod capture;
 mod export;
@@ -7,6 +8,7 @@ mod items;
 mod session;
 mod wiki_card;
 
+pub use api::serve;
 pub use backup::{backup, restore};
 pub use capture::{
     RememberInput, SearchInput, correction, decision, discovery, relate, relations, remember,

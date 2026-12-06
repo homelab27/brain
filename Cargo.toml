@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/brain-core", "crates/brain-storage", "crates/brain-cli", "crates/brain-mcp"]
+exclude = ["apps/desktop/src-tauri"]
+members = ["crates/brain-core", "crates/brain-storage", "crates/brain-cli", "crates/brain-mcp", "crates/brain-tui", "crates/brain-api"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,9 +10,12 @@ rust-version = "1.88"
 
 [workspace.dependencies]
 anyhow = "1.0.105"
+axum = "0.8.9"
 assert_cmd = "2.2.2"
 brain-core = { path = "crates/brain-core" }
 brain-mcp = { path = "crates/brain-mcp" }
+brain-api = { path = "crates/brain-api" }
+brain-tui = { path = "crates/brain-tui" }
 brain-storage = { path = "crates/brain-storage" }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 predicates = "3.1.4"
@@ -19,10 +23,14 @@ rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.3"
+http-body-util = "0.1.5"
+ratatui = "0.30.2"
 rmcp = { version = "3.12.1", features = ["server", "macros", "transport-io", "schemars"] }
 serde_yaml_ng = "0.10.0"
 tempfile = "3.27.0"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "io-std"] }
+tower-http = { version = "0.7.1", features = ["cors"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "io-std", "net"] }
+tower = { version = "0.5.3", features = ["util"] }
 walkdir = "2.5.1"
 zip = "9.9.0"
 thiserror = "2.0.21"

@@ -183,6 +183,15 @@ enum Command {
         #[command(subcommand)]
         command: commands::GraphCommand,
     },
+    /// Abre la interfaz de terminal
+    Tui,
+    /// Sirve la API local en loopback
+    Serve {
+        #[arg(long, default_value = "127.0.0.1:8787")]
+        addr: String,
+        #[arg(long)]
+        token: Option<String>,
+    },
     /// Exporta un brain a Markdown o ZIP
     Export {
         out: PathBuf,
@@ -432,6 +441,18 @@ fn main() -> anyhow::Result<()> {
         Command::Graph { command } => {
             let brain = require_brain(&brain_key)?;
             commands::run_graph(&storage, &brain, command)?;
+        }
+        Command::Tui => {
+            brain_tui::run(storage, brain_key.as_deref())?;
+        }
+        Command::Serve { addr, token } => {
+            commands::serve(
+                config.database_path(),
+                &config.data_dir,
+                brain_key.clone(),
+                &addr,
+                token,
+            )?;
         }
         Command::Export { out, zip } => {
             let brain = require_brain(&brain_key)?;

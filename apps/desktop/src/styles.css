@@ -1,0 +1,224 @@
+:root {
+  color-scheme: dark;
+  font-family: "IBM Plex Sans", "SF Pro Text", system-ui, sans-serif;
+  background: #0b0f14;
+  color: #dce3ea;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body,
+#root {
+  margin: 0;
+  min-height: 100vh;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+.app {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100vh;
+}
+
+header {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #1c2733;
+  background: #0e141b;
+}
+
+.brand {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #6fd3c7;
+  text-transform: uppercase;
+}
+
+header select,
+header input,
+.connect input {
+  background: #0b1117;
+  border: 1px solid #223040;
+  border-radius: 6px;
+  padding: 0.45rem 0.6rem;
+}
+
+header form {
+  display: flex;
+  gap: 0.4rem;
+  flex: 1;
+}
+
+header form input {
+  flex: 1;
+}
+
+button {
+  background: #17313a;
+  border: 1px solid #2b5866;
+  border-radius: 6px;
+  padding: 0.45rem 0.8rem;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #1e4250;
+}
+
+button.ghost {
+  background: transparent;
+  border-color: #2a3947;
+}
+
+.body {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  min-height: 0;
+}
+
+aside {
+  border-right: 1px solid #1c2733;
+  overflow: auto;
+  padding: 0.75rem;
+}
+
+aside h2 {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #7f93a7;
+  margin: 0 0 0.5rem;
+}
+
+aside ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+aside li button {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: 0.15rem;
+  background: #0f161d;
+  border-color: #1d2935;
+}
+
+aside .kind {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #6fd3c7;
+}
+
+aside .title {
+  font-size: 0.95rem;
+}
+
+aside .status {
+  font-size: 0.7rem;
+  color: #8aa0b5;
+}
+
+.detail {
+  overflow: auto;
+  padding: 1.5rem 2rem;
+}
+
+.detail h1 {
+  margin: 0.25rem 0;
+  font-size: 1.7rem;
+}
+
+.detail .meta {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #7f93a7;
+}
+
+.detail .slug,
+.detail .tags {
+  color: #8aa0b5;
+  font-size: 0.85rem;
+}
+
+.detail .summary {
+  border-left: 2px solid #2b5866;
+  padding-left: 0.75rem;
+  color: #b7c6d4;
+}
+
+.detail pre {
+  white-space: pre-wrap;
+  line-height: 1.55;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.9rem;
+  background: #0a0f14;
+  border: 1px solid #16212b;
+  border-radius: 8px;
+  padding: 1rem;
+}
+
+footer {
+  padding: 0.5rem 1rem;
+  border-top: 1px solid #1c2733;
+  color: #8aa0b5;
+  font-size: 0.8rem;
+}
+
+.connect {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 2rem;
+}
+
+.connect .panel {
+  width: min(460px, 100%);
+  display: grid;
+  gap: 0.8rem;
+  background: #0f161d;
+  border: 1px solid #1d2935;
+  border-radius: 12px;
+  padding: 1.5rem;
+}
+
+.connect h1 {
+  margin: 0;
+  color: #6fd3c7;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.connect label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.8rem;
+  color: #8aa0b5;
+}
+
+.message {
+  color: #f0c674;
+  font-size: 0.85rem;
+}
+
+.empty {
+  color: #6d8093;
+}
