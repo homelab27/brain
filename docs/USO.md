@@ -1,0 +1,309 @@
+# Brain — Guía de uso
+
+Brain es una infraestructura de conocimiento local-first. Todo vive en SQLite bajo tu control; la IA y los embeddings son opcionales.
+
+## 1. Requisitos
+
+- Rust estable ≥ 1.88 para el núcleo y la CLI.
+- Rust ≥ 1.92 para compilar el shell Tauri del escritorio.
+- Node.js ≥ 22 y npm para el escritorio.
+- Git opcional para Commit Graph, Sync y watcher.
+- macOS Apple Silicon como objetivo inicial; Linux y Windows como portabilidad.
+
+## 2. Compilar e instalar
+
+```bash
+cargo build --release -p brain-cli
+./target/release/brain --help
+```
+
+Opcional: copia `target/release/brain` a un directorio del `PATH`.
+
+Datos por defecto en `~/.brain/` (configurable con `--home` o `BRAIN_HOME`):
+
+```text
+brain.db  config.toml  attachments/  backups/  exports/  logs/  cache/  indexes/  templates/
+```
+
+## 3. Brains
+
+```bash
+brain init
+brain create "Homelab 27" --kind infrastructure
+brain list [--all] [--json]
+brain show homelab-27 [--json]
+brain rename homelab-27 "Homelab Principal"
+brain archive homelab-27
+brain delete homelab-27 --yes
+```
+
+`--brain <slug>` (global) o `BRAIN_DEFAULT` eligen el brain para el resto de comandos. También puedes fijar `default_brain` en `config.toml`.
+
+## 4. Configuración
+
+`~/.brain/config.toml`:
+
+```toml
+data_dir = "/Users/tu-usuario/.brain"
+default_brain = "homelab-27"
+backup_retention_days = 30
+telemetry = false
+
+[llm]
+mode = "disabled"        # disabled | agent | local | remote
+provider = "ollama"
+model = "llama3.2"
+base_url = "http://127.0.0.1:11434/v1"
+api_key_env = "BRAIN_LLM_API_KEY"
+
+[embeddings]
+mode = "disabled"        # disabled | local | remote
+provider = "ollama"
+model = "nomic-embed-text"
+base_url = "http://127.0.0.1:11434/v1"
+api_key_env = "BRAIN_EMBEDDINGS_API_KEY"
+dimensions = 0           # 0 = inferir del proveedor
+```
+
+Las API keys nunca se guardan: solo se leen de la variable de entorno indicada.
+
+## 5. Memoria y conocimiento
+
+```bash
+brain --brain homelab-27 remember "FTS5 permite BM25 en SQLite" --title FTS5 --tag sqlite
+brain --brain homelab-27 decision "Usar SQLite" --rationale "Local y rápido" \
+  --alternative "PostgreSQL" --consequences "Un único archivo"
+brain --brain homelab-27 discovery "Tree-sitter funciona" --evidence "prueba" --confidence 0.8
+brain --brain homelab-27 correction "No borrar producción" --context "incidente" \
+  --solution "soft delete" --prevents "pérdida de datos"
+```
+
+Búsqueda:
+
+```bash
+brain --brain homelab-27 search "BM25"
+brain --brain homelab-27 search "SQLite" --kind memory --status active --tag sqlite
+brain --brain homelab-27 search "SQLite" --mode vector   # requiere embeddings
+brain --brain homelab-27 search "SQLite" --mode hybrid   # BM25 + vector + grafo
+```
+
+Items, revisiones, etiquetas, fuentes y relaciones:
+
+```bash
+brain --brain homelab-27 item list [--kind wiki] [--status verified] [--all] [--json]
+brain --brain homelab-27 item show <id-o-slug> [--json]
+brain --brain homelab-27 item edit <item> --content-file nota.md --status verified
+brain --brain homelab-27 item revisions <item>
+brain --brain homelab-27 item archive <item>
+brain --brain homelab-27 item delete <item> --yes
+brain --brain homelab-27 tag add <item> rust
+brain --brain homelab-27 source add <item> --kind file --path src/lib.rs --start-line 1
+brain --brain homelab-27 relate <item-a> <item-b> --relation documents
+brain --brain homelab-27 relations <item>
+```
+
+Sesiones:
+
+```bash
+brain --brain homelab-27 session start --goal "Revisar migración"
+brain --brain homelab-27 session event <id> --kind note --data '{"text":"hecho"}'
+brain --brain homelab-27 session close <id> --done "revisado" --pending "probar"
+brain --brain homelab-27 session list
+```
+
+## 6. Wiki, Knowledge Cards y revisión
+
+```bash
+brain --brain homelab-27 wiki create "Arquitectura" --content "Vista general"
+brain --brain homelab-27 wiki list
+brain --brain homelab-27 wiki show arquitectura
+brain --brain homelab-27 card create "Protección de producción" \
+  --card-type constraint --priority critical --content "No borrar datos"
+brain --brain homelab-27 card review proteccion-de-produccion --by qoder
+brain --brain homelab-27 card approve proteccion-de-produccion --by destroyer
+brain --brain homelab-27 card reject <item> --notes "falta evidencia"
+brain --brain homelab-27 review list --status pending
+brain --brain homelab-27 graph sync
+brain --brain homelab-27 graph neighbors arquitectura --depth 2
+```
+
+## 7. Código: scanner, grafo e impacto
+
+```bash
+brain --brain homelab-27 repo add /ruta/al/repo --name mi-repo
+brain --brain homelab-27 scan /ruta/al/repo
+brain --brain homelab-27 symbols scan --limit 10
+brain --brain homelab-27 files
+brain --brain homelab-27 graph code-build
+brain --brain homelab-27 graph code-stats
+brain --brain homelab-27 graph impact hello --depth 3
+brain --brain homelab-27 graph dependencies src/lib.rs
+brain --brain homelab-27 commits sync
+brain --brain homelab-27 commits list
+```
+
+## 8. Git Sync, watcher y daemon
+
+```bash
+brain --brain homelab-27 sync /ruta/al/repo
+brain --brain homelab-27 watch /ruta/al/repo --interval-sec 3
+brain --brain homelab-27 daemon --interval-sec 300
+brain --brain homelab-27 jobs list [--status succeeded]
+```
+
+`sync` lee Git en solo lectura, reindexa cambios y elimina archivos ausentes. El watcher usa polling; `--once` ejecuta una pasada.
+
+## 9. Context Packs
+
+```bash
+brain --brain homelab-27 context build "migración de producción" --budget 6k
+brain --brain homelab-27 context build "revisar API" --budget 15k --no-code
+brain --brain homelab-27 context list
+brain --brain homelab-27 context show <id>
+brain --brain homelab-27 context delete <id> --yes
+```
+
+Presupuestos: `1k`, `3k`, `6k`, `15k`, `30k` o un número. Las restricciones críticas nunca se truncan en silencio; si no caben, el pack se marca `over_budget`.
+
+## 10. Doctor, Curator y auditoría
+
+```bash
+brain --brain homelab-27 doctor run
+brain --brain homelab-27 doctor latest --json
+brain --brain homelab-27 curator run
+brain --brain homelab-27 curator list --status proposed
+brain --brain homelab-27 curator apply <propuesta>
+brain --brain homelab-27 curator reject <propuesta> --notes "no aplica"
+brain --brain homelab-27 curator revert <propuesta>
+brain --brain homelab-27 audit list
+```
+
+## 11. Generación con LLM
+
+Modos: `disabled`, `agent`, `local`, `remote`.
+
+```bash
+brain llm status
+brain --brain homelab-27 generate wiki "documentar la API"
+brain --brain homelab-27 generate card "reglas de despliegue"
+brain --brain homelab-27 generate submit <job> --file items.json
+brain --brain homelab-27 generate status <job>
+brain --brain homelab-27 generate list
+brain --brain homelab-27 generate cancel <job>
+```
+
+Formato de `items.json`:
+
+```json
+[
+  {
+    "kind": "wiki",
+    "title": "API",
+    "summary": "Resumen",
+    "content": "Contenido Markdown",
+    "tags": ["api"],
+    "priority": "normal"
+  }
+]
+```
+
+En modo `agent`, Brain crea el job, devuelve el Context Pack y espera los items vía CLI o MCP. Los items se guardan como `pending_review`.
+
+## 12. Embeddings y búsqueda híbrida
+
+```bash
+brain --brain homelab-27 embeddings build --batch 32
+brain --brain homelab-27 embeddings status
+brain --brain homelab-27 search "SQLite" --mode vector
+brain --brain homelab-27 search "SQLite" --mode hybrid
+brain --brain homelab-27 embeddings clear --yes
+```
+
+Sin vectores, `hybrid` degrada a BM25+grafo y lo indica. Cambiar de modelo exige reconstruir el índice.
+
+## 13. MCP y Agent Bridge
+
+```bash
+brain agents list
+brain agents detect .
+brain agents install claude-code . --brain homelab-27 --instructions --dry-run
+brain agents install claude-code . --brain homelab-27 --instructions
+brain agents uninstall claude-code .
+```
+
+Harnesses: `claude-code`, `cursor`, `qwen-code`, `qoder`, `codex`, `opencode`, `gemini-cli`, `generic`. La instalación hace backup, escribe solo su clave y es reversible. `--instructions` añade un bloque delimitado a `AGENTS.md`.
+
+Servidor MCP manual:
+
+```json
+{"mcpServers":{"brain":{"command":"/ruta/a/brain","args":["--brain","homelab-27","mcp"]}}}
+```
+
+Herramientas principales: `brain_list`, `brain_search`, `brain_get`, `brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`, `brain_context`, `brain_impact`, `brain_scan`, `brain_symbol_search`, `brain_session_start`, `brain_session_summary`, `generation_prepare/submit/status/cancel`, `doctor_run`, `doctor_report`, `curator_run`, `curator_proposals`.
+
+## 14. TUI
+
+```bash
+brain tui
+```
+
+Teclas: `↑↓` mover, `Enter` abrir, `/` buscar, `s` sesiones, `r` recargar, `Esc` atrás, `q` salir.
+
+## 15. API local
+
+```bash
+brain serve --addr 127.0.0.1:8787
+```
+
+El token se lee de `--token`, `BRAIN_API_TOKEN` o `~/.brain/api.token` (0600; se genera si falta). Solo escucha en loopback.
+
+```bash
+TOKEN=$(cat ~/.brain/api.token)
+curl -s http://127.0.0.1:8787/api/v1/health
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/api/v1/brains
+curl -s -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8787/api/v1/brains/homelab-27/search?q=SQLite"
+curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"task":"migración","budget_tokens":6000,"include_code":true}' \
+  http://127.0.0.1:8787/api/v1/brains/homelab-27/context
+```
+
+## 16. Escritorio
+
+```bash
+cd apps/desktop
+npm install
+npm run dev
+```
+
+Abre la URL de Vite, introduce la URL de la API y el token. Incluye vista de conocimiento y Context Playground.
+
+## 17. Importar, exportar y backups
+
+```bash
+brain --brain homelab-27 export ./export
+brain --brain homelab-27 export ./brain.zip --zip
+brain import ./export --brain homelab-27
+brain backup
+brain restore <backup> --yes
+```
+
+La restauración verifica integridad y crea una copia previa `pre-restore-*.db`.
+
+## 18. Verificación
+
+```bash
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+CI ejecuta además el build del frontend del escritorio y `cargo check` del shell Tauri en macOS.
+
+## 19. Limitaciones conocidas
+
+- La TUI tiene pruebas de lógica, pero no una sesión interactiva automatizada.
+- El shell Tauri no se lanzó localmente con Rust 1.91; CI lo compila con stable.
+- Los proveedores LLM/embeddings se probaron con servidores compatibles simulados, no con cuentas reales.
+- Las rutas de configuración de Qoder/Qwen/Codex pueden variar por versión; verifica con `brain agents detect`.
+- No hay benchmarks de carga, fuzzing ni auditoría de seguridad formal.
+- Windows no está cubierto por CI todavía.

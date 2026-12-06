@@ -69,8 +69,13 @@ Servidor MCP por STDIO:
 
 Datos en `~/.brain/` (o `--home`/`BRAIN_HOME`): `brain.db`, `config.toml`, adjuntos, backups, exports, logs, cache, índices y plantillas.
 
+## Verificación
+
+53 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS, frontend del escritorio y shell Tauri.
+
 ## Documentación
 
+- [Guía de uso](docs/USO.md)
 - [Prompt maestro](docs/Brain-Prompt-Maestro.md)
 - Proyecto en Manager 2.0: https://manager.destroyer.me
 
