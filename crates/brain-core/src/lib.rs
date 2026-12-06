@@ -5,6 +5,7 @@ use uuid::Uuid;
 pub mod error;
 pub mod knowledge;
 pub mod model;
+pub mod scan;
 pub mod session;
 
 pub use error::BrainError;
@@ -15,10 +16,13 @@ pub use knowledge::{
     SourceKind, Tag,
 };
 pub use model::{Brain, BrainKind, BrainStatus, slugify, validate_slug};
+pub use scan::{
+    CodeFileInfo, Repository, ScanChunk, ScanFile, ScanReport, ScanStats, ScanSymbol, SymbolHit,
+};
 pub use session::{Session, SessionEvent, SessionStatus, SessionSummary, SessionSummaryInput};
 
 /// Versión del esquema que espera esta compilación.
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 4;
 
 /// Identificador ordenable (UUIDv7) para entidades y eventos.
 pub fn new_id() -> String {

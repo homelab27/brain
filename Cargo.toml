@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 exclude = ["apps/desktop/src-tauri"]
-members = ["crates/brain-core", "crates/brain-storage", "crates/brain-cli", "crates/brain-mcp", "crates/brain-tui", "crates/brain-api"]
+members = ["crates/brain-core", "crates/brain-storage", "crates/brain-cli", "crates/brain-mcp", "crates/brain-tui", "crates/brain-api", "crates/brain-scanner"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +14,7 @@ axum = "0.8.9"
 assert_cmd = "2.2.2"
 brain-core = { path = "crates/brain-core" }
 brain-mcp = { path = "crates/brain-mcp" }
+brain-scanner = { path = "crates/brain-scanner" }
 brain-api = { path = "crates/brain-api" }
 brain-tui = { path = "crates/brain-tui" }
 brain-storage = { path = "crates/brain-storage" }
@@ -24,10 +25,17 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.3"
 http-body-util = "0.1.5"
+ignore = "0.4.35"
 ratatui = "0.30.2"
 rmcp = { version = "3.12.1", features = ["server", "macros", "transport-io", "schemars"] }
 serde_yaml_ng = "0.10.0"
 tempfile = "3.27.0"
+tree-sitter = "0.27.2"
+tree-sitter-go = "0.25.0"
+tree-sitter-javascript = "0.25.0"
+tree-sitter-python = "0.25.0"
+tree-sitter-rust = "0.24.2"
+tree-sitter-typescript = "0.23.2"
 tower-http = { version = "0.7.1", features = ["cors"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "io-std", "net"] }
 tower = { version = "0.5.3", features = ["util"] }

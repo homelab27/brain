@@ -85,6 +85,19 @@ pub struct SessionStartParams {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ScanParams {
+    pub path: Option<String>,
+    pub brain: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct SymbolSearchParams {
+    pub query: String,
+    pub brain: Option<String>,
+    pub limit: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct SessionSummaryParams {
     pub session: String,
     pub brain: Option<String>,
@@ -271,6 +284,41 @@ impl BrainServer {
         success_json(&item)
     }
 
+    #[tool(description = "Escanea un repositorio y actualiza símbolos y chunks")]
+    fn brain_scan(
+        &self,
+        Parameters(params): Parameters<ScanParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let root = params
+            .path
+            .map(PathBuf::from)
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+        let repository = storage
+            .ensure_repository(&brain, &root, None)
+            .map_err(internal)?;
+        let hashes = storage.file_hashes(&repository.id).map_err(internal)?;
+        let output = brain_scanner::scan(&root, &hashes).map_err(internal)?;
+        let report = storage
+            .store_scan(&brain, &root, &output.files, output.skipped)
+            .map_err(internal)?;
+        success_json(&report)
+    }
+
+    #[tool(description = "Busca símbolos de código por nombre")]
+    fn brain_symbol_search(
+        &self,
+        Parameters(params): Parameters<SymbolSearchParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let hits = storage
+            .search_symbols(&brain, &params.query, params.limit.unwrap_or(20))
+            .map_err(internal)?;
+        success_json(&hits)
+    }
+
     #[tool(description = "Inicia una sesión de trabajo en el brain")]
     fn brain_session_start(
         &self,
@@ -329,7 +377,7 @@ impl ServerHandler for BrainServer {
             .with_instructions(
                 "Brain expone memoria y conocimiento local: brain_list, brain_search, brain_get, \
                  brain_remember, brain_decision, brain_discovery, brain_correction, \
-                 brain_session_start y brain_session_summary."
+                 brain_scan, brain_symbol_search, brain_session_start y brain_session_summary."
                     .to_string(),
             )
     }

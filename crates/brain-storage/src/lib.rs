@@ -9,6 +9,7 @@ use rusqlite::{Connection, params};
 
 mod backup;
 mod brains;
+mod code;
 mod graph;
 mod knowledge;
 mod review;
@@ -28,6 +29,7 @@ const MIGRATIONS: &[(u32, &str)] = &[
         3,
         include_str!("../../../migrations/0003_cards_and_reviews.sql"),
     ),
+    (4, include_str!("../../../migrations/0004_code_indexes.sql")),
 ];
 
 pub struct Storage {

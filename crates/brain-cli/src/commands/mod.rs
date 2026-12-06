@@ -1,6 +1,7 @@
 mod api;
 mod backup;
 mod capture;
+mod code;
 mod export;
 mod frontmatter;
 mod import;
@@ -14,6 +15,7 @@ pub use capture::{
     RememberInput, SearchInput, correction, decision, discovery, relate, relations, remember,
     search,
 };
+pub use code::{RepoCommand, run_files, run_repo, run_scan, run_symbols};
 pub use export::export;
 pub use import::import;
 pub use items::{ItemCommand, SourceCommand, TagCommand, run_item, run_source, run_tag};

@@ -13,11 +13,15 @@ Infraestructura de conocimiento local-first, multiproyecto y multiagente. Centra
 
 ## Estado
 
-Fases 0-5 completadas (2026-12-06): workspace, esquema SQLite v3, brains, memoria, sesiones, búsqueda BM25, MCP, import/export, backups, wiki, cards con revisión, grafo, TUI, API local y escritorio.
+Fases 0-6 completadas (2026-12-06): workspace, esquema SQLite v4, brains, memoria, sesiones, búsqueda BM25, MCP, import/export, backups, wiki, cards con revisión, grafo, TUI, API local, escritorio y scanner de código.
 
 ```bash
 brain create "Homelab 27" --kind infrastructure
 brain --brain homelab-27 remember "FTS5 permite BM25" --title FTS5
+brain --brain homelab-27 repo add /ruta/al/repo
+brain --brain homelab-27 scan /ruta/al/repo
+brain --brain homelab-27 symbols scan --limit 10
+brain --brain homelab-27 files
 brain tui
 brain serve --addr 127.0.0.1:8787
 ```

@@ -183,6 +183,32 @@ enum Command {
         #[command(subcommand)]
         command: commands::GraphCommand,
     },
+    /// Gestiona repositorios de código
+    Repo {
+        #[command(subcommand)]
+        command: commands::RepoCommand,
+    },
+    /// Escanea un repositorio y actualiza símbolos y chunks
+    Scan {
+        path: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Busca símbolos de código
+    Symbols {
+        query: String,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Lista archivos indexados
+    Files {
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
     /// Abre la interfaz de terminal
     Tui,
     /// Sirve la API local en loopback
@@ -441,6 +467,22 @@ fn main() -> anyhow::Result<()> {
         Command::Graph { command } => {
             let brain = require_brain(&brain_key)?;
             commands::run_graph(&storage, &brain, command)?;
+        }
+        Command::Repo { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_repo(&storage, &brain, command)?;
+        }
+        Command::Scan { path, json } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_scan(&storage, &brain, path, json)?;
+        }
+        Command::Symbols { query, limit, json } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_symbols(&storage, &brain, &query, limit, json)?;
+        }
+        Command::Files { limit, json } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_files(&storage, &brain, limit, json)?;
         }
         Command::Tui => {
             brain_tui::run(storage, brain_key.as_deref())?;
