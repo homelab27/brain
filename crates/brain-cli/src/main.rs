@@ -1,3 +1,4 @@
+mod commands;
 mod config;
 
 use std::path::PathBuf;
@@ -14,6 +15,9 @@ struct Cli {
     /// Directorio de datos (por defecto ~/.brain)
     #[arg(long, global = true, env = "BRAIN_HOME")]
     home: Option<PathBuf>,
+    /// Brain por defecto para comandos de conocimiento
+    #[arg(long = "brain", global = true, env = "BRAIN_DEFAULT")]
+    brain_name: Option<String>,
     #[command(subcommand)]
     command: Command,
 }
@@ -60,12 +64,115 @@ enum Command {
         #[arg(long)]
         yes: bool,
     },
+    /// Guarda una memoria
+    Remember {
+        text: String,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        summary: Option<String>,
+        #[arg(long)]
+        tag: Vec<String>,
+        #[arg(long, default_value = "manual")]
+        source: String,
+        #[arg(long)]
+        allow_duplicate: bool,
+    },
+    /// Guarda una decisión
+    Decision {
+        title: String,
+        #[arg(long, default_value = "")]
+        rationale: String,
+        #[arg(long)]
+        alternative: Vec<String>,
+        #[arg(long, default_value = "")]
+        consequences: String,
+        #[arg(long)]
+        tag: Vec<String>,
+    },
+    /// Guarda un descubrimiento
+    Discovery {
+        title: String,
+        #[arg(long, default_value = "")]
+        evidence: String,
+        #[arg(long, default_value_t = 0.5)]
+        confidence: f64,
+        #[arg(long)]
+        tag: Vec<String>,
+    },
+    /// Guarda una corrección
+    Correction {
+        title: String,
+        #[arg(long, default_value = "")]
+        context: String,
+        #[arg(long, default_value = "")]
+        solution: String,
+        #[arg(long, default_value = "")]
+        prevents: String,
+        #[arg(long)]
+        tag: Vec<String>,
+    },
+    /// Busca conocimiento con BM25
+    Search {
+        query: String,
+        #[arg(long)]
+        kind: Option<String>,
+        #[arg(long)]
+        status: Option<String>,
+        #[arg(long)]
+        tag: Vec<String>,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Gestiona items de conocimiento
+    Item {
+        #[command(subcommand)]
+        command: commands::ItemCommand,
+    },
+    /// Crea una relación entre items
+    Relate {
+        source: String,
+        target: String,
+        #[arg(long, default_value = "related_to")]
+        relation: String,
+        #[arg(long, default_value_t = 1.0)]
+        confidence: f64,
+        #[arg(long, default_value = "manual")]
+        origin: String,
+    },
+    /// Lista relaciones de un item
+    Relations {
+        item: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Gestiona etiquetas
+    Tag {
+        #[command(subcommand)]
+        command: commands::TagCommand,
+    },
+    /// Gestiona fuentes
+    Source {
+        #[command(subcommand)]
+        command: commands::SourceCommand,
+    },
+    /// Gestiona sesiones
+    Session {
+        #[command(subcommand)]
+        command: commands::SessionCommand,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     let home = cli.home.unwrap_or_else(default_home);
     let (config, config_path) = Config::load_or_init(&home)?;
+    let brain_key = cli
+        .brain_name
+        .clone()
+        .or_else(|| config.default_brain.clone());
     let storage = Storage::open(&config.database_path())?;
 
     match cli.command {
@@ -150,8 +257,129 @@ fn main() -> anyhow::Result<()> {
             storage.delete_brain(&brain)?;
             println!("Brain eliminado: {brain}");
         }
+        Command::Remember {
+            text,
+            title,
+            summary,
+            tag,
+            source,
+            allow_duplicate,
+        } => {
+            let brain = require_brain(&brain_key)?;
+            commands::remember(
+                &storage,
+                &brain,
+                commands::RememberInput {
+                    text,
+                    title,
+                    summary,
+                    tags: tag,
+                    source,
+                    allow_duplicate,
+                },
+            )?;
+        }
+        Command::Decision {
+            title,
+            rationale,
+            alternative,
+            consequences,
+            tag,
+        } => {
+            let brain = require_brain(&brain_key)?;
+            commands::decision(
+                &storage,
+                &brain,
+                &title,
+                &rationale,
+                alternative,
+                &consequences,
+                tag,
+            )?;
+        }
+        Command::Discovery {
+            title,
+            evidence,
+            confidence,
+            tag,
+        } => {
+            let brain = require_brain(&brain_key)?;
+            commands::discovery(&storage, &brain, &title, &evidence, confidence, tag)?;
+        }
+        Command::Correction {
+            title,
+            context,
+            solution,
+            prevents,
+            tag,
+        } => {
+            let brain = require_brain(&brain_key)?;
+            commands::correction(
+                &storage, &brain, &title, &context, &solution, &prevents, tag,
+            )?;
+        }
+        Command::Search {
+            query,
+            kind,
+            status,
+            tag,
+            limit,
+            json,
+        } => {
+            let brain = require_brain(&brain_key)?;
+            commands::search(
+                &storage,
+                &brain,
+                commands::SearchInput {
+                    query,
+                    kind,
+                    status,
+                    tags: tag,
+                    limit,
+                    json,
+                },
+            )?;
+        }
+        Command::Item { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_item(&storage, &brain, command)?;
+        }
+        Command::Relate {
+            source,
+            target,
+            relation,
+            confidence,
+            origin,
+        } => {
+            let brain = require_brain(&brain_key)?;
+            commands::relate(
+                &storage, &brain, &source, &target, &relation, confidence, &origin,
+            )?;
+        }
+        Command::Relations { item, json } => {
+            let brain = require_brain(&brain_key)?;
+            commands::relations(&storage, &brain, &item, json)?;
+        }
+        Command::Tag { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_tag(&storage, &brain, command)?;
+        }
+        Command::Source { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_source(&storage, &brain, command)?;
+        }
+        Command::Session { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_session(&storage, &brain, command)?;
+        }
     }
     Ok(())
+}
+
+fn require_brain(value: &Option<String>) -> anyhow::Result<String> {
+    value.clone().ok_or_else(|| {
+        anyhow::anyhow!("indica --brain <slug> o define default_brain en config.toml")
+    })
 }
 
 fn default_home() -> PathBuf {

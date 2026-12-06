@@ -18,7 +18,7 @@ fn init_creates_layout_and_permissions() {
         .arg("init")
         .assert()
         .success()
-        .stdout(contains("schema v1"));
+        .stdout(contains("schema v2"));
 
     for sub in [
         "attachments",
@@ -38,7 +38,7 @@ fn init_creates_layout_and_permissions() {
         .arg("status")
         .assert()
         .success()
-        .stdout(contains("Schema: v1"))
+        .stdout(contains("Schema: v2"))
         .stdout(contains("Brains: 0 activos / 0 totales"));
 
     #[cfg(unix)]
@@ -122,4 +122,175 @@ fn brain_lifecycle_through_cli() {
         .args(["show", "homelab-27"])
         .assert()
         .failure();
+}
+
+#[test]
+fn knowledge_and_sessions_through_cli() {
+    let dir = tempdir().unwrap();
+    let home = dir.path().join("data");
+    let home_arg = home.to_str().unwrap();
+
+    cli(home_arg)
+        .args(["create", "Demo", "--kind", "project"])
+        .assert()
+        .success();
+
+    cli(home_arg)
+        .args([
+            "--brain",
+            "demo",
+            "remember",
+            "FTS5 ofrece BM25 en SQLite",
+            "--title",
+            "FTS5",
+            "--tag",
+            "sqlite",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("Memoria guardada: fts5"));
+
+    cli(home_arg)
+        .args(["--brain", "demo", "search", "BM25", "--json"])
+        .assert()
+        .success()
+        .stdout(contains("\"slug\": \"fts5\""));
+
+    cli(home_arg)
+        .args(["--brain", "demo", "item", "show", "fts5"])
+        .assert()
+        .success()
+        .stdout(contains("tipo: memory"))
+        .stdout(contains("tags: sqlite"));
+
+    cli(home_arg)
+        .args([
+            "--brain",
+            "demo",
+            "item",
+            "edit",
+            "fts5",
+            "--content",
+            "Ahora con trigramas",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("revisión 2"));
+
+    cli(home_arg)
+        .args(["--brain", "demo", "item", "revisions", "fts5"])
+        .assert()
+        .success()
+        .stdout(contains("r2"));
+
+    cli(home_arg)
+        .args(["--brain", "demo", "tag", "add", "fts5", "rust"])
+        .assert()
+        .success()
+        .stdout(contains("rust"));
+
+    cli(home_arg)
+        .args([
+            "--brain",
+            "demo",
+            "source",
+            "add",
+            "fts5",
+            "--path",
+            "src/lib.rs",
+            "--start-line",
+            "1",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("Fuente añadida"));
+
+    cli(home_arg)
+        .args([
+            "--brain",
+            "demo",
+            "decision",
+            "Stack Rust",
+            "--rationale",
+            "Rendimiento local",
+            "--alternative",
+            "Go",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("stack-rust"));
+
+    cli(home_arg)
+        .args([
+            "--brain",
+            "demo",
+            "relate",
+            "fts5",
+            "stack-rust",
+            "--relation",
+            "documents",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("Relación creada"));
+
+    cli(home_arg)
+        .args(["--brain", "demo", "relations", "fts5"])
+        .assert()
+        .success()
+        .stdout(contains("documents"));
+
+    let output = cli(home_arg)
+        .args([
+            "--brain",
+            "demo",
+            "session",
+            "start",
+            "--goal",
+            "Prueba de sesión",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let session_id = stdout.split_whitespace().nth(2).unwrap().to_string();
+
+    cli(home_arg)
+        .args([
+            "--brain",
+            "demo",
+            "session",
+            "close",
+            &session_id,
+            "--done",
+            "smoke",
+            "--pending",
+            "tests",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("Sesión cerrada"));
+
+    cli(home_arg)
+        .args(["--brain", "demo", "session", "list"])
+        .assert()
+        .success()
+        .stdout(contains("closed"));
+
+    cli(home_arg)
+        .args(["--brain", "demo", "item", "delete", "fts5"])
+        .assert()
+        .failure()
+        .stderr(contains("--yes"));
+
+    cli(home_arg)
+        .args(["--brain", "demo", "item", "delete", "fts5", "--yes"])
+        .assert()
+        .success();
+
+    cli(home_arg)
+        .args(["--brain", "demo", "search", "trigramas"])
+        .assert()
+        .success()
+        .stdout(contains("Sin resultados"));
 }

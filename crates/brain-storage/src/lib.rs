@@ -5,13 +5,22 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use brain_core::{BrainError, SCHEMA_VERSION};
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 
 mod brains;
+mod knowledge;
+mod sessions;
 
 pub use brains::NewBrain;
+pub use knowledge::{ItemDetails, NewItem, NewSource, SearchHit, SearchOptions, UpdateItem};
 
-const MIGRATION_0001: &str = include_str!("../../../migrations/0001_initial.sql");
+const MIGRATIONS: &[(u32, &str)] = &[
+    (1, include_str!("../../../migrations/0001_initial.sql")),
+    (
+        2,
+        include_str!("../../../migrations/0002_knowledge_memory.sql"),
+    ),
+];
 
 pub struct Storage {
     conn: Connection,
@@ -67,11 +76,18 @@ impl Storage {
                 row.get(0)
             })
             .map_err(storage_err)?;
-        if applied.unwrap_or(0) < 1 {
+        let applied = applied.unwrap_or(0);
+        for (version, sql) in MIGRATIONS {
+            if *version <= applied {
+                continue;
+            }
             let tx = self.conn.transaction().map_err(storage_err)?;
-            tx.execute_batch(MIGRATION_0001).map_err(storage_err)?;
-            tx.execute("INSERT INTO schema_migrations (version) VALUES (1)", [])
-                .map_err(storage_err)?;
+            tx.execute_batch(sql).map_err(storage_err)?;
+            tx.execute(
+                "INSERT INTO schema_migrations (version) VALUES (?1)",
+                params![version],
+            )
+            .map_err(storage_err)?;
             tx.commit().map_err(storage_err)?;
         }
         let version = self.schema_version()?;

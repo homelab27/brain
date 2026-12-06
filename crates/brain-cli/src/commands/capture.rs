@@ -1,0 +1,229 @@
+use anyhow::Result;
+use brain_core::{ItemSource, KnowledgeType, RelationOrigin, RelationType};
+use brain_storage::{ItemDetails, NewItem, SearchOptions, Storage};
+
+use super::parse_value;
+
+pub struct RememberInput {
+    pub text: String,
+    pub title: Option<String>,
+    pub summary: Option<String>,
+    pub tags: Vec<String>,
+    pub source: String,
+    pub allow_duplicate: bool,
+}
+
+pub fn remember(storage: &Storage, brain: &str, input: RememberInput) -> Result<()> {
+    let RememberInput {
+        text,
+        title,
+        summary,
+        tags,
+        source,
+        allow_duplicate,
+    } = input;
+    let source: ItemSource = parse_value(&source)?;
+    let title = title.unwrap_or_else(|| first_line(&text, 60));
+    let summary = summary.unwrap_or_else(|| summarize(&text, 200));
+    let mut item_input = NewItem::new(KnowledgeType::Memory, &title, &text);
+    item_input.summary = &summary;
+    item_input.tags = tags;
+    item_input.source = source;
+    item_input.allow_duplicate = allow_duplicate;
+    let item = storage.create_item(brain, item_input)?;
+    println!("Memoria guardada: {} ({})", item.slug, item.id);
+    Ok(())
+}
+
+pub fn decision(
+    storage: &Storage,
+    brain: &str,
+    title: &str,
+    rationale: &str,
+    alternatives: Vec<String>,
+    consequences: &str,
+    tags: Vec<String>,
+) -> Result<()> {
+    let summary = summarize(rationale, 200);
+    let mut input = NewItem::new(KnowledgeType::Decision, title, rationale);
+    input.summary = &summary;
+    input.tags = tags;
+    input.details = ItemDetails::Decision {
+        rationale,
+        alternatives: &alternatives,
+        consequences,
+    };
+    let item = storage.create_item(brain, input)?;
+    println!("Decisión guardada: {} ({})", item.slug, item.id);
+    Ok(())
+}
+
+pub fn discovery(
+    storage: &Storage,
+    brain: &str,
+    title: &str,
+    evidence: &str,
+    confidence: f64,
+    tags: Vec<String>,
+) -> Result<()> {
+    let summary = summarize(evidence, 200);
+    let mut input = NewItem::new(KnowledgeType::Discovery, title, evidence);
+    input.summary = &summary;
+    input.tags = tags;
+    input.details = ItemDetails::Discovery {
+        evidence,
+        confidence,
+    };
+    let item = storage.create_item(brain, input)?;
+    println!("Descubrimiento guardado: {} ({})", item.slug, item.id);
+    Ok(())
+}
+
+pub fn correction(
+    storage: &Storage,
+    brain: &str,
+    title: &str,
+    context: &str,
+    solution: &str,
+    prevents: &str,
+    tags: Vec<String>,
+) -> Result<()> {
+    let summary = summarize(solution, 200);
+    let mut input = NewItem::new(KnowledgeType::Correction, title, solution);
+    input.summary = &summary;
+    input.tags = tags;
+    input.details = ItemDetails::Correction {
+        context,
+        solution,
+        prevents,
+    };
+    let item = storage.create_item(brain, input)?;
+    println!("Corrección guardada: {} ({})", item.slug, item.id);
+    Ok(())
+}
+
+pub struct SearchInput {
+    pub query: String,
+    pub kind: Option<String>,
+    pub status: Option<String>,
+    pub tags: Vec<String>,
+    pub limit: usize,
+    pub json: bool,
+}
+
+pub fn search(storage: &Storage, brain: &str, input: SearchInput) -> Result<()> {
+    let SearchInput {
+        query,
+        kind,
+        status,
+        tags,
+        limit,
+        json,
+    } = input;
+    let options = SearchOptions {
+        kind: kind.map(|value| parse_value(&value)).transpose()?,
+        status: status.map(|value| parse_value(&value)).transpose()?,
+        tags,
+        limit,
+    };
+    let hits = storage.search_items(brain, &query, options)?;
+    if json {
+        let values: Vec<serde_json::Value> = hits
+            .iter()
+            .map(|hit| {
+                serde_json::json!({
+                    "id": hit.id,
+                    "kind": hit.kind.as_str(),
+                    "slug": hit.slug,
+                    "title": hit.title,
+                    "summary": hit.summary,
+                    "status": hit.status.as_str(),
+                    "score": hit.score,
+                    "snippet": hit.snippet,
+                    "tags": hit.tags,
+                })
+            })
+            .collect();
+        println!("{}", serde_json::to_string_pretty(&values)?);
+    } else if hits.is_empty() {
+        println!("Sin resultados.");
+    } else {
+        for hit in hits {
+            println!(
+                "{:.4}  {:<13} {:<24} {}",
+                hit.score,
+                hit.kind.as_str(),
+                hit.slug,
+                hit.title
+            );
+            if !hit.snippet.is_empty() {
+                println!("    {}", hit.snippet);
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn relate(
+    storage: &Storage,
+    brain: &str,
+    source: &str,
+    target: &str,
+    relation: &str,
+    confidence: f64,
+    origin: &str,
+) -> Result<()> {
+    let relation: RelationType = parse_value(relation)?;
+    let origin: RelationOrigin = parse_value(origin)?;
+    let created = storage.add_relation(brain, source, target, relation, confidence, origin)?;
+    println!(
+        "Relación creada: {} -> {} ({})",
+        created.source_id, created.target_id, created.relation_type
+    );
+    Ok(())
+}
+
+pub fn relations(storage: &Storage, brain: &str, item: &str, json: bool) -> Result<()> {
+    let relations = storage.item_relations(brain, item)?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&relations)?);
+    } else if relations.is_empty() {
+        println!("Sin relaciones.");
+    } else {
+        for relation in relations {
+            println!(
+                "{}  {} -> {}  {}  conf={:.2}",
+                relation.id,
+                relation.source_id,
+                relation.target_id,
+                relation.relation_type,
+                relation.confidence
+            );
+        }
+    }
+    Ok(())
+}
+
+fn first_line(text: &str, max: usize) -> String {
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("Memoria");
+    truncate(line, max)
+}
+
+fn summarize(text: &str, max: usize) -> String {
+    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    truncate(&collapsed, max)
+}
+
+fn truncate(value: &str, max: usize) -> String {
+    if value.chars().count() <= max {
+        value.to_string()
+    } else {
+        let mut text: String = value.chars().take(max).collect();
+        text.push('…');
+        text
+    }
+}

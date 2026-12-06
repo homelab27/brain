@@ -1,0 +1,38 @@
+mod capture;
+mod items;
+mod session;
+
+pub use capture::{
+    RememberInput, SearchInput, correction, decision, discovery, relate, relations, remember,
+    search,
+};
+pub use items::{ItemCommand, SourceCommand, TagCommand, run_item, run_source, run_tag};
+pub use session::{SessionCommand, run_session};
+
+use brain_core::KnowledgeItem;
+
+pub(crate) fn parse_value<T>(value: &str) -> anyhow::Result<T>
+where
+    T: std::str::FromStr<Err = String>,
+{
+    value
+        .parse()
+        .map_err(|error: String| anyhow::anyhow!(error))
+}
+
+pub(crate) fn print_item(item: &KnowledgeItem) {
+    println!("id: {}", item.id);
+    println!("slug: {}", item.slug);
+    println!("tipo: {}", item.kind);
+    println!("estado: {}", item.status);
+    println!("prioridad: {}", item.priority);
+    println!("revisión: {}", item.revision);
+    println!("título: {}", item.title);
+    println!("resumen: {}", item.summary);
+    println!("tags: {}", item.tags.join(", "));
+    println!("creado: {}", item.created_at);
+    println!("actualizado: {}", item.updated_at);
+    if !item.content.is_empty() {
+        println!("\n{}", item.content);
+    }
+}
