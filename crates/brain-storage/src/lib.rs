@@ -14,6 +14,7 @@ mod code_graph;
 mod context;
 mod curator;
 mod doctor;
+mod embeddings;
 mod generation;
 mod graph;
 mod knowledge;
@@ -24,6 +25,7 @@ mod sync;
 pub use backup::verify_integrity;
 pub use brains::NewBrain;
 pub use code::ScanContext;
+pub use embeddings::EmbeddingSource;
 pub use knowledge::{ItemDetails, NewItem, NewSource, SearchHit, SearchOptions, UpdateItem};
 
 const MIGRATIONS: &[(u32, &str)] = &[
@@ -37,6 +39,10 @@ const MIGRATIONS: &[(u32, &str)] = &[
         include_str!("../../../migrations/0003_cards_and_reviews.sql"),
     ),
     (4, include_str!("../../../migrations/0004_code_indexes.sql")),
+    (
+        5,
+        include_str!("../../../migrations/0005_embeddings_index.sql"),
+    ),
 ];
 
 pub struct Storage {

@@ -22,6 +22,7 @@ pub struct Config {
     pub backup_retention_days: u32,
     pub telemetry: bool,
     pub llm: LlmConfig,
+    pub embeddings: EmbeddingsConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -32,6 +33,30 @@ pub struct LlmConfig {
     pub model: String,
     pub base_url: String,
     pub api_key_env: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EmbeddingsConfig {
+    pub mode: String,
+    pub provider: String,
+    pub model: String,
+    pub base_url: String,
+    pub api_key_env: String,
+    pub dimensions: u32,
+}
+
+impl Default for EmbeddingsConfig {
+    fn default() -> Self {
+        Self {
+            mode: "disabled".into(),
+            provider: String::new(),
+            model: String::new(),
+            base_url: String::new(),
+            api_key_env: "BRAIN_EMBEDDINGS_API_KEY".into(),
+            dimensions: 0,
+        }
+    }
 }
 
 impl Default for LlmConfig {
@@ -54,6 +79,7 @@ impl Default for Config {
             backup_retention_days: 30,
             telemetry: false,
             llm: LlmConfig::default(),
+            embeddings: EmbeddingsConfig::default(),
         }
     }
 }

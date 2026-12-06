@@ -13,6 +13,7 @@ anyhow = { workspace = true }
 brain-api = { workspace = true }
 brain-core = { workspace = true }
 brain-git = { workspace = true }
+brain-embeddings = { workspace = true }
 brain-llm = { workspace = true }
 brain-mcp = { workspace = true }
 brain-scanner = { workspace = true }
@@ -30,4 +31,5 @@ zip = { workspace = true }
 
 [dev-dependencies]
 assert_cmd = { workspace = true }
+axum = { workspace = true }
 predicates = { workspace = true }

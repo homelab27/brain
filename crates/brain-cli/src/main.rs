@@ -123,6 +123,8 @@ enum Command {
         tag: Vec<String>,
         #[arg(long, default_value_t = 20)]
         limit: usize,
+        #[arg(long, default_value = "lexical")]
+        mode: String,
         #[arg(long)]
         json: bool,
     },
@@ -246,6 +248,11 @@ enum Command {
     Generate {
         #[command(subcommand)]
         command: commands::GenerateCommand,
+    },
+    /// Gestiona embeddings y búsqueda híbrida
+    Embeddings {
+        #[command(subcommand)]
+        command: commands::EmbeddingsCommand,
     },
     /// Estado del motor LLM
     Llm {
@@ -467,6 +474,7 @@ fn main() -> anyhow::Result<()> {
             status,
             tag,
             limit,
+            mode,
             json,
         } => {
             let brain = require_brain(&brain_key)?;
@@ -480,7 +488,9 @@ fn main() -> anyhow::Result<()> {
                     tags: tag,
                     limit,
                     json,
+                    mode,
                 },
+                &config.embeddings,
             )?;
         }
         Command::Item { command } => {
@@ -578,6 +588,10 @@ fn main() -> anyhow::Result<()> {
         Command::Generate { command } => {
             let brain = require_brain(&brain_key)?;
             commands::run_generate(&storage, &brain, command, &config.llm)?;
+        }
+        Command::Embeddings { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_embeddings(&storage, &brain, command, &config.embeddings)?;
         }
         Command::Llm { command } => {
             commands::run_llm(&config.llm, command)?;

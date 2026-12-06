@@ -3,6 +3,7 @@ mod backup;
 mod capture;
 mod code;
 mod context;
+mod embeddings;
 mod export;
 mod frontmatter;
 mod generation;
@@ -23,6 +24,7 @@ pub use code::{
     CommitsCommand, RepoCommand, run_commits, run_files, run_repo, run_scan, run_symbols,
 };
 pub use context::{ContextCommand, run_context};
+pub use embeddings::{EmbeddingsCommand, run_embeddings};
 pub use export::export;
 pub use generation::{GenerateCommand, LlmCommand, run_generate, run_llm};
 pub use governance::{

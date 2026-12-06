@@ -1,8 +1,10 @@
-use anyhow::Result;
+use anyhow::{Result, bail};
 use brain_core::{ItemSource, KnowledgeType, RelationOrigin, RelationType};
 use brain_storage::{ItemDetails, NewItem, SearchOptions, Storage};
 
+use super::embeddings::client_config;
 use super::parse_value;
+use crate::config::EmbeddingsConfig;
 
 pub struct RememberInput {
     pub text: String,
@@ -109,9 +111,15 @@ pub struct SearchInput {
     pub tags: Vec<String>,
     pub limit: usize,
     pub json: bool,
+    pub mode: String,
 }
 
-pub fn search(storage: &Storage, brain: &str, input: SearchInput) -> Result<()> {
+pub fn search(
+    storage: &Storage,
+    brain: &str,
+    input: SearchInput,
+    embeddings: &EmbeddingsConfig,
+) -> Result<()> {
     let SearchInput {
         query,
         kind,
@@ -119,28 +127,149 @@ pub fn search(storage: &Storage, brain: &str, input: SearchInput) -> Result<()> 
         tags,
         limit,
         json,
+        mode,
     } = input;
-    let options = SearchOptions {
-        kind: kind.map(|value| parse_value(&value)).transpose()?,
-        status: status.map(|value| parse_value(&value)).transpose()?,
-        tags,
-        limit,
-    };
-    let hits = storage.search_items(brain, &query, options)?;
+    match mode.to_lowercase().as_str() {
+        "lexical" => {
+            let options = SearchOptions {
+                kind: kind.map(|value| parse_value(&value)).transpose()?,
+                status: status.map(|value| parse_value(&value)).transpose()?,
+                tags,
+                limit,
+            };
+            let hits = storage.search_items(brain, &query, options)?;
+            if json {
+                let values: Vec<serde_json::Value> = hits
+                    .iter()
+                    .map(|hit| {
+                        serde_json::json!({
+                            "id": hit.id,
+                            "kind": hit.kind.as_str(),
+                            "slug": hit.slug,
+                            "title": hit.title,
+                            "summary": hit.summary,
+                            "status": hit.status.as_str(),
+                            "score": hit.score,
+                            "snippet": hit.snippet,
+                            "tags": hit.tags,
+                        })
+                    })
+                    .collect();
+                println!("{}", serde_json::to_string_pretty(&values)?);
+            } else if hits.is_empty() {
+                println!("Sin resultados.");
+            } else {
+                for hit in hits {
+                    println!(
+                        "{:.4}  {:<13} {:<24} {}",
+                        hit.score,
+                        hit.kind.as_str(),
+                        hit.slug,
+                        hit.title
+                    );
+                    if !hit.snippet.is_empty() {
+                        println!("    {}", hit.snippet);
+                    }
+                }
+            }
+            Ok(())
+        }
+        "vector" => {
+            let client = client_config(embeddings)?;
+            let Some(profile) = storage.latest_embedding_profile(brain)? else {
+                bail!("no hay índice de embeddings; ejecuta brain embeddings build");
+            };
+            let vector = query_embedding(&client, &query)?;
+            let hits = storage.vector_search(brain, &profile.id, &vector, limit)?;
+            print_vector_hits(storage, brain, &hits, json)
+        }
+        "hybrid" => {
+            let profile = storage.latest_embedding_profile(brain)?;
+            let (vector, effective_mode, warning) = match embeddings.mode.as_str() {
+                "local" | "remote" => match client_config(embeddings) {
+                    Ok(client) => match &profile {
+                        Some(_) => (Some(query_embedding(&client, &query)?), "hybrid", None),
+                        None => (
+                            None,
+                            "hybrid_lexical_graph",
+                            Some("sin índice de embeddings; se usa BM25 + grafo".to_string()),
+                        ),
+                    },
+                    Err(error) => (None, "hybrid_lexical_graph", Some(error.to_string())),
+                },
+                "agent" => (
+                    None,
+                    "hybrid_lexical_graph_agent",
+                    Some("el modo agent no aporta embeddings; se usa BM25 + grafo".to_string()),
+                ),
+                _ => (
+                    None,
+                    "hybrid_lexical_graph",
+                    Some("embeddings deshabilitados; se usa BM25 + grafo".to_string()),
+                ),
+            };
+            let hits = storage.hybrid_search(
+                brain,
+                &query,
+                vector.as_deref(),
+                profile.as_ref().map(|profile| profile.id.as_str()),
+                limit,
+                true,
+            )?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "mode": effective_mode,
+                        "warning": warning,
+                        "hits": hits
+                    }))?
+                );
+            } else {
+                if let Some(warning) = warning {
+                    println!("AVISO: {warning}");
+                }
+                println!("Modo: {effective_mode}");
+                for hit in hits {
+                    println!(
+                        "{:.4}  {:<13} {:<24} {} ({})",
+                        hit.score, hit.kind, hit.slug, hit.title, hit.reason
+                    );
+                }
+            }
+            Ok(())
+        }
+        other => bail!("modo de búsqueda inválido: {other} (lexical, vector, hybrid)"),
+    }
+}
+
+fn query_embedding(client: &brain_embeddings::EmbeddingConfig, query: &str) -> Result<Vec<f32>> {
+    let mut vectors = brain_embeddings::embed_texts(client, &[query.to_string()])?;
+    vectors
+        .pop()
+        .ok_or_else(|| anyhow::anyhow!("el proveedor no devolvió embedding para la consulta"))
+}
+
+fn print_vector_hits(
+    storage: &Storage,
+    brain: &str,
+    hits: &[(String, f64)],
+    json: bool,
+) -> Result<()> {
     if json {
         let values: Vec<serde_json::Value> = hits
             .iter()
-            .map(|hit| {
-                serde_json::json!({
-                    "id": hit.id,
-                    "kind": hit.kind.as_str(),
-                    "slug": hit.slug,
-                    "title": hit.title,
-                    "summary": hit.summary,
-                    "status": hit.status.as_str(),
-                    "score": hit.score,
-                    "snippet": hit.snippet,
-                    "tags": hit.tags,
+            .filter_map(|(id, score)| {
+                storage.get_item(brain, id).ok().map(|item| {
+                    serde_json::json!({
+                        "id": item.id,
+                        "kind": item.kind.as_str(),
+                        "slug": item.slug,
+                        "title": item.title,
+                        "summary": item.summary,
+                        "status": item.status.as_str(),
+                        "score": score
+                    })
                 })
             })
             .collect();
@@ -148,16 +277,14 @@ pub fn search(storage: &Storage, brain: &str, input: SearchInput) -> Result<()> 
     } else if hits.is_empty() {
         println!("Sin resultados.");
     } else {
-        for hit in hits {
-            println!(
-                "{:.4}  {:<13} {:<24} {}",
-                hit.score,
-                hit.kind.as_str(),
-                hit.slug,
-                hit.title
-            );
-            if !hit.snippet.is_empty() {
-                println!("    {}", hit.snippet);
+        for (id, score) in hits {
+            if let Ok(item) = storage.get_item(brain, id) {
+                println!(
+                    "{score:.4}  {:<13} {:<24} {}",
+                    item.kind.as_str(),
+                    item.slug,
+                    item.title
+                );
             }
         }
     }
