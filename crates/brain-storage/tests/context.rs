@@ -131,3 +131,35 @@ fn warns_when_constraints_exceed_budget() {
             .any(|warning| warning.contains("restricciones críticas"))
     );
 }
+
+#[test]
+fn truncation_respects_budget() {
+    let storage = setup();
+    let content = "palabra ".repeat(500);
+    storage
+        .create_item(
+            "demo",
+            NewItem::new(KnowledgeType::Memory, "Long memory", &content),
+        )
+        .unwrap();
+
+    let pack = storage
+        .build_context_pack(
+            "demo",
+            ContextRequest {
+                task: "palabra".into(),
+                budget_tokens: 300,
+                include_code: false,
+                ..ContextRequest::default()
+            },
+        )
+        .unwrap();
+    assert!(pack.estimated_tokens <= pack.budget_tokens);
+    assert_eq!(pack.knowledge.len(), 1);
+    assert!(pack.knowledge[0].content.ends_with('…'));
+    assert!(
+        pack.warnings
+            .iter()
+            .any(|warning| warning.contains("truncado"))
+    );
+}

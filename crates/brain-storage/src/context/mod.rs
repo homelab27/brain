@@ -169,23 +169,31 @@ impl Storage {
                 knowledge.push(item);
                 continue;
             }
-            if remaining >= 200 {
-                let max_chars = (remaining as usize) * 4;
-                if item.content.chars().count() > max_chars {
-                    item.content = item.content.chars().take(max_chars).collect::<String>();
-                    item.content.push('…');
+            let overhead = estimate_tokens(&item.title) + estimate_tokens(&item.summary) + 4;
+            if remaining > overhead {
+                let available_chars = ((remaining - overhead) as usize) * 4;
+                if item.content.chars().count() > available_chars.saturating_sub(1) {
+                    let mut content: String = item
+                        .content
+                        .chars()
+                        .take(available_chars.saturating_sub(1))
+                        .collect();
+                    content.push('…');
+                    item.content = content;
                     warnings.push(format!("'{}' truncado por presupuesto", item.title));
                 }
-                let tokens = item_tokens(&item).min(remaining);
-                remaining -= tokens;
-                knowledge.push(item);
-            } else {
-                excluded.push(ContextExclusion {
-                    id: item.id,
-                    title: item.title,
-                    reason: "presupuesto".into(),
-                });
+                let tokens = item_tokens(&item);
+                if tokens <= remaining {
+                    remaining -= tokens;
+                    knowledge.push(item);
+                    continue;
+                }
             }
+            excluded.push(ContextExclusion {
+                id: item.id,
+                title: item.title,
+                reason: "presupuesto".into(),
+            });
         }
 
         let mut code_included = Vec::new();
