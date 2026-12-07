@@ -277,6 +277,17 @@ npm run dev
 
 Abre la URL de Vite, introduce la URL de la API y el token. Incluye vista de conocimiento y Context Playground.
 
+Compilar la aplicación:
+
+```bash
+# Si rustc es de Homebrew y es < 1.92, usa el toolchain de rustup:
+export PATH="$(dirname "$(rustup which cargo)"):$PATH"
+npm run tauri build
+# binario: apps/desktop/src-tauri/target/release/brain-desktop
+```
+
+La configuración actual usa `bundle.active = false`; para generar `.app`/instalador hay que activar el bundle y añadir iconos completos.
+
 ## 17. Importar, exportar y backups
 
 ```bash
