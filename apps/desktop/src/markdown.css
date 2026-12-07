@@ -172,6 +172,34 @@
   pointer-events: none;
 }
 
+/* Inline code: resaltado de paleta en el cuerpo del documento */
+.markdown-body :not(pre) > code {
+  color: var(--syntax-keyword);
+  background: var(--control);
+  border: 1px solid var(--code-border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 12px;
+}
+
+.token.key { color: var(--syntax-keyword); }
+.token.attr-name { color: var(--syntax-tag); }
+.token.attr-value { color: var(--syntax-string); }
+.token.builtin { color: var(--syntax-function); }
+.token.char { color: var(--syntax-string); }
+.token.class-name { color: var(--syntax-type); }
+.token.constant { color: var(--syntax-number); }
+.token.selector { color: var(--syntax-tag); }
+.token.inserted { color: var(--positive); }
+.token.deleted { color: var(--danger); }
+.token.symbol { color: var(--syntax-number); }
+.token.regex { color: var(--syntax-number); }
+.token.escape { color: var(--syntax-string); }
+.token.url { color: var(--syntax-type); text-underline-offset: 2px; }
+.token.important { color: var(--syntax-keyword); }
+.token.math { color: var(--syntax-number); }
+.token.chapter { color: var(--syntax-keyword); }
+
 .token.comment,
 .token.prolog,
 .token.doctype,
