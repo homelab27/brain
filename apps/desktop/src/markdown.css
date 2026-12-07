@@ -303,3 +303,22 @@
   min-width: 0;
   color: var(--text);
 }
+
+.source-code .token.title {
+  color: var(--syntax-type);
+  font-weight: 600;
+}
+
+.source-code .token.code-snippet {
+  color: var(--syntax-keyword);
+}
+
+.source-code .token.code-language {
+  color: var(--syntax-comment);
+}
+
+.source-code .token.blockquote,
+.source-code .token.hr,
+.source-code .token.list {
+  color: var(--syntax-punctuation);
+}
