@@ -1,5 +1,3 @@
-use std::env;
-
 use anyhow::{Result, bail};
 use brain_storage::Storage;
 use clap::Subcommand;
@@ -153,27 +151,11 @@ pub fn run_embeddings(
 pub(crate) fn client_config(
     config: &EmbeddingsConfig,
 ) -> Result<brain_embeddings::EmbeddingConfig> {
-    if !matches!(config.mode.as_str(), "local" | "remote") {
-        bail!("embeddings no configurados; usa mode = \"local\" o \"remote\" en [embeddings]");
-    }
-    if config.model.trim().is_empty() || config.base_url.trim().is_empty() {
-        bail!("configura [embeddings] model y base_url");
-    }
-    let api_key = if config.api_key_env.trim().is_empty() {
-        None
-    } else {
-        env::var(config.api_key_env.trim()).ok()
-    };
-    if config.mode == "remote" && api_key.is_none() {
-        bail!(
-            "falta la variable de entorno {} con la API key",
-            config.api_key_env
-        );
-    }
-    Ok(brain_embeddings::EmbeddingConfig {
-        base_url: config.base_url.clone(),
-        model: config.model.clone(),
-        api_key,
-        dimensions: (config.dimensions > 0).then_some(config.dimensions as usize),
-    })
+    brain_embeddings::EmbeddingConfig::from_settings(
+        &config.mode,
+        &config.model,
+        &config.base_url,
+        &config.api_key_env,
+        config.dimensions,
+    )
 }

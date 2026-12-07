@@ -22,6 +22,51 @@ pub struct BrainServer {
     tool_router: ToolRouter<BrainServer>,
     db_path: PathBuf,
     default_brain: Option<String>,
+    embeddings: EmbeddingsOptions,
+}
+
+#[derive(Clone, Debug)]
+pub struct EmbeddingsOptions {
+    pub mode: String,
+    pub model: String,
+    pub base_url: String,
+    pub api_key_env: String,
+    pub dimensions: u32,
+}
+
+impl EmbeddingsOptions {
+    pub fn from_parts(
+        mode: &str,
+        model: &str,
+        base_url: &str,
+        api_key_env: &str,
+        dimensions: u32,
+    ) -> Self {
+        Self {
+            mode: mode.to_string(),
+            model: model.to_string(),
+            base_url: base_url.to_string(),
+            api_key_env: api_key_env.to_string(),
+            dimensions,
+        }
+    }
+
+    fn client(&self) -> Result<brain_embeddings::EmbeddingConfig, String> {
+        brain_embeddings::EmbeddingConfig::from_settings(
+            &self.mode,
+            &self.model,
+            &self.base_url,
+            &self.api_key_env,
+            self.dimensions,
+        )
+        .map_err(|error| error.to_string())
+    }
+}
+
+impl Default for EmbeddingsOptions {
+    fn default() -> Self {
+        Self::from_parts("disabled", "", "", "BRAIN_EMBEDDINGS_API_KEY", 0)
+    }
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -34,6 +79,8 @@ pub struct SearchParams {
     pub tags: Vec<String>,
     #[serde(default = "default_limit")]
     pub limit: usize,
+    /// Modo de búsqueda: lexical (BM25, por defecto), vector o hybrid.
+    pub mode: Option<String>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -190,11 +237,16 @@ fn default_limit() -> usize {
 
 #[tool_router]
 impl BrainServer {
-    pub fn new(db_path: PathBuf, default_brain: Option<String>) -> Self {
+    pub fn new(
+        db_path: PathBuf,
+        default_brain: Option<String>,
+        embeddings: EmbeddingsOptions,
+    ) -> Self {
         Self {
             tool_router: Self::tool_router(),
             db_path,
             default_brain,
+            embeddings,
         }
     }
 
@@ -217,13 +269,16 @@ impl BrainServer {
         success_json(&brains)
     }
 
-    #[tool(description = "Busca conocimiento con BM25 dentro de un brain")]
-    fn brain_search(
+    #[tool(
+        description = "Busca conocimiento en un brain: lexical (BM25, por defecto), vector o hybrid"
+    )]
+    async fn brain_search(
         &self,
         Parameters(params): Parameters<SearchParams>,
     ) -> Result<CallToolResult, McpError> {
         let storage = self.storage()?;
         let brain = self.brain(params.brain)?;
+        let mode = parse_mode(params.mode.as_deref())?;
         let options = SearchOptions {
             kind: params
                 .kind
@@ -238,26 +293,145 @@ impl BrainServer {
             tags: params.tags,
             limit: params.limit,
         };
-        let hits = storage
-            .search_items(&brain, &params.query, options)
-            .map_err(internal)?;
-        let values: Vec<serde_json::Value> = hits
-            .iter()
-            .map(|hit| {
-                serde_json::json!({
-                    "id": hit.id,
-                    "kind": hit.kind.as_str(),
-                    "slug": hit.slug,
-                    "title": hit.title,
-                    "summary": hit.summary,
-                    "status": hit.status.as_str(),
-                    "score": hit.score,
-                    "snippet": hit.snippet,
-                    "tags": hit.tags,
-                })
-            })
-            .collect();
-        success_json(&values)
+
+        match mode {
+            SearchMode::Lexical => {
+                let hits = storage
+                    .search_items(&brain, &params.query, options)
+                    .map_err(internal)?;
+                let values: Vec<serde_json::Value> = hits
+                    .iter()
+                    .map(|hit| {
+                        json!({
+                            "id": hit.id,
+                            "kind": hit.kind.as_str(),
+                            "slug": hit.slug,
+                            "title": hit.title,
+                            "summary": hit.summary,
+                            "status": hit.status.as_str(),
+                            "score": hit.score,
+                            "snippet": hit.snippet,
+                            "tags": hit.tags,
+                            "reason": "lexical",
+                            "graph": false,
+                        })
+                    })
+                    .collect();
+                success_json(&values)
+            }
+            SearchMode::Vector => {
+                let client = self
+                    .embeddings
+                    .client()
+                    .map_err(|error| McpError::invalid_params(error, None))?;
+                let profile = storage
+                    .latest_embedding_profile(&brain)
+                    .map_err(internal)?
+                    .ok_or_else(|| {
+                        McpError::invalid_params(
+                            "no hay índice de embeddings; ejecuta brain embeddings build",
+                            None,
+                        )
+                    })?;
+                let vector = embed_query(client, params.query.clone()).await?;
+                let hits = storage
+                    .vector_search_filtered(&brain, &profile.id, &vector, &options)
+                    .map_err(internal)?;
+                let values: Vec<serde_json::Value> = hits
+                    .iter()
+                    .filter_map(|(id, score)| {
+                        storage.get_item(&brain, id).ok().map(|item| {
+                            json!({
+                                "id": item.id,
+                                "kind": item.kind.as_str(),
+                                "slug": item.slug,
+                                "title": item.title,
+                                "summary": item.summary,
+                                "status": item.status.as_str(),
+                                "score": score,
+                                "snippet": "",
+                                "tags": item.tags,
+                                "reason": "vector",
+                                "graph": false,
+                                "lexical_score": 0.0,
+                                "vector_score": score,
+                            })
+                        })
+                    })
+                    .collect();
+                success_json(&values)
+            }
+            SearchMode::Hybrid => {
+                let profile_id = storage
+                    .latest_embedding_profile(&brain)
+                    .map_err(internal)?
+                    .map(|profile| profile.id);
+                let mut vector = None;
+                let (effective_mode, warning) = match self.embeddings.mode.as_str() {
+                    "local" | "remote" => match self.embeddings.client() {
+                        Ok(client) => {
+                            if profile_id.is_some() {
+                                vector = Some(embed_query(client, params.query.clone()).await?);
+                                ("hybrid", None)
+                            } else {
+                                (
+                                    "hybrid_lexical_graph",
+                                    Some(
+                                        "sin índice de embeddings; se usa BM25 + grafo".to_string(),
+                                    ),
+                                )
+                            }
+                        }
+                        Err(error) => ("hybrid_lexical_graph", Some(error)),
+                    },
+                    "agent" => (
+                        "hybrid_lexical_graph_agent",
+                        Some("el modo agent no aporta embeddings; se usa BM25 + grafo".to_string()),
+                    ),
+                    _ => (
+                        "hybrid_lexical_graph",
+                        Some("embeddings deshabilitados; se usa BM25 + grafo".to_string()),
+                    ),
+                };
+                let hits = storage
+                    .hybrid_search(
+                        &brain,
+                        &params.query,
+                        vector.as_deref(),
+                        profile_id.as_deref(),
+                        options,
+                        true,
+                    )
+                    .map_err(internal)?;
+                let values: Vec<serde_json::Value> = hits
+                    .iter()
+                    .map(|hit| {
+                        json!({
+                            "id": hit.id,
+                            "kind": hit.kind,
+                            "slug": hit.slug,
+                            "title": hit.title,
+                            "summary": hit.summary,
+                            "status": hit.status,
+                            "score": hit.score,
+                            "snippet": hit.snippet,
+                            "tags": hit.tags,
+                            "reason": hit.reason,
+                            "graph": hit.graph,
+                            "lexical_score": hit.lexical_score,
+                            "vector_score": hit.vector_score,
+                        })
+                    })
+                    .collect();
+                match warning {
+                    Some(warning) => success_json_with_note(
+                        &values,
+                        &format!("AVISO: {warning} (modo {effective_mode})"),
+                    ),
+                    None => success_json(&values),
+                }
+            }
+        }
     }
 
     #[tool(description = "Obtiene un item de conocimiento por id o slug")]
@@ -604,20 +778,25 @@ impl ServerHandler for BrainServer {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("brain", env!("CARGO_PKG_VERSION")))
             .with_instructions(
-                "Brain expone memoria y conocimiento local: brain_list, brain_search, brain_get, \
-                 brain_remember, brain_decision, brain_discovery, brain_correction, \
-                 brain_scan, brain_symbol_search, brain_session_start y brain_session_summary."
+                "Brain expone memoria y conocimiento local: brain_list, brain_search (mode: \
+                 lexical|vector|hybrid), brain_get, brain_remember, brain_decision, \
+                 brain_discovery, brain_correction, brain_scan, brain_symbol_search, \
+                 brain_session_start y brain_session_summary."
                     .to_string(),
             )
     }
 }
 
-pub fn serve(db_path: PathBuf, default_brain: Option<String>) -> Result<()> {
+pub fn serve(
+    db_path: PathBuf,
+    default_brain: Option<String>,
+    embeddings: EmbeddingsOptions,
+) -> Result<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
     runtime.block_on(async move {
-        let service = BrainServer::new(db_path, default_brain)
+        let service = BrainServer::new(db_path, default_brain, embeddings)
             .serve(rmcp::transport::stdio())
             .await?;
         service.waiting().await?;
@@ -626,9 +805,57 @@ pub fn serve(db_path: PathBuf, default_brain: Option<String>) -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+enum SearchMode {
+    Lexical,
+    Vector,
+    Hybrid,
+}
+
+fn parse_mode(value: Option<&str>) -> Result<SearchMode, McpError> {
+    match value.unwrap_or("lexical").to_lowercase().as_str() {
+        "lexical" => Ok(SearchMode::Lexical),
+        "vector" => Ok(SearchMode::Vector),
+        "hybrid" => Ok(SearchMode::Hybrid),
+        other => Err(McpError::invalid_params(
+            format!("modo de búsqueda inválido: {other} (lexical, vector, hybrid)"),
+            None,
+        )),
+    }
+}
+
+async fn embed_query(
+    client: brain_embeddings::EmbeddingConfig,
+    query: String,
+) -> Result<Vec<f32>, McpError> {
+    let embedded = tokio::task::spawn_blocking(move || {
+        let mut vectors =
+            brain_embeddings::embed_texts(&client, &[query]).map_err(|error| error.to_string())?;
+        vectors
+            .pop()
+            .ok_or_else(|| "el proveedor no devolvió embedding para la consulta".to_string())
+    })
+    .await
+    .map_err(|error| internal(format!("la tarea de embeddings falló: {error}")))?;
+    embedded.map_err(|error| {
+        McpError::internal_error(format!("el proveedor de embeddings falló: {error}"), None)
+    })
+}
+
 fn success_json<T: serde::Serialize>(value: &T) -> Result<CallToolResult, McpError> {
     let text = serde_json::to_string_pretty(value).map_err(internal)?;
     Ok(CallToolResult::success(vec![ContentBlock::text(text)]))
+}
+
+fn success_json_with_note<T: serde::Serialize>(
+    value: &T,
+    note: &str,
+) -> Result<CallToolResult, McpError> {
+    let text = serde_json::to_string_pretty(value).map_err(internal)?;
+    Ok(CallToolResult::success(vec![
+        ContentBlock::text(text),
+        ContentBlock::text(note.to_string()),
+    ]))
 }
 
 fn parse_param<T>(value: &str) -> Result<T, McpError>
@@ -642,4 +869,51 @@ where
 
 fn internal(error: impl std::fmt::Display) -> McpError {
     McpError::internal_error(error.to_string(), None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_search_modes() {
+        assert!(matches!(parse_mode(None).unwrap(), SearchMode::Lexical));
+        assert!(matches!(
+            parse_mode(Some("LEXICAL")).unwrap(),
+            SearchMode::Lexical
+        ));
+        assert!(matches!(
+            parse_mode(Some("Vector")).unwrap(),
+            SearchMode::Vector
+        ));
+        assert!(matches!(
+            parse_mode(Some("hybrid")).unwrap(),
+            SearchMode::Hybrid
+        ));
+        assert!(parse_mode(Some("fuzzy")).is_err());
+    }
+
+    #[test]
+    fn validates_embedding_options() {
+        assert!(EmbeddingsOptions::default().client().is_err());
+        let local = EmbeddingsOptions::from_parts("local", "model", "http://x", "", 0);
+        let client = local.client().unwrap();
+        assert!(client.api_key.is_none());
+        assert!(client.dimensions.is_none());
+        assert!(
+            EmbeddingsOptions::from_parts(
+                "remote",
+                "model",
+                "http://x",
+                "BRAIN_TEST_MCP_MISSING_KEY_7C1A",
+                0
+            )
+            .client()
+            .is_err()
+        );
+        let remote = EmbeddingsOptions::from_parts("remote", "model", "http://x", "PATH", 2);
+        let client = remote.client().unwrap();
+        assert!(client.api_key.is_some());
+        assert_eq!(client.dimensions, Some(2));
+    }
 }

@@ -15,7 +15,7 @@ La fase 13 permite búsqueda semántica opcional sin volverla imprescindible ni 
 - Índices derivados y reconstruibles: `embeddings build` indexa lotes, `embeddings clear --yes` elimina el perfil, `index_states` registra cobertura.
 - Búsqueda `lexical`, `vector` e `hybrid`. Híbrida fusiona BM25 y vectores con RRF y añade vecinos del grafo; cada resultado indica motivo (`lexical`, `vector`, `hybrid`, `graph`). Sin vectores disponibles, híbrida degrada explícitamente a BM25+grafo.
 - No se mezclan dimensiones: consulta y perfil deben coincidir. Cambiar de modelo exige nuevo perfil y reindexado.
-- CLI: `embeddings status|build|clear`, `search --mode`. La API y MCP mantienen búsqueda léxica en esta fase.
+- CLI: `embeddings status|build|clear`, `search --mode`. MCP expone `mode` en `brain_search` (`lexical`, `vector`, `hybrid`); la configuración de `[embeddings]` se propaga a `brain mcp` al arrancar y los filtros se respetan en los tres modos. La API local mantiene búsqueda léxica en esta fase.
 
 ## Consecuencias
 

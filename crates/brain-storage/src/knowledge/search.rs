@@ -3,6 +3,7 @@ use rusqlite::{params_from_iter, types::Value};
 
 use crate::{Storage, storage_err};
 
+#[derive(Clone)]
 pub struct SearchOptions {
     pub kind: Option<KnowledgeType>,
     pub status: Option<ItemStatus>,

@@ -28,6 +28,7 @@ pub struct HybridHit {
     pub summary: String,
     pub status: String,
     pub tags: Vec<String>,
+    pub snippet: String,
     pub score: f64,
     pub lexical_score: f64,
     pub vector_score: f64,

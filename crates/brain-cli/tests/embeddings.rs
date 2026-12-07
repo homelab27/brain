@@ -2,6 +2,7 @@ use std::fs;
 
 use assert_cmd::Command;
 use axum::{Json, Router, routing::post};
+use predicates::prelude::*;
 use predicates::str::contains;
 use serde_json::{Value, json};
 use tempfile::tempdir;
@@ -121,6 +122,21 @@ fn builds_index_and_searches_hybrid() {
         .success()
         .stdout(contains("Modo: hybrid"))
         .stdout(contains("Rust SQLite"));
+    cli(home_arg)
+        .args([
+            "--brain", "demo", "search", "Rust", "--mode", "vector", "--kind", "wiki",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("Sin resultados."));
+    cli(home_arg)
+        .args([
+            "--brain", "demo", "search", "Rust", "--mode", "hybrid", "--kind", "wiki",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("Modo: hybrid"))
+        .stdout(contains("Rust SQLite").not());
 
     cli(home_arg)
         .args(["--brain", "demo", "embeddings", "clear", "--yes"])

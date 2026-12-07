@@ -129,15 +129,15 @@ pub fn search(
         json,
         mode,
     } = input;
+    let options = SearchOptions {
+        kind: kind.map(|value| parse_value(&value)).transpose()?,
+        status: status.map(|value| parse_value(&value)).transpose()?,
+        tags,
+        limit,
+    };
     match mode.to_lowercase().as_str() {
         "lexical" => {
-            let options = SearchOptions {
-                kind: kind.map(|value| parse_value(&value)).transpose()?,
-                status: status.map(|value| parse_value(&value)).transpose()?,
-                tags,
-                limit,
-            };
-            let hits = storage.search_items(brain, &query, options)?;
+            let hits = storage.search_items(brain, &query, options.clone())?;
             if json {
                 let values: Vec<serde_json::Value> = hits
                     .iter()
@@ -180,7 +180,7 @@ pub fn search(
                 bail!("no hay índice de embeddings; ejecuta brain embeddings build");
             };
             let vector = query_embedding(&client, &query)?;
-            let hits = storage.vector_search(brain, &profile.id, &vector, limit)?;
+            let hits = storage.vector_search_filtered(brain, &profile.id, &vector, &options)?;
             print_vector_hits(storage, brain, &hits, json)
         }
         "hybrid" => {
@@ -213,7 +213,7 @@ pub fn search(
                 &query,
                 vector.as_deref(),
                 profile.as_ref().map(|profile| profile.id.as_str()),
-                limit,
+                options.clone(),
                 true,
             )?;
             if json {

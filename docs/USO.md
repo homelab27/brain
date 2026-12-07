@@ -223,6 +223,8 @@ brain --brain homelab-27 embeddings clear --yes
 
 Sin vectores, `hybrid` degrada a BM25+grafo y lo indica. Cambiar de modelo exige reconstruir el índice.
 
+El MCP acepta el mismo `mode` en `brain_search` (`lexical`, `vector` o `hybrid`). `vector` requiere índice y clave disponibles en el entorno de `brain mcp`; `hybrid` degrada con un aviso si no puede embeber la consulta. Los filtros `kind`, `status` y `tags` se aplican en los tres modos.
+
 ## 13. MCP y Agent Bridge
 
 ```bash

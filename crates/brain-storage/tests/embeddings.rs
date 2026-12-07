@@ -1,5 +1,5 @@
 use brain_core::{KnowledgeType, RelationOrigin, RelationType};
-use brain_storage::{NewBrain, NewItem, Storage};
+use brain_storage::{NewBrain, NewItem, SearchOptions, Storage};
 use serde_json::json;
 
 fn setup() -> Storage {
@@ -23,6 +23,7 @@ fn indexes_vector_search_and_hybrid() {
             NewItem::new(KnowledgeType::Memory, "Python", "Python scripting"),
         )
         .unwrap();
+    storage.add_item_tag("demo", &python.id, "python").unwrap();
 
     let profile = storage
         .ensure_embedding_profile("demo", "mock", "mock", 2, json!({}))
@@ -61,12 +62,52 @@ fn indexes_vector_search_and_hybrid() {
             "Rust",
             Some(&[1.0, 0.0]),
             Some(&profile.id),
-            10,
+            SearchOptions {
+                limit: 10,
+                ..SearchOptions::default()
+            },
             true,
         )
         .unwrap();
     assert_eq!(hybrid[0].id, rust.id);
     assert!(hybrid.iter().any(|hit| hit.id == python.id));
+    assert!(
+        hybrid
+            .iter()
+            .find(|hit| hit.id == rust.id)
+            .is_some_and(|hit| !hit.snippet.is_empty())
+    );
+
+    let filtered = storage
+        .vector_search_filtered(
+            "demo",
+            &profile.id,
+            &[1.0, 0.0],
+            &SearchOptions {
+                tags: vec!["python".into()],
+                limit: 10,
+                ..SearchOptions::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(filtered.len(), 1);
+    assert_eq!(filtered[0].0, python.id);
+    let filtered_hybrid = storage
+        .hybrid_search(
+            "demo",
+            "Rust",
+            Some(&[1.0, 0.0]),
+            Some(&profile.id),
+            SearchOptions {
+                tags: vec!["python".into()],
+                limit: 10,
+                ..SearchOptions::default()
+            },
+            false,
+        )
+        .unwrap();
+    assert!(!filtered_hybrid.is_empty());
+    assert!(filtered_hybrid.iter().all(|hit| hit.id == python.id));
 
     storage
         .add_relation(
@@ -79,7 +120,17 @@ fn indexes_vector_search_and_hybrid() {
         )
         .unwrap();
     let lexical_graph = storage
-        .hybrid_search("demo", "Rust", None, None, 10, true)
+        .hybrid_search(
+            "demo",
+            "Rust",
+            None,
+            None,
+            SearchOptions {
+                limit: 10,
+                ..SearchOptions::default()
+            },
+            true,
+        )
         .unwrap();
     assert!(
         lexical_graph

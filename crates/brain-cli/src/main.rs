@@ -659,7 +659,17 @@ fn main() -> anyhow::Result<()> {
             commands::restore(&mut storage, &backup, &backups, yes)?;
         }
         Command::Mcp => {
-            brain_mcp::serve(config.database_path(), brain_key.clone())?;
+            brain_mcp::serve(
+                config.database_path(),
+                brain_key.clone(),
+                brain_mcp::EmbeddingsOptions::from_parts(
+                    &config.embeddings.mode,
+                    &config.embeddings.model,
+                    &config.embeddings.base_url,
+                    &config.embeddings.api_key_env,
+                    config.embeddings.dimensions,
+                ),
+            )?;
         }
     }
     Ok(())

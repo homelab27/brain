@@ -279,29 +279,94 @@ impl Storage {
         Ok(hits)
     }
 
+    pub fn item_matches_options(
+        &self,
+        brain_key: &str,
+        item_id: &str,
+        options: &SearchOptions,
+    ) -> Result<bool, BrainError> {
+        let item = self.get_item(brain_key, item_id)?;
+        if let Some(kind) = options.kind.as_ref()
+            && item.kind.as_str() != kind.as_str()
+        {
+            return Ok(false);
+        }
+        match options.status.as_ref() {
+            Some(status) if item.status.as_str() != status.as_str() => return Ok(false),
+            None if item.status.as_str() == "archived" => return Ok(false),
+            _ => {}
+        }
+        let wanted: Vec<String> = options
+            .tags
+            .iter()
+            .map(|tag| tag.trim().to_lowercase())
+            .filter(|tag| !tag.is_empty())
+            .collect();
+        if wanted.is_empty() {
+            return Ok(true);
+        }
+        let tags = self.item_tag_names(item_id)?;
+        Ok(wanted
+            .iter()
+            .all(|wanted| tags.iter().any(|tag| tag.eq_ignore_ascii_case(wanted))))
+    }
+
+    pub fn vector_search_filtered(
+        &self,
+        brain_key: &str,
+        profile_id: &str,
+        query: &[f32],
+        options: &SearchOptions,
+    ) -> Result<Vec<(String, f64)>, BrainError> {
+        if options.limit == 0 {
+            return Ok(Vec::new());
+        }
+        let fetch = options.limit.saturating_mul(4).max(10);
+        let hits = self.vector_search(brain_key, profile_id, query, fetch)?;
+        let mut filtered = Vec::new();
+        for (id, score) in hits {
+            if self
+                .item_matches_options(brain_key, &id, options)
+                .unwrap_or(false)
+            {
+                filtered.push((id, score));
+                if filtered.len() >= options.limit {
+                    break;
+                }
+            }
+        }
+        Ok(filtered)
+    }
+
     pub fn hybrid_search(
         &self,
         brain_key: &str,
         query: &str,
         query_vector: Option<&[f32]>,
         profile_id: Option<&str>,
-        limit: usize,
+        options: SearchOptions,
         include_graph: bool,
     ) -> Result<Vec<HybridHit>, BrainError> {
         let lexical = self.search_items(
             brain_key,
             query,
             SearchOptions {
-                limit: limit.saturating_mul(2).max(10),
-                ..SearchOptions::default()
+                limit: options.limit.saturating_mul(2).max(10),
+                ..options.clone()
             },
         )?;
         let vector = match (query_vector, profile_id) {
             (Some(vector), Some(profile)) => {
-                self.vector_search(brain_key, profile, vector, limit * 2)?
+                let mut vector_options = options.clone();
+                vector_options.limit = options.limit.saturating_mul(2).max(10);
+                self.vector_search_filtered(brain_key, profile, vector, &vector_options)?
             }
             _ => Vec::new(),
         };
+        let snippets: HashMap<&str, &str> = lexical
+            .iter()
+            .map(|hit| (hit.id.as_str(), hit.snippet.as_str()))
+            .collect();
         let mut lexical_rank: HashMap<&str, (usize, f64)> = HashMap::new();
         for (rank, hit) in lexical.iter().enumerate() {
             lexical_rank.insert(hit.id.as_str(), (rank, 1.0 / (60.0 + rank as f64)));
@@ -348,6 +413,11 @@ impl Storage {
                     summary: item.summary,
                     status: item.status.as_str().to_string(),
                     tags: item.tags,
+                    snippet: snippets
+                        .get(id.as_str())
+                        .copied()
+                        .unwrap_or_default()
+                        .to_string(),
                     score: lexical_score + vector_score,
                     lexical_score,
                     vector_score,
@@ -383,6 +453,12 @@ impl Storage {
                     let Ok(item) = self.get_item(brain_key, neighbor) else {
                         continue;
                     };
+                    if !self
+                        .item_matches_options(brain_key, neighbor, &options)
+                        .unwrap_or(false)
+                    {
+                        continue;
+                    }
                     hits.insert(
                         neighbor.clone(),
                         HybridHit {
@@ -393,6 +469,7 @@ impl Storage {
                             summary: item.summary,
                             status: item.status.as_str().to_string(),
                             tags: item.tags,
+                            snippet: String::new(),
                             score: 0.05,
                             lexical_score: 0.0,
                             vector_score: 0.0,
@@ -410,7 +487,7 @@ impl Storage {
                 .partial_cmp(&left.score)
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
-        hits.truncate(limit);
+        hits.truncate(options.limit);
         Ok(hits)
     }
 
