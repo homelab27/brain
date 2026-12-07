@@ -62,7 +62,7 @@ npm run tauri build          # genera Brain.app (Rust >= 1.92)
 
 La `.app` queda en `apps/desktop/src-tauri/target/release/bundle/macos/Brain.app`. El detalle de conocimiento renderiza Markdown con resaltado, números de línea y vista fuente.
 
-Los binarios precompilados (CLI y `Brain.app` para Apple Silicon e Intel) se publican en [Releases](https://github.com/homelab27/brain/releases) al subir una etiqueta `v*`.
+Los binarios precompilados (CLI y `Brain.app` para Apple Silicon e Intel) se publican en [Releases](https://github.com/homelab27/brain/releases) al subir una etiqueta `v*`. También puedes publicarlos desde tu Mac con `scripts/release-local.sh` ([guía](docs/release-local.md)).
 
 La API requiere `Authorization: Bearer <token>`; el token está en `~/.brain/api.token`.
 

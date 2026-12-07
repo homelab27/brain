@@ -1,6 +1,7 @@
 # Rust / Cargo
 target/
 **/target/
+dist/
 
 # Node / Tauri
 node_modules/
