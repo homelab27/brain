@@ -4,23 +4,88 @@ on:
   push:
     tags: ["v*"]
 
+permissions:
+  contents: write
+
 jobs:
-  build:
+  cli:
+    name: CLI ${{ matrix.target }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p brain-cli
+        with:
+          key: cli-${{ matrix.target }}
+      - run: cargo build --release -p brain-cli --target ${{ matrix.target }}
       - name: Package
+        env:
+          REF_NAME: ${{ github.ref_name }}
         run: |
           mkdir -p dist
-          tar -czf "dist/brain-${{ matrix.os }}-${{ github.ref_name }}.tar.gz" -C target/release brain
+          tar -czf "dist/brain-${REF_NAME}-${{ matrix.target }}.tar.gz" \
+            -C "target/${{ matrix.target }}/release" brain
       - uses: actions/upload-artifact@v4
         with:
-          name: brain-${{ matrix.os }}
+          name: cli-${{ matrix.target }}
           path: dist/*.tar.gz
+
+  app:
+    name: App ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "apps/desktop/src-tauri -> target"
+          key: app-${{ matrix.target }}
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: npm run tauri build -- --target ${{ matrix.target }}
+        working-directory: apps/desktop
+      - name: Package
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          mkdir -p dist
+          ditto -c -k --keepParent \
+            "apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/Brain.app" \
+            "dist/Brain-${REF_NAME}-${{ matrix.target }}.app.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.target }}
+          path: dist/*.zip
+
+  release:
+    name: Publish release
+    needs: [cli, app]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum ./* > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

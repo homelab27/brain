@@ -19,6 +19,8 @@ cargo build --release -p brain-cli
 
 Opcional: copia `target/release/brain` a un directorio del `PATH`.
 
+Alternativa sin compilar: descarga el CLI y `Brain.app` precompilados para Apple Silicon (`aarch64-apple-darwin`) o Intel (`x86_64-apple-darwin`) desde [Releases](https://github.com/homelab27/brain/releases).
+
 Datos por defecto en `~/.brain/` (configurable con `--home` o `BRAIN_HOME`):
 
 ```text
