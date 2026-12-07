@@ -10,8 +10,30 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "Brain", "width": 1200, "height": 800 }],
+    "windows": [
+      {
+        "title": "Brain",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 980,
+        "minHeight": 640
+      }
+    ],
     "security": { "csp": null }
   },
-  "bundle": { "active": false }
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Productivity",
+    "shortDescription": "Conocimiento local-first para tus agentes.",
+    "longDescription": "Brain centraliza memoria, documentación y contexto de código bajo tu control. La IA y el harness son intercambiables; el conocimiento permanece local.",
+    "copyright": "© 2026 destroyer"
+  }
 }

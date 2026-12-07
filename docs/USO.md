@@ -283,10 +283,10 @@ Compilar la aplicación:
 # Si rustc es de Homebrew y es < 1.92, usa el toolchain de rustup:
 export PATH="$(dirname "$(rustup which cargo)"):$PATH"
 npm run tauri build
-# binario: apps/desktop/src-tauri/target/release/brain-desktop
+# app: apps/desktop/src-tauri/target/release/bundle/macos/Brain.app
 ```
 
-La configuración actual usa `bundle.active = false`; para generar `.app`/instalador hay que activar el bundle y añadir iconos completos.
+El bundle está activo. Arrastra `Brain.app` a `/Applications` o cópialo con `ditto` para abrirlo desde Finder/Spotlight sin terminal.
 
 ## 17. Importar, exportar y backups
 

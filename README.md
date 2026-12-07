@@ -56,8 +56,11 @@ Escritorio (Tauri + React):
 ```bash
 cd apps/desktop
 npm install
-npm run dev        # o npm run tauri dev con Rust >= 1.92
+npm run dev                  # desarrollo
+npm run tauri build          # genera Brain.app (Rust >= 1.92)
 ```
+
+La `.app` queda en `apps/desktop/src-tauri/target/release/bundle/macos/Brain.app`.
 
 La API requiere `Authorization: Bearer <token>`; el token está en `~/.brain/api.token`.
 
