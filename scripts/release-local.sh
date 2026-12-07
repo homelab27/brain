@@ -68,7 +68,13 @@ for target in "${TARGETS[@]}"; do
 
   echo "== App $target"
   (cd apps/desktop && npm run tauri build -- --target "$target")
-  dmg="$(find "apps/desktop/src-tauri/target/$target/release/bundle/dmg" -maxdepth 1 -name '*.dmg' -print -quit)"
+  dmg=""
+  for candidate in "apps/desktop/src-tauri/target/$target/release/bundle/dmg/"*.dmg; do
+    if [[ -e "$candidate" ]]; then
+      dmg="$candidate"
+      break
+    fi
+  done
   [[ -n "$dmg" ]] || { echo "No se generó DMG para $target" >&2; exit 1; }
   cp "$dmg" "$DIST/Brain-$TAG-$target.dmg"
 done
