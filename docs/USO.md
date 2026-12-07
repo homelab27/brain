@@ -235,7 +235,7 @@ brain agents install claude-code . --brain homelab-27 --instructions
 brain agents uninstall claude-code .
 ```
 
-Harnesses: `claude-code` (alias `claude`), `cursor`, `qwen-code` (alias `qwen`), `qoder` (alias `coder`), `codex`, `opencode`, `pi`, `dsh` (alias `deepseek`), `gemini-cli` (alias `gemini`) y `generic`. Codex y DeepSeek Harness se configuran a nivel global (`CODEX_HOME`/`~/.codex` y `DSH_HOME`/`~/.dsh`; perfil `desktop` o `DSH_PROFILE`); el resto es por proyecto. La instalación hace backup, escribe solo su clave y es reversible. `--instructions` añade un bloque delimitado a `AGENTS.md`.
+Harnesses: `claude-code` (alias `claude`), `cursor`, `qwen-code` (alias `qwen`), `qoder` (alias `coder`), `codex`, `opencode`, `copilot` (alias `github-copilot`), `pi`, `dsh` (alias `deepseek`), `gemini-cli` (alias `gemini`) y `generic`. Codex y DeepSeek Harness se configuran a nivel global (`CODEX_HOME`/`~/.codex` y `DSH_HOME`/`~/.dsh`; perfil `desktop` o `DSH_PROFILE`); el resto es por proyecto. La instalación hace backup, escribe solo su clave y es reversible. `--instructions` añade un bloque delimitado a `AGENTS.md`. Detalle por harness en [Agent Bridge](agent-bridge.md).
 
 Servidor MCP manual:
 

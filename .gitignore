@@ -33,5 +33,6 @@ apps/desktop/src-tauri/gen/
 .qwen/
 .mcp.json
 opencode.json
+.github/mcp.json
 skills-lock.json
 .impeccable/

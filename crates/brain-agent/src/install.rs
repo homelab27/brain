@@ -182,6 +182,7 @@ pub fn install(
         Format::JsonMcpServers => write_json_mcp_servers(&target, &options.brain, &options.binary)?,
         Format::TomlMcpServers => write_toml_mcp_servers(&target, &options.brain, &options.binary)?,
         Format::OpenCodeJson => write_opencode(&target, &options.brain, &options.binary)?,
+        Format::CopilotJson => write_copilot(&target, &options.brain, &options.binary)?,
         Format::DshProfileYaml => write_dsh_profile(&target, &options.brain, &options.binary)?,
         Format::Generic => unreachable!(),
     }
@@ -399,6 +400,33 @@ fn write_toml_mcp_servers(target: &Path, brain: &str, binary: &Path) -> Result<(
     );
     servers.insert("brain".into(), toml::Value::Table(entry));
     fs::write(target, toml::to_string_pretty(&value)?)?;
+    Ok(())
+}
+
+fn write_copilot(target: &Path, brain: &str, binary: &Path) -> Result<()> {
+    let mut value: Value = if target.exists() {
+        serde_json::from_str(&fs::read_to_string(target)?)
+            .with_context(|| format!("JSON inválido en {}", target.display()))?
+    } else {
+        json!({})
+    };
+    let object = value
+        .as_object_mut()
+        .ok_or_else(|| anyhow::anyhow!("la configuración no es un objeto JSON"))?;
+    let servers = object.entry("mcpServers").or_insert_with(|| json!({}));
+    let servers = servers
+        .as_object_mut()
+        .ok_or_else(|| anyhow::anyhow!("mcpServers no es un objeto"))?;
+    servers.insert(
+        "brain".to_string(),
+        json!({
+            "type": "local",
+            "command": binary.to_string_lossy(),
+            "args": ["--brain", brain, "mcp"],
+            "tools": ["*"]
+        }),
+    );
+    fs::write(target, serde_json::to_string_pretty(&value)?)?;
     Ok(())
 }
 

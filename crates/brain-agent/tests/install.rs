@@ -27,6 +27,7 @@ fn resolves_aliases_and_pi() {
     assert_eq!(find("claude").unwrap().id, "claude-code");
     assert_eq!(find("deepseek").unwrap().id, "dsh");
     assert_eq!(find("pi").unwrap().id, "pi");
+    assert_eq!(find("github-copilot").unwrap().id, "copilot");
     assert!(find("desconocido").is_none());
 }
 
@@ -106,6 +107,15 @@ fn dry_run_and_toml_and_opencode() {
         serde_json::from_str(&fs::read_to_string(root.join("opencode.json")).unwrap()).unwrap();
     assert_eq!(opencode["mcp"]["brain"]["type"], "local");
     assert_eq!(opencode["mcp"]["brain"]["enabled"], true);
+
+    install("copilot", &options(&root, false, false), &data).unwrap();
+    let copilot: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join(".github/mcp.json")).unwrap()).unwrap();
+    assert_eq!(copilot["mcpServers"]["brain"]["type"], "local");
+    assert_eq!(copilot["mcpServers"]["brain"]["tools"][0], "*");
+    assert_eq!(copilot["mcpServers"]["brain"]["args"][2], "mcp");
+    uninstall("copilot", &root, &data).unwrap();
+    assert!(!root.join(".github/mcp.json").exists());
 
     let generic = install("generic", &options(&root, false, false), &data).unwrap();
     assert!(generic.snippet.unwrap().contains("\"mcpServers\""));

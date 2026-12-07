@@ -3,6 +3,7 @@ pub enum Format {
     JsonMcpServers,
     TomlMcpServers,
     OpenCodeJson,
+    CopilotJson,
     DshProfileYaml,
     Generic,
 }
@@ -13,6 +14,7 @@ impl Format {
             Self::JsonMcpServers => "json mcpServers",
             Self::TomlMcpServers => "toml mcp_servers",
             Self::OpenCodeJson => "opencode mcp",
+            Self::CopilotJson => "copilot json",
             Self::DshProfileYaml => "dsh profile yaml",
             Self::Generic => "generic",
         }
@@ -104,6 +106,17 @@ pub const HARNESSES: &[Harness] = &[
         hooks: false,
         skills: false,
         notes: "Objeto mcp con type local y comando en array.",
+    },
+    Harness {
+        id: "copilot",
+        label: "GitHub Copilot CLI",
+        aliases: &["github-copilot"],
+        target: Some(".github/mcp.json"),
+        scope: Scope::Project,
+        format: Format::CopilotJson,
+        hooks: false,
+        skills: false,
+        notes: "mcpServers con type local y tools; se carga tras confiar en el proyecto.",
     },
     Harness {
         id: "pi",
