@@ -145,6 +145,24 @@
   max-width: 68ch;
 }
 
+.detail-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  max-width: 68ch;
+}
+
+.segmented.compact {
+  padding: 1px;
+}
+
+.segmented.compact button {
+  height: 22px;
+  padding: 0 9px;
+  font-size: 11px;
+}
+
 .badges {
   display: flex;
   align-items: center;

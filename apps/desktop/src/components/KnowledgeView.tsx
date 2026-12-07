@@ -1,5 +1,9 @@
+import { useEffect, useState } from "react";
+
 import type { Item, SearchHit } from "../types";
 import { Icon } from "./Icons";
+import { MarkdownView } from "./MarkdownView";
+import { SourceView } from "./SourceView";
 
 type Props = {
   items: Item[];
@@ -37,9 +41,27 @@ function priorityTone(priority: string) {
   return "muted";
 }
 
+function trimDuplicateTitle(content: string, title: string) {
+  const lines = content.split("\n");
+  const index = lines.findIndex((line) => line.trim().length > 0);
+  if (index < 0) return content;
+  const heading = lines[index].trim();
+  const normalize = (value: string) =>
+    value.replace(/^#+\s*/, "").trim().toLowerCase();
+  if (!heading.startsWith("# ")) return content;
+  if (normalize(heading) !== normalize(title)) return content;
+  lines.splice(index, 1);
+  return lines.join("\n").replace(/^\s*\n/, "");
+}
+
 export function KnowledgeView({ items, hits, selected, onOpen }: Props) {
   const list: (Item | SearchHit)[] = hits.length > 0 ? hits : items;
   const searching = hits.length > 0;
+  const [mode, setMode] = useState<"rendered" | "source">("rendered");
+
+  useEffect(() => {
+    setMode("rendered");
+  }, [selected?.id]);
 
   return (
     <div className="knowledge-layout">
@@ -92,7 +114,8 @@ export function KnowledgeView({ items, hits, selected, onOpen }: Props) {
         {selected ? (
           <>
             <header className="detail-header">
-              <div className="badges">
+              <div className="detail-top">
+                <div className="badges">
                 <Badge tone="accent">
                   {selected.card_type
                     ? `${selected.kind}:${selected.card_type}`
@@ -106,7 +129,26 @@ export function KnowledgeView({ items, hits, selected, onOpen }: Props) {
                     {selected.priority}
                   </Badge>
                 )}
-                <span className="revision">r{selected.revision}</span>
+                  <span className="revision">r{selected.revision}</span>
+                </div>
+                <div
+                  className="segmented compact"
+                  role="group"
+                  aria-label="Vista del contenido"
+                >
+                  <button
+                    className={mode === "rendered" ? "active" : ""}
+                    onClick={() => setMode("rendered")}
+                  >
+                    Render
+                  </button>
+                  <button
+                    className={mode === "source" ? "active" : ""}
+                    onClick={() => setMode("source")}
+                  >
+                    Fuente
+                  </button>
+                </div>
               </div>
               <h1>{selected.title}</h1>
               <p className="detail-slug">{selected.slug}</p>
@@ -117,7 +159,16 @@ export function KnowledgeView({ items, hits, selected, onOpen }: Props) {
             {selected.summary && (
               <p className="summary-block">{selected.summary}</p>
             )}
-            <div className="prose">{selected.content}</div>
+            {mode === "rendered" ? (
+              <MarkdownView
+                content={
+                  trimDuplicateTitle(selected.content, selected.title) ||
+                  "_Sin contenido._"
+                }
+              />
+            ) : (
+              <SourceView text={selected.content} />
+            )}
             <footer className="detail-footer">
               Actualizado {selected.updated_at.slice(0, 10)}
             </footer>

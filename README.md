@@ -60,7 +60,7 @@ npm run dev                  # desarrollo
 npm run tauri build          # genera Brain.app (Rust >= 1.92)
 ```
 
-La `.app` queda en `apps/desktop/src-tauri/target/release/bundle/macos/Brain.app`.
+La `.app` queda en `apps/desktop/src-tauri/target/release/bundle/macos/Brain.app`. El detalle de conocimiento renderiza Markdown con resaltado, números de línea y vista fuente.
 
 La API requiere `Authorization: Bearer <token>`; el token está en `~/.brain/api.token`.
 

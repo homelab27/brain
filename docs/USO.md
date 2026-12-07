@@ -275,7 +275,7 @@ npm install
 npm run dev
 ```
 
-Abre la URL de Vite, introduce la URL de la API y el token. Incluye vista de conocimiento y Context Playground.
+Abre la URL de Vite, introduce la URL de la API y el token. Incluye vista de conocimiento y Context Playground. El contenido Markdown se renderiza con resaltado y números de línea; el conmutador **Render/Fuente** permite ver el original.
 
 Compilar la aplicación:
 
