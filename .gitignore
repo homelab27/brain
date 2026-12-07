@@ -29,6 +29,9 @@ apps/desktop/src-tauri/gen/
 .agents/
 .qoder/
 .codex/
+.pi/
+.qwen/
 .mcp.json
+opencode.json
 skills-lock.json
 .impeccable/

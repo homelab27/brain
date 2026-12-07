@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use brain_agent::{HARNESSES, InstallOptions, detect, install, uninstall};
+use brain_agent::{HARNESSES, InstallOptions, detect, home_dir, install, uninstall};
 use clap::Subcommand;
 use serde_json::json;
 
@@ -74,7 +74,7 @@ pub fn run_agents(command: AgentsCommand, brain: Option<&str>, data_dir: &Path) 
         }
         AgentsCommand::Detect { root, json } => {
             let root = root.unwrap_or_else(current_dir);
-            let detections = detect(&root, data_dir)?;
+            let detections = detect(&root, &home_dir(), data_dir)?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&detections)?);
             } else {
@@ -117,6 +117,7 @@ pub fn run_agents(command: AgentsCommand, brain: Option<&str>, data_dir: &Path) 
                 &harness,
                 &InstallOptions {
                     root,
+                    home: home_dir(),
                     brain: brain.to_string(),
                     binary,
                     instructions,

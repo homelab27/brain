@@ -1,18 +1,33 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use brain_agent::{InstallOptions, detect, install, uninstall};
+use brain_agent::{InstallOptions, detect, find, install, uninstall};
 use serde_json::json;
 use tempfile::tempdir;
+
+fn home_for(root: &Path) -> PathBuf {
+    root.parent().unwrap().join("home")
+}
 
 fn options(root: &std::path::Path, instructions: bool, dry_run: bool) -> InstallOptions {
     InstallOptions {
         root: root.to_path_buf(),
+        home: home_for(root),
         brain: "demo".into(),
         binary: PathBuf::from("/bin/brain"),
         instructions,
         dry_run,
     }
+}
+
+#[test]
+fn resolves_aliases_and_pi() {
+    assert_eq!(find("coder").unwrap().id, "qoder");
+    assert_eq!(find("QWEN").unwrap().id, "qwen-code");
+    assert_eq!(find("claude").unwrap().id, "claude-code");
+    assert_eq!(find("deepseek").unwrap().id, "dsh");
+    assert_eq!(find("pi").unwrap().id, "pi");
+    assert!(find("desconocido").is_none());
 }
 
 #[test]
@@ -40,7 +55,7 @@ fn installs_and_uninstalls_json_with_backup() {
     assert!(agents.contains("brain:begin"));
     assert!(agents.contains("Instrucciones previas"));
     assert!(
-        detect(&root, &data)
+        detect(&root, &home_for(&root), &data)
             .unwrap()
             .iter()
             .any(|detection| detection.harness == "claude-code" && detection.installed)
@@ -55,7 +70,7 @@ fn installs_and_uninstalls_json_with_backup() {
     assert!(!agents.contains("brain:begin"));
     assert!(agents.contains("Instrucciones previas"));
     assert!(
-        !detect(&root, &data)
+        !detect(&root, &home_for(&root), &data)
             .unwrap()
             .iter()
             .any(|detection| detection.installed)
@@ -73,11 +88,12 @@ fn dry_run_and_toml_and_opencode() {
     assert!(!root.join(".cursor/mcp.json").exists());
     assert!(report.target.is_some());
 
-    fs::create_dir_all(root.join(".codex")).unwrap();
-    fs::write(root.join(".codex/config.toml"), "model = \"x\"\n").unwrap();
+    let home = home_for(&root);
+    fs::create_dir_all(home.join(".codex")).unwrap();
+    fs::write(home.join(".codex/config.toml"), "model = \"x\"\n").unwrap();
     install("codex", &options(&root, false, false), &data).unwrap();
     let codex: toml::Value =
-        toml::from_str(&fs::read_to_string(root.join(".codex/config.toml")).unwrap()).unwrap();
+        toml::from_str(&fs::read_to_string(home.join(".codex/config.toml")).unwrap()).unwrap();
     assert_eq!(codex["model"].as_str(), Some("x"));
     assert_eq!(
         codex["mcp_servers"]["brain"]["command"].as_str(),
@@ -93,4 +109,46 @@ fn dry_run_and_toml_and_opencode() {
 
     let generic = install("generic", &options(&root, false, false), &data).unwrap();
     assert!(generic.snippet.unwrap().contains("\"mcpServers\""));
+}
+
+#[test]
+fn installs_pi_and_dsh() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir_all(&root).unwrap();
+    let data = dir.path().join("data");
+    let home = home_for(&root);
+
+    install("pi", &options(&root, false, false), &data).unwrap();
+    let pi: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join(".pi/mcp.json")).unwrap()).unwrap();
+    assert_eq!(pi["mcpServers"]["brain"]["args"][2], "mcp");
+    assert!(
+        detect(&root, &home, &data)
+            .unwrap()
+            .iter()
+            .any(|detection| detection.harness == "pi" && detection.installed)
+    );
+    uninstall("pi", &root, &data).unwrap();
+    assert!(!root.join(".pi/mcp.json").exists());
+
+    let profile = home.join(".dsh/profiles/desktop/cordis.patch.yml");
+    fs::create_dir_all(profile.parent().unwrap()).unwrap();
+    fs::write(&profile, "- insert:\n    - id: existing\n      name: x\n").unwrap();
+    install("dsh", &options(&root, false, false), &data).unwrap();
+    let patch = fs::read_to_string(&profile).unwrap();
+    assert!(patch.contains("id: existing"));
+    assert!(patch.contains("agent-bridge:begin"));
+    assert!(patch.contains("serverName: brain"));
+    assert!(patch.contains("- --brain"));
+
+    let other = dir.path().join("other");
+    fs::create_dir_all(&other).unwrap();
+    assert!(install("dsh", &options(&other, false, false), &data).is_err());
+
+    uninstall("dsh", &root, &data).unwrap();
+    let patch = fs::read_to_string(&profile).unwrap();
+    assert!(patch.contains("id: existing"));
+    assert!(!patch.contains("agent-bridge"));
+    assert!(!patch.contains("serverName: brain"));
 }

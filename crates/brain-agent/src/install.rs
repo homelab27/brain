@@ -6,10 +6,12 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::harness::{self, Format};
+use crate::harness::{self, Format, Scope};
 
 const INSTRUCTIONS_BEGIN: &str = "<!-- brain:begin -->";
 const INSTRUCTIONS_END: &str = "<!-- brain:end -->";
+const DSH_BEGIN: &str = "# agent-bridge:begin";
+const DSH_END: &str = "# agent-bridge:end";
 const INSTRUCTIONS: &str = r#"<!-- brain:begin -->
 ## Brain
 - Toda consulta, decisión o hallazgo relevante pasa por Brain; el repo guarda código, Brain guarda conocimiento.
@@ -25,10 +27,49 @@ const INSTRUCTIONS: &str = r#"<!-- brain:begin -->
 
 pub struct InstallOptions {
     pub root: PathBuf,
+    pub home: PathBuf,
     pub brain: String,
     pub binary: PathBuf,
     pub instructions: bool,
     pub dry_run: bool,
+}
+
+pub fn home_dir() -> PathBuf {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn resolve_target(harness: &harness::Harness, root: &Path, home: &Path) -> Option<PathBuf> {
+    harness.target.map(|target| match harness.scope {
+        Scope::Project => root.join(target),
+        Scope::Global => match harness.id {
+            "codex" => codex_home(home).join(target),
+            "dsh" => dsh_home(home).join(dsh_profile_target(target)),
+            _ => home.join(target),
+        },
+    })
+}
+
+fn codex_home(home: &Path) -> PathBuf {
+    std::env::var_os("CODEX_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".codex"))
+}
+
+fn dsh_home(home: &Path) -> PathBuf {
+    std::env::var_os("DSH_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".dsh"))
+}
+
+fn dsh_profile_target(target: &str) -> String {
+    match std::env::var("DSH_PROFILE") {
+        Ok(profile) if !profile.trim().is_empty() => {
+            target.replacen("profiles/desktop", &format!("profiles/{profile}"), 1)
+        }
+        _ => target.to_string(),
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -91,22 +132,21 @@ pub fn install(
     }
     let root_key = root.to_string_lossy().to_string();
     let mut manifest = load_manifest(data_dir)?;
-    if manifest
-        .entries
-        .iter()
-        .any(|entry| entry.harness == harness.id && entry.root == root_key)
-    {
+    if manifest.entries.iter().any(|entry| {
+        entry.harness == harness.id && (harness.scope == Scope::Global || entry.root == root_key)
+    }) {
         bail!(
-            "{} ya está instalado en {}; desinstala primero",
+            "{} ya está instalado{}; desinstala primero",
             harness.id,
-            root.display()
+            if harness.scope == Scope::Global {
+                " globalmente".to_string()
+            } else {
+                format!(" en {}", root.display())
+            }
         );
     }
-    let target = root.join(
-        harness
-            .target
-            .ok_or_else(|| anyhow::anyhow!("harness sin destino"))?,
-    );
+    let target = resolve_target(harness, &root, &options.home)
+        .ok_or_else(|| anyhow::anyhow!("harness sin destino"))?;
     let mut actions = vec![format!("configurar {}", target.display())];
     let backup = if target.exists() {
         let backup = backup_path(&target);
@@ -142,6 +182,7 @@ pub fn install(
         Format::JsonMcpServers => write_json_mcp_servers(&target, &options.brain, &options.binary)?,
         Format::TomlMcpServers => write_toml_mcp_servers(&target, &options.brain, &options.binary)?,
         Format::OpenCodeJson => write_opencode(&target, &options.brain, &options.binary)?,
+        Format::DshProfileYaml => write_dsh_profile(&target, &options.brain, &options.binary)?,
         Format::Generic => unreachable!(),
     }
     let instructions_added = if options.instructions {
@@ -181,12 +222,21 @@ pub fn uninstall(harness_id: &str, root: &Path, data_dir: &Path) -> Result<Vec<S
     let position = manifest
         .entries
         .iter()
-        .position(|entry| entry.harness == harness.id && entry.root == root_key)
+        .position(|entry| {
+            entry.harness == harness.id
+                && (harness.scope == Scope::Global || entry.root == root_key)
+        })
         .ok_or_else(|| anyhow::anyhow!("{} no está instalado en {}", harness.id, root.display()))?;
     let entry = manifest.entries.remove(position);
     let target = PathBuf::from(&entry.target);
     let mut actions = Vec::new();
-    if entry.existed {
+    if harness.format == Format::DshProfileYaml {
+        remove_dsh_profile(&target)?;
+        if let Some(backup) = &entry.backup {
+            let _ = fs::remove_file(backup);
+        }
+        actions.push(format!("eliminado bloque Brain de {}", target.display()));
+    } else if entry.existed {
         let backup = entry
             .backup
             .as_deref()
@@ -206,7 +256,7 @@ pub fn uninstall(harness_id: &str, root: &Path, data_dir: &Path) -> Result<Vec<S
     Ok(actions)
 }
 
-pub fn detect(root: &Path, data_dir: &Path) -> Result<Vec<Detection>> {
+pub fn detect(root: &Path, home: &Path, data_dir: &Path) -> Result<Vec<Detection>> {
     let root = root
         .canonicalize()
         .with_context(|| format!("ruta inválida: {}", root.display()))?;
@@ -214,19 +264,19 @@ pub fn detect(root: &Path, data_dir: &Path) -> Result<Vec<Detection>> {
     let manifest = load_manifest(data_dir)?;
     Ok(harness::HARNESSES
         .iter()
-        .map(|harness| Detection {
-            harness: harness.id.to_string(),
-            label: harness.label.to_string(),
-            target: harness.target.map(|target| root.join(target)),
-            target_exists: harness
-                .target
-                .map(|target| root.join(target).exists())
-                .unwrap_or(false),
-            installed: manifest
-                .entries
-                .iter()
-                .any(|entry| entry.harness == harness.id && entry.root == root_key),
-            notes: harness.notes.to_string(),
+        .map(|harness| {
+            let target = resolve_target(harness, &root, home);
+            Detection {
+                harness: harness.id.to_string(),
+                label: harness.label.to_string(),
+                target_exists: target.as_ref().is_some_and(|target| target.exists()),
+                target,
+                installed: manifest.entries.iter().any(|entry| {
+                    entry.harness == harness.id
+                        && (harness.scope == Scope::Global || entry.root == root_key)
+                }),
+                notes: harness.notes.to_string(),
+            }
         })
         .collect())
 }
@@ -240,6 +290,57 @@ fn mcp_snippet(brain: &str, binary: &Path) -> Value {
             }
         }
     })
+}
+
+fn write_dsh_profile(target: &Path, brain: &str, binary: &Path) -> Result<()> {
+    let mut current = if target.exists() {
+        fs::read_to_string(target)?
+    } else {
+        String::new()
+    };
+    if current.contains(DSH_BEGIN) {
+        bail!("{} ya contiene un bloque de Agent Bridge", target.display());
+    }
+    if !current.is_empty() && !current.ends_with('\n') {
+        current.push('\n');
+    }
+    if !current.is_empty() {
+        current.push('\n');
+    }
+    let command = serde_json::to_string(&binary.to_string_lossy().to_string())?;
+    let brain = serde_json::to_string(brain)?;
+    current.push_str(&format!(
+        "{DSH_BEGIN}\n- insert:\n    - id: mcp-brain\n      name: \"@deepseek-ai/dsh-mcp-client\"\n      config:\n        serverName: brain\n        transport: stdio\n        command: {command}\n        args:\n          - --brain\n          - {brain}\n          - mcp\n{DSH_END}\n"
+    ));
+    fs::write(target, current)?;
+    Ok(())
+}
+
+fn remove_dsh_profile(target: &Path) -> Result<()> {
+    let Ok(current) = fs::read_to_string(target) else {
+        return Ok(());
+    };
+    let Some(start) = current.find(DSH_BEGIN) else {
+        return Ok(());
+    };
+    let Some(end) = current.find(DSH_END) else {
+        return Ok(());
+    };
+    let mut updated = current[..start].trim_end().to_string();
+    let tail = current[end + DSH_END.len()..].trim_start_matches('\n');
+    if !updated.is_empty() && !tail.is_empty() {
+        updated.push('\n');
+    }
+    updated.push_str(tail);
+    if updated.trim().is_empty() {
+        fs::remove_file(target)?;
+    } else {
+        if !updated.ends_with('\n') {
+            updated.push('\n');
+        }
+        fs::write(target, updated)?;
+    }
+    Ok(())
 }
 
 fn write_json_mcp_servers(target: &Path, brain: &str, binary: &Path) -> Result<()> {
