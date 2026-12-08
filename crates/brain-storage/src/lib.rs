@@ -26,7 +26,34 @@ pub use backup::verify_integrity;
 pub use brains::NewBrain;
 pub use code::ScanContext;
 pub use embeddings::EmbeddingSource;
-pub use knowledge::{ItemDetails, NewItem, NewSource, SearchHit, SearchOptions, UpdateItem};
+pub use knowledge::{
+    ItemDetails, NewItem, NewSource, SearchHit, SearchOptions, UpdateDetails, UpdateItem,
+};
+
+const MIN_SCHEMA_VERSION: u32 = 1;
+
+const DOWN_MIGRATIONS: &[(u32, &str)] = &[
+    (
+        2,
+        include_str!("../../../migrations/0002_knowledge_memory.down.sql"),
+    ),
+    (
+        3,
+        include_str!("../../../migrations/0003_cards_and_reviews.down.sql"),
+    ),
+    (
+        4,
+        include_str!("../../../migrations/0004_code_indexes.down.sql"),
+    ),
+    (
+        5,
+        include_str!("../../../migrations/0005_embeddings_index.down.sql"),
+    ),
+    (
+        6,
+        include_str!("../../../migrations/0006_embedding_ann.down.sql"),
+    ),
+];
 
 const MIGRATIONS: &[(u32, &str)] = &[
     (1, include_str!("../../../migrations/0001_initial.sql")),
@@ -43,6 +70,10 @@ const MIGRATIONS: &[(u32, &str)] = &[
         5,
         include_str!("../../../migrations/0005_embeddings_index.sql"),
     ),
+    (
+        6,
+        include_str!("../../../migrations/0006_embedding_ann.sql"),
+    ),
 ];
 
 pub struct Storage {
@@ -55,6 +86,7 @@ impl Storage {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
+        embeddings::ensure_vec_extension();
         let conn = Connection::open(path).map_err(storage_err)?;
         let storage = Self::from_conn(conn, Some(path.to_path_buf()))?;
         restrict_database_files(path);
@@ -62,6 +94,7 @@ impl Storage {
     }
 
     pub fn open_in_memory() -> Result<Self, BrainError> {
+        embeddings::ensure_vec_extension();
         let conn = Connection::open_in_memory().map_err(storage_err)?;
         Self::from_conn(conn, None)
     }
@@ -122,6 +155,72 @@ impl Storage {
         Ok(version)
     }
 
+    pub fn migration_status(&self) -> Result<(u32, Vec<u32>, Vec<u32>), BrainError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT version FROM schema_migrations ORDER BY version")
+            .map_err(storage_err)?;
+        let mut rows = stmt.query([]).map_err(storage_err)?;
+        let mut applied = Vec::new();
+        while let Some(row) = rows.next().map_err(storage_err)? {
+            applied.push(row.get::<_, u32>(0).map_err(storage_err)?);
+        }
+        let current = applied.last().copied().unwrap_or(0);
+        let pending = MIGRATIONS
+            .iter()
+            .map(|(version, _)| *version)
+            .filter(|version| *version > current)
+            .collect();
+        Ok((current, applied, pending))
+    }
+
+    /// Revierte migraciones hasta `target` en una sola transacción.
+    /// El llamador debe crear un backup verificable antes de invocar.
+    pub fn rollback_to(&self, target: u32) -> Result<Vec<u32>, BrainError> {
+        if target < MIN_SCHEMA_VERSION {
+            return Err(BrainError::Invalid(format!(
+                "no se puede revertir por debajo de v{MIN_SCHEMA_VERSION}"
+            )));
+        }
+        let current = self.schema_version()?;
+        if target > current {
+            return Err(BrainError::Invalid(format!(
+                "la versión objetivo v{target} es mayor que la actual v{current}"
+            )));
+        }
+        if target == current {
+            return Ok(Vec::new());
+        }
+        let mut steps = Vec::new();
+        for (version, sql) in DOWN_MIGRATIONS.iter().rev() {
+            if *version > target && *version <= current {
+                steps.push((*version, *sql));
+            }
+        }
+        let missing: Vec<u32> = ((target + 1)..=current)
+            .filter(|version| !steps.iter().any(|(step, _)| step == version))
+            .collect();
+        if !missing.is_empty() {
+            return Err(BrainError::Invalid(format!(
+                "faltan migraciones down para: {missing:?}"
+            )));
+        }
+        let tx = self.conn.unchecked_transaction().map_err(storage_err)?;
+        for (version, sql) in &steps {
+            if *version == 6 {
+                drop_ann_tables(&tx)?;
+            }
+            tx.execute_batch(sql).map_err(storage_err)?;
+            tx.execute(
+                "DELETE FROM schema_migrations WHERE version = ?1",
+                params![version],
+            )
+            .map_err(storage_err)?;
+        }
+        tx.commit().map_err(storage_err)?;
+        Ok(steps.iter().map(|(version, _)| *version).collect())
+    }
+
     pub fn schema_version(&self) -> Result<u32, BrainError> {
         let version: Option<u32> = self
             .conn
@@ -163,6 +262,30 @@ fn restrict_database_files(path: &Path) {
 
 #[cfg(not(unix))]
 fn restrict_database_files(_path: &Path) {}
+
+fn drop_ann_tables(conn: &Connection) -> Result<(), BrainError> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT name FROM sqlite_master
+             WHERE type = 'table' AND name LIKE 'embedding_vec_%'",
+        )
+        .map_err(storage_err)?;
+    let mut rows = stmt.query([]).map_err(storage_err)?;
+    let mut names = Vec::new();
+    while let Some(row) = rows.next().map_err(storage_err)? {
+        names.push(row.get::<_, String>(0).map_err(storage_err)?);
+    }
+    for name in names {
+        if name
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+        {
+            conn.execute(&format!("DROP TABLE IF EXISTS {name}"), [])
+                .map_err(storage_err)?;
+        }
+    }
+    Ok(())
+}
 
 pub(crate) fn storage_err(error: rusqlite::Error) -> BrainError {
     BrainError::Storage(error.to_string())

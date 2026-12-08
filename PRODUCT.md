@@ -27,7 +27,7 @@ El LLM y el harness son intercambiables; el conocimiento permanece en SQLite baj
 
 ## Capabilities and Constraints
 
-- Fases 0-14 implementadas y probadas; 54 tests automatizados.
+- Fases 0-14 implementadas y probadas; 88 tests automatizados.
 - SQLite local, FTS5/BM25, grafo de conocimiento y código, Context Packs, Doctor/Curator.
 - API solo en loopback con token; sin telemetría.
 - La UI de escritorio consume la API local y convive con una vista de conocimiento y un Context Playground.
@@ -42,7 +42,7 @@ El LLM y el harness son intercambiables; el conocimiento permanece en SQLite baj
 
 ## Evidence on Hand
 
-`docs/Brain-Prompt-Maestro.md`, 16 ADRs en `docs/adr/`, README, guía `docs/USO.md`, 54 tests y CI en verde. No inventar métricas, clientes ni testimonios.
+`docs/Brain-Prompt-Maestro.md`, 18 ADRs en `docs/adr/`, README, guía `docs/USO.md`, 88 tests y CI en verde. No inventar métricas, clientes ni testimonios.
 
 ## Product Principles
 

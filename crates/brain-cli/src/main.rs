@@ -306,6 +306,11 @@ enum Command {
         allow_duplicate: bool,
     },
     /// Crea un backup verificado de la base de datos
+    /// Estado y reversión de migraciones
+    Migrate {
+        #[command(subcommand)]
+        command: commands::MigrateCommand,
+    },
     Backup {
         #[arg(long)]
         out: Option<PathBuf>,
@@ -317,7 +322,17 @@ enum Command {
         yes: bool,
     },
     /// Inicia el servidor MCP por STDIO
-    Mcp,
+    Mcp {
+        /// Sirve MCP sobre HTTP en lugar de STDIO
+        #[arg(long)]
+        http: bool,
+        /// Dirección de escucha para MCP HTTP
+        #[arg(long, default_value = "127.0.0.1:7420")]
+        bind: String,
+        /// Variable de entorno que contiene el token Bearer
+        #[arg(long)]
+        token_env: Option<String>,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -650,6 +665,14 @@ fn main() -> anyhow::Result<()> {
                 println!("  {skipped}");
             }
         }
+        Command::Migrate { command } => {
+            commands::run_migrate(
+                &storage,
+                &config.data_dir.join("backups"),
+                config.backup_retention_days,
+                command,
+            )?;
+        }
         Command::Backup { out } => {
             let backups = config.data_dir.join("backups");
             commands::backup(&storage, &backups, out, config.backup_retention_days)?;
@@ -658,18 +681,39 @@ fn main() -> anyhow::Result<()> {
             let backups = config.data_dir.join("backups");
             commands::restore(&mut storage, &backup, &backups, yes)?;
         }
-        Command::Mcp => {
-            brain_mcp::serve(
-                config.database_path(),
-                brain_key.clone(),
-                brain_mcp::EmbeddingsOptions::from_parts(
-                    &config.embeddings.mode,
-                    &config.embeddings.model,
-                    &config.embeddings.base_url,
-                    &config.embeddings.api_key_env,
-                    config.embeddings.dimensions,
-                ),
-            )?;
+        Command::Mcp {
+            http,
+            bind,
+            token_env,
+        } => {
+            let embeddings = brain_mcp::EmbeddingsOptions::from_parts(
+                &config.embeddings.mode,
+                &config.embeddings.model,
+                &config.embeddings.base_url,
+                &config.embeddings.api_key_env,
+                config.embeddings.dimensions,
+            );
+            if http {
+                let env_name = token_env.unwrap_or_else(|| "BRAIN_MCP_TOKEN".to_string());
+                let token = std::env::var(&env_name).map_err(|_| {
+                    anyhow::anyhow!("define {env_name} con el token Bearer requerido por MCP HTTP")
+                })?;
+                if token.trim().is_empty() {
+                    anyhow::bail!("el token de MCP HTTP no puede estar vacío");
+                }
+                let addr: std::net::SocketAddr = bind
+                    .parse()
+                    .map_err(|_| anyhow::anyhow!("dirección inválida para --bind: {bind}"))?;
+                brain_mcp::serve_http(
+                    config.database_path(),
+                    brain_key.clone(),
+                    embeddings,
+                    addr,
+                    token,
+                )?;
+            } else {
+                brain_mcp::serve(config.database_path(), brain_key.clone(), embeddings)?;
+            }
         }
     }
     Ok(())

@@ -236,6 +236,7 @@ pub fn run_wiki(storage: &Storage, brain: &str, command: WikiCommand) -> Result<
                         .as_deref()
                         .map(parse_value::<Priority>)
                         .transpose()?,
+                    ..UpdateItem::default()
                 },
             )?;
             println!(

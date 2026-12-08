@@ -82,6 +82,15 @@ pub fn run_embeddings(
                         "Perfil: {} · {}/{} indexados · obsoletos: {}",
                         stats.profile.id, stats.indexed_items, stats.total_items, stats.stale_items
                     );
+                    println!(
+                        "Índice ANN: {} · entradas: {}",
+                        if stats.ann_available {
+                            "disponible"
+                        } else {
+                            "no disponible (se usa escaneo completo)"
+                        },
+                        stats.ann_entries
+                    );
                 } else {
                     println!("Sin perfil de embeddings; ejecuta brain embeddings build.");
                 }
@@ -129,6 +138,15 @@ pub fn run_embeddings(
                 println!(
                     "Embeddings indexados: {indexed} · perfil {} ({} dims)",
                     profile.id, profile.dimensions
+                );
+                println!(
+                    "Índice ANN: {} · entradas: {}",
+                    if stats.ann_available {
+                        "disponible"
+                    } else {
+                        "no disponible (se usa escaneo completo)"
+                    },
+                    stats.ann_entries
                 );
             }
             Ok(())

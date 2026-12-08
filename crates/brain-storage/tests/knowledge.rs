@@ -246,11 +246,11 @@ fn sessions_flow() {
     assert_eq!(closed.status, SessionStatus::Closed);
     assert!(closed.closed_at.is_some());
     assert_eq!(storage.session_summaries(&session.id).unwrap().len(), 1);
-    assert!(
-        storage
-            .close_session(&session.id, SessionSummaryInput::default())
-            .is_err()
-    );
+    let repeated = storage
+        .close_session(&session.id, SessionSummaryInput::default())
+        .unwrap();
+    assert_eq!(repeated.id, summary.id);
+    assert_eq!(storage.session_summaries(&session.id).unwrap().len(), 1);
 }
 
 #[test]

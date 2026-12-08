@@ -120,6 +120,18 @@ impl Storage {
         let brain_id = self.resolve_brain_id(brain_key)?;
         let source = self.find_item(&brain_id, source_key)?;
         let target = self.find_item(&brain_id, target_key)?;
+        if source.id == target.id {
+            return Err(BrainError::Invalid(
+                "una relación no puede apuntar al mismo item".into(),
+            ));
+        }
+        if relation_type == RelationType::Supersedes
+            && self.supersedes_reaches(&brain_id, &target.id, &source.id, None)?
+        {
+            return Err(BrainError::Conflict(
+                "la relación supersedes crearía un ciclo".into(),
+            ));
+        }
         let exists: bool = self
             .connection()
             .query_row(
@@ -252,6 +264,118 @@ impl Storage {
             )
             .map_err(storage_err)?;
         Ok(())
+    }
+
+    pub fn update_relation(
+        &self,
+        brain_key: &str,
+        id: &str,
+        relation_type: Option<RelationType>,
+        confidence: Option<f64>,
+    ) -> Result<KnowledgeRelation, BrainError> {
+        let brain_id = self.resolve_brain_id(brain_key)?;
+        let current: Option<(String, String, String, f64)> = self
+            .connection()
+            .query_row(
+                "SELECT source_id, target_id, relation_type, confidence
+                 FROM knowledge_relations WHERE id = ?1 AND brain_id = ?2",
+                params![id, brain_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()
+            .map_err(storage_err)?;
+        let Some((source_id, target_id, current_type, current_confidence)) = current else {
+            return Err(BrainError::NotFound(format!("relación '{id}'")));
+        };
+        let old_type: RelationType = current_type.parse().map_err(BrainError::Storage)?;
+        let new_type = relation_type.unwrap_or(old_type);
+        let new_confidence = confidence.unwrap_or(current_confidence);
+        if !(0.0..=1.0).contains(&new_confidence) {
+            return Err(BrainError::Invalid(
+                "la confianza debe estar entre 0 y 1".into(),
+            ));
+        }
+        if new_type != old_type {
+            let duplicate: bool = self
+                .connection()
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM knowledge_relations
+                     WHERE brain_id = ?1 AND source_id = ?2 AND target_id = ?3
+                       AND relation_type = ?4 AND id <> ?5)",
+                    params![brain_id, source_id, target_id, new_type.as_str(), id],
+                    |row| row.get(0),
+                )
+                .map_err(storage_err)?;
+            if duplicate {
+                return Err(BrainError::Conflict("la relación ya existe".into()));
+            }
+            if new_type == RelationType::Supersedes
+                && self.supersedes_reaches(&brain_id, &target_id, &source_id, Some(id))?
+            {
+                return Err(BrainError::Conflict(
+                    "la relación supersedes crearía un ciclo".into(),
+                ));
+            }
+        }
+        let tx = self
+            .connection()
+            .unchecked_transaction()
+            .map_err(storage_err)?;
+        tx.execute(
+            "UPDATE knowledge_relations
+             SET relation_type = ?1, confidence = ?2
+             WHERE id = ?3 AND brain_id = ?4",
+            params![new_type.as_str(), new_confidence, id, brain_id],
+        )
+        .map_err(storage_err)?;
+        tx.execute(
+            "UPDATE graph_edges
+             SET relation = ?1, confidence = ?2
+             WHERE brain_id = ?3 AND graph = 'knowledge' AND relation = ?4
+               AND source_node_id = (SELECT id FROM graph_nodes
+                 WHERE brain_id = ?3 AND graph = 'knowledge' AND ref_id = ?5)
+               AND target_node_id = (SELECT id FROM graph_nodes
+                 WHERE brain_id = ?3 AND graph = 'knowledge' AND ref_id = ?6)",
+            params![
+                new_type.as_str(),
+                new_confidence,
+                brain_id,
+                old_type.as_str(),
+                source_id,
+                target_id
+            ],
+        )
+        .map_err(storage_err)?;
+        tx.commit().map_err(storage_err)?;
+        self.relation_by_id(id)
+    }
+
+    fn supersedes_reaches(
+        &self,
+        brain_id: &str,
+        from: &str,
+        target: &str,
+        exclude: Option<&str>,
+    ) -> Result<bool, BrainError> {
+        let excluded = exclude.unwrap_or("");
+        self.connection()
+            .query_row(
+                "WITH RECURSIVE reach(id) AS (
+                   SELECT target_id FROM knowledge_relations
+                   WHERE brain_id = ?1 AND source_id = ?2
+                     AND relation_type = 'supersedes'
+                     AND (?4 = '' OR id <> ?4)
+                   UNION
+                   SELECT r.target_id FROM knowledge_relations r
+                   JOIN reach ON r.source_id = reach.id
+                   WHERE r.brain_id = ?1 AND r.relation_type = 'supersedes'
+                     AND (?4 = '' OR r.id <> ?4)
+                 )
+                 SELECT EXISTS(SELECT 1 FROM reach WHERE id = ?3)",
+                params![brain_id, from, target, excluded],
+                |row| row.get(0),
+            )
+            .map_err(storage_err)
     }
 
     pub fn add_item_tag(

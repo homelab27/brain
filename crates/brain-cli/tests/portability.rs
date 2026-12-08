@@ -210,4 +210,16 @@ fn mcp_stdio_lists_tools() {
         stdout.contains("brain_remember"),
         "sin brain_remember: {stdout}"
     );
+    for tool in [
+        "brain_session_list",
+        "brain_session_get",
+        "brain_session_close",
+        "brain_update",
+        "brain_relate",
+        "brain_relations",
+        "brain_relation_update",
+        "brain_relation_delete",
+    ] {
+        assert!(stdout.contains(tool), "sin {tool}: {stdout}");
+    }
 }

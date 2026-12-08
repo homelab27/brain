@@ -1,9 +1,29 @@
 use std::collections::HashMap;
+use std::sync::Once;
 
 use brain_core::{BrainError, EmbeddingProfileInfo, EmbeddingStats, HybridHit, new_id};
-use rusqlite::{OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{SearchOptions, Storage, storage_err};
+
+static VEC_EXTENSION: Once = Once::new();
+
+/// Registra sqlite-vec como auto-extensión antes de abrir conexiones.
+/// Si el registro falla, el índice ANN se desactiva y queda el escaneo completo.
+pub(crate) fn ensure_vec_extension() {
+    VEC_EXTENSION.call_once(|| unsafe {
+        let _ = rusqlite::auto_extension::register_auto_extension(sqlite3_vec_init);
+    });
+}
+
+#[link(name = "sqlite_vec0")]
+unsafe extern "C" {
+    fn sqlite3_vec_init(
+        db: *mut rusqlite::ffi::sqlite3,
+        err_msg: *mut *mut std::ffi::c_char,
+        api: *const rusqlite::ffi::sqlite3_api_routines,
+    ) -> std::ffi::c_int;
+}
 
 pub struct EmbeddingSource {
     pub id: String,
@@ -165,6 +185,15 @@ impl Storage {
                 |row| row.get(0),
             )
             .map_err(storage_err)?;
+        // El índice ANN es opcional: si sqlite-vec o el DDL fallan, se borra
+        // su metadato y la búsqueda vectorial usa el escaneo completo.
+        if rebuild_ann_index(&tx, profile_id, dimensions).is_err() {
+            tx.execute(
+                "DELETE FROM embedding_ann_indexes WHERE profile_id = ?1",
+                params![profile_id],
+            )
+            .map_err(storage_err)?;
+        }
         tx.execute(
             "INSERT INTO index_states
              (id, brain_id, index_kind, profile_id, status, indexed_items, total_items)
@@ -219,11 +248,23 @@ impl Storage {
                 |row| row.get(0),
             )
             .map_err(storage_err)?;
+        let ann_available = vec_available(self.connection());
+        let ann_entries: i64 = self
+            .connection()
+            .query_row(
+                "SELECT coalesce(sum(entries), 0) FROM embedding_ann_indexes
+                 WHERE profile_id = ?1",
+                params![profile_id],
+                |row| row.get(0),
+            )
+            .unwrap_or(0);
         Ok(EmbeddingStats {
             profile,
             indexed_items,
             total_items,
             stale_items,
+            ann_available,
+            ann_entries,
         })
     }
 
@@ -242,6 +283,16 @@ impl Storage {
                 query.len(),
                 profile.dimensions
             )));
+        }
+        if let Some(hits) = ann_vector_search(
+            self.connection(),
+            &brain_id,
+            profile_id,
+            profile.dimensions,
+            query,
+            limit,
+        ) {
+            return Ok(hits);
         }
         let mut stmt = self
             .connection()
@@ -497,6 +548,10 @@ impl Storage {
         profile_id: &str,
     ) -> Result<(), BrainError> {
         let brain_id = self.resolve_brain_id(brain_key)?;
+        let table = ann_table_name(profile_id);
+        let _ = self
+            .connection()
+            .execute_batch(&format!("DROP TABLE IF EXISTS {table}"));
         let changed = self
             .connection()
             .execute(
@@ -532,6 +587,165 @@ impl Storage {
             .map_err(storage_err)?
             .ok_or_else(|| BrainError::NotFound(format!("perfil '{id}'")))
     }
+}
+
+fn ann_table_name(profile_id: &str) -> String {
+    let mut name = String::from("embedding_vec_");
+    for ch in profile_id.chars() {
+        if ch.is_ascii_alphanumeric() {
+            name.push(ch);
+        } else {
+            name.push('_');
+        }
+    }
+    name
+}
+
+fn vec_available(conn: &Connection) -> bool {
+    conn.query_row("SELECT vec_version()", [], |row| row.get::<_, String>(0))
+        .is_ok()
+}
+
+fn ann_index_ready(conn: &Connection, profile_id: &str, dimensions: u32) -> Option<String> {
+    if !vec_available(conn) {
+        return None;
+    }
+    let row: Option<(String, u32, i64)> = conn
+        .query_row(
+            "SELECT table_name, dimensions, entries FROM embedding_ann_indexes
+             WHERE profile_id = ?1",
+            params![profile_id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .optional()
+        .ok()
+        .flatten();
+    let (table, stored_dimensions, entries) = row?;
+    if stored_dimensions != dimensions {
+        return None;
+    }
+    if !table
+        .chars()
+        .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+    {
+        return None;
+    }
+    let indexed: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM embedding_records
+             WHERE profile_id = ?1 AND item_type = 'knowledge'",
+            params![profile_id],
+            |row| row.get(0),
+        )
+        .ok()?;
+    if indexed == 0 || indexed != entries {
+        return None;
+    }
+    let exists: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            params![table],
+            |row| row.get(0),
+        )
+        .ok()?;
+    if exists == 0 {
+        return None;
+    }
+    Some(table)
+}
+
+fn rebuild_ann_index(
+    conn: &Connection,
+    profile_id: &str,
+    dimensions: u32,
+) -> rusqlite::Result<i64> {
+    conn.query_row("SELECT vec_version()", [], |row| row.get::<_, String>(0))?;
+    let table = ann_table_name(profile_id);
+    conn.execute_batch(&format!(
+        "CREATE VIRTUAL TABLE IF NOT EXISTS {table}
+         USING vec0(embedding float[{dimensions}] distance_metric=cosine)"
+    ))?;
+    conn.execute(&format!("DELETE FROM {table}"), [])?;
+    conn.execute(
+        &format!(
+            "INSERT INTO {table} (rowid, embedding)
+             SELECT rowid, vector FROM embedding_records
+             WHERE profile_id = ?1 AND item_type = 'knowledge'"
+        ),
+        params![profile_id],
+    )?;
+    let entries: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+        row.get(0)
+    })?;
+    conn.execute(
+        "INSERT INTO embedding_ann_indexes (profile_id, table_name, dimensions, entries)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(profile_id) DO UPDATE SET
+           table_name = excluded.table_name,
+           dimensions = excluded.dimensions,
+           entries = excluded.entries,
+           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+        params![profile_id, table, dimensions, entries],
+    )?;
+    Ok(entries)
+}
+
+fn ann_vector_search(
+    conn: &Connection,
+    brain_id: &str,
+    profile_id: &str,
+    dimensions: u32,
+    query: &[f32],
+    limit: usize,
+) -> Option<Vec<(String, f64)>> {
+    let table = ann_index_ready(conn, profile_id, dimensions)?;
+    let fetch = limit.saturating_mul(4).max(10) as i64;
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT rowid, distance FROM {table}
+             WHERE embedding MATCH ?1 AND k = ?2"
+        ))
+        .ok()?;
+    let mut rows = stmt.query(params![encode_vector(query), fetch]).ok()?;
+    let mut hits = Vec::new();
+    loop {
+        let row = match rows.next() {
+            Ok(Some(row)) => row,
+            Ok(None) => break,
+            Err(_) => return None,
+        };
+        let rowid: i64 = row.get(0).ok()?;
+        let distance: f64 = row.get(1).ok()?;
+        let record: Option<(String, String, String)> = conn
+            .query_row(
+                "SELECT r.item_id, r.content_hash, k.content_hash
+                 FROM embedding_records r
+                 JOIN knowledge_items k ON k.id = r.item_id
+                 WHERE r.rowid = ?1 AND r.profile_id = ?2
+                   AND r.item_type = 'knowledge'
+                   AND k.brain_id = ?3 AND k.deleted_at IS NULL
+                   AND k.status <> 'archived'",
+                params![rowid, profile_id, brain_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .optional()
+            .ok()?;
+        let Some((item_id, stored_hash, current_hash)) = record else {
+            continue;
+        };
+        if stored_hash != current_hash {
+            continue;
+        }
+        hits.push((item_id, 1.0 - distance));
+    }
+    hits.sort_by(|left, right| {
+        right
+            .1
+            .partial_cmp(&left.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    hits.truncate(limit);
+    Some(hits)
 }
 
 fn encode_vector(vector: &[f32]) -> Vec<u8> {

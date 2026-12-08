@@ -17,6 +17,8 @@ pub struct EmbeddingStats {
     pub indexed_items: i64,
     pub total_items: i64,
     pub stale_items: i64,
+    pub ann_available: bool,
+    pub ann_entries: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

@@ -36,7 +36,7 @@ pub use session::{Session, SessionEvent, SessionStatus, SessionSummary, SessionS
 pub use sync::{JobInfo, ScanSnapshotInfo, SyncReport};
 
 /// Versión del esquema que espera esta compilación.
-pub const SCHEMA_VERSION: u32 = 5;
+pub const SCHEMA_VERSION: u32 = 6;
 
 /// Identificador ordenable (UUIDv7) para entidades y eventos.
 pub fn new_id() -> String {

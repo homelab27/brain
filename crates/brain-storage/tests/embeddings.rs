@@ -142,6 +142,8 @@ fn indexes_vector_search_and_hybrid() {
     assert_eq!(stats.indexed_items, 2);
     assert_eq!(stats.total_items, 2);
     assert_eq!(stats.stale_items, 0);
+    assert!(stats.ann_available, "sqlite-vec debe estar disponible");
+    assert_eq!(stats.ann_entries, 2);
 
     storage
         .update_item(

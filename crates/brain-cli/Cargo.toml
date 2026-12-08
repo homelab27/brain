@@ -34,3 +34,4 @@ zip = { workspace = true }
 assert_cmd = { workspace = true }
 axum = { workspace = true }
 predicates = { workspace = true }
+reqwest = { workspace = true }

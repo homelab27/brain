@@ -10,13 +10,13 @@ use axum::{
     http::{StatusCode, header::AUTHORIZATION},
     middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use brain_core::{
     Brain, BrainError, ContextPack, ContextPackInfo, ContextRequest, ItemStatus, KnowledgeType,
-    Session, SessionStatus,
+    Priority, RelationOrigin, RelationType, Session, SessionStatus, SessionSummaryInput,
 };
-use brain_storage::{NewItem, SearchOptions, Storage};
+use brain_storage::{ItemDetails, NewItem, SearchOptions, Storage, UpdateDetails, UpdateItem};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tower_http::cors::CorsLayer;
@@ -34,10 +34,49 @@ pub struct AppState {
 pub fn router(state: AppState) -> Router {
     let protected = Router::new()
         .route("/api/v1/brains", get(list_brains))
-        .route("/api/v1/brains/{brain}/items", get(list_items))
-        .route("/api/v1/brains/{brain}/items/{key}", get(get_item))
+        .route(
+            "/api/v1/brains/{brain}/items",
+            get(list_items).post(create_item),
+        )
+        .route(
+            "/api/v1/brains/{brain}/items/{key}",
+            get(get_item).patch(update_item),
+        )
+        .route(
+            "/api/v1/brains/{brain}/items/{key}/archive",
+            post(archive_item),
+        )
+        .route("/api/v1/brains/{brain}/items/{key}/tags", post(add_tags))
+        .route(
+            "/api/v1/brains/{brain}/items/{key}/tags/{tag}",
+            delete(remove_tag),
+        )
+        .route(
+            "/api/v1/brains/{brain}/relations",
+            get(list_relations).post(create_relation),
+        )
+        .route(
+            "/api/v1/brains/{brain}/relations/{id}",
+            delete(delete_relation),
+        )
         .route("/api/v1/brains/{brain}/search", get(search))
-        .route("/api/v1/brains/{brain}/sessions", get(sessions))
+        .route(
+            "/api/v1/brains/{brain}/sessions",
+            get(sessions).post(create_session),
+        )
+        .route("/api/v1/brains/{brain}/sessions/{id}", get(get_session))
+        .route(
+            "/api/v1/brains/{brain}/sessions/{id}/events",
+            post(add_session_event),
+        )
+        .route(
+            "/api/v1/brains/{brain}/sessions/{id}/summary",
+            post(session_summary),
+        )
+        .route(
+            "/api/v1/brains/{brain}/sessions/{id}/close",
+            post(close_session),
+        )
         .route("/api/v1/brains/{brain}/remember", post(remember))
         .route("/api/v1/brains/{brain}/context", post(build_context))
         .route(
@@ -296,6 +335,382 @@ async fn get_context_pack(
     Ok(Json(pack))
 }
 
+#[derive(Debug, Deserialize)]
+struct ItemBody {
+    kind: String,
+    title: String,
+    #[serde(default)]
+    summary: String,
+    #[serde(default)]
+    content: String,
+    slug: Option<String>,
+    status: Option<String>,
+    priority: Option<String>,
+    #[serde(default)]
+    tags: Vec<String>,
+    metadata: Option<Value>,
+    rationale: Option<String>,
+    #[serde(default)]
+    alternatives: Vec<String>,
+    consequences: Option<String>,
+    context: Option<String>,
+    solution: Option<String>,
+    prevents: Option<String>,
+    evidence: Option<String>,
+    confidence: Option<f64>,
+}
+
+fn item_details<'a>(kind: KnowledgeType, body: &'a ItemBody) -> ItemDetails<'a> {
+    match kind {
+        KnowledgeType::Decision => ItemDetails::Decision {
+            rationale: body.rationale.as_deref().unwrap_or(""),
+            alternatives: &body.alternatives,
+            consequences: body.consequences.as_deref().unwrap_or(""),
+        },
+        KnowledgeType::Correction => ItemDetails::Correction {
+            context: body.context.as_deref().unwrap_or(""),
+            solution: body.solution.as_deref().unwrap_or(""),
+            prevents: body.prevents.as_deref().unwrap_or(""),
+        },
+        KnowledgeType::Discovery => ItemDetails::Discovery {
+            evidence: body.evidence.as_deref().unwrap_or(""),
+            confidence: body.confidence.unwrap_or(0.5),
+        },
+        _ => ItemDetails::None,
+    }
+}
+
+async fn create_item(
+    State(state): State<AppState>,
+    Path(brain): Path<String>,
+    Json(body): Json<ItemBody>,
+) -> ApiResult<brain_core::KnowledgeItem> {
+    let storage = storage(&state)?;
+    let kind = parse_value::<KnowledgeType>(&body.kind)?;
+    let status = body
+        .status
+        .as_deref()
+        .map(parse_value::<ItemStatus>)
+        .transpose()?;
+    let priority = body
+        .priority
+        .as_deref()
+        .map(parse_value::<Priority>)
+        .transpose()?;
+    let mut input = NewItem::new(kind, &body.title, &body.content);
+    input.summary = &body.summary;
+    input.slug = body.slug.as_deref();
+    input.status = status;
+    input.priority = priority;
+    input.tags = body.tags.clone();
+    input.metadata = body.metadata.clone().unwrap_or_else(|| json!({}));
+    input.details = item_details(kind, &body);
+    let item = storage.create_item(&brain, input).map_err(api_error)?;
+    Ok(Json(item))
+}
+
+#[derive(Debug, Deserialize)]
+struct ItemUpdateBody {
+    expected_revision: Option<u32>,
+    title: Option<String>,
+    summary: Option<String>,
+    content: Option<String>,
+    status: Option<String>,
+    priority: Option<String>,
+    rationale: Option<String>,
+    alternatives: Option<Vec<String>>,
+    consequences: Option<String>,
+    context: Option<String>,
+    solution: Option<String>,
+    prevents: Option<String>,
+}
+
+async fn update_item(
+    State(state): State<AppState>,
+    Path((brain, key)): Path<(String, String)>,
+    Json(body): Json<ItemUpdateBody>,
+) -> ApiResult<brain_core::KnowledgeItem> {
+    let storage = storage(&state)?;
+    let status = body
+        .status
+        .as_deref()
+        .map(parse_value::<ItemStatus>)
+        .transpose()?;
+    let priority = body
+        .priority
+        .as_deref()
+        .map(parse_value::<Priority>)
+        .transpose()?;
+    let item = storage
+        .update_item(
+            &brain,
+            &key,
+            UpdateItem {
+                title: body.title.as_deref(),
+                summary: body.summary.as_deref(),
+                content: body.content.as_deref(),
+                status,
+                priority,
+                expected_revision: body.expected_revision,
+                details: UpdateDetails {
+                    rationale: body.rationale.as_deref(),
+                    alternatives: body.alternatives.as_deref(),
+                    consequences: body.consequences.as_deref(),
+                    context: body.context.as_deref(),
+                    solution: body.solution.as_deref(),
+                    prevents: body.prevents.as_deref(),
+                },
+            },
+        )
+        .map_err(api_error)?;
+    Ok(Json(item))
+}
+
+async fn archive_item(
+    State(state): State<AppState>,
+    Path((brain, key)): Path<(String, String)>,
+) -> ApiResult<brain_core::KnowledgeItem> {
+    let storage = storage(&state)?;
+    let item = storage.archive_item(&brain, &key).map_err(api_error)?;
+    Ok(Json(item))
+}
+
+#[derive(Debug, Deserialize)]
+struct TagsBody {
+    tags: Vec<String>,
+}
+
+async fn add_tags(
+    State(state): State<AppState>,
+    Path((brain, key)): Path<(String, String)>,
+    Json(body): Json<TagsBody>,
+) -> ApiResult<Vec<String>> {
+    let storage = storage(&state)?;
+    let mut names = Vec::new();
+    for tag in body.tags {
+        names = storage
+            .add_item_tag(&brain, &key, &tag)
+            .map_err(api_error)?;
+    }
+    if names.is_empty() {
+        names = storage.get_item(&brain, &key).map_err(api_error)?.tags;
+    }
+    Ok(Json(names))
+}
+
+async fn remove_tag(
+    State(state): State<AppState>,
+    Path((brain, key, tag)): Path<(String, String, String)>,
+) -> ApiResult<Vec<String>> {
+    let storage = storage(&state)?;
+    let names = storage
+        .remove_item_tag(&brain, &key, &tag)
+        .map_err(api_error)?;
+    Ok(Json(names))
+}
+
+#[derive(Debug, Deserialize)]
+struct RelationBody {
+    source: String,
+    target: String,
+    relation: Option<String>,
+    confidence: Option<f64>,
+    origin: Option<String>,
+}
+
+async fn create_relation(
+    State(state): State<AppState>,
+    Path(brain): Path<String>,
+    Json(body): Json<RelationBody>,
+) -> ApiResult<brain_core::KnowledgeRelation> {
+    let storage = storage(&state)?;
+    let relation = match body.relation.as_deref() {
+        Some(value) => parse_value::<RelationType>(value)?,
+        None => RelationType::RelatedTo,
+    };
+    let origin = match body.origin.as_deref() {
+        Some(value) => parse_value::<RelationOrigin>(value)?,
+        None => RelationOrigin::Manual,
+    };
+    let relation = storage
+        .add_relation(
+            &brain,
+            &body.source,
+            &body.target,
+            relation,
+            body.confidence.unwrap_or(1.0),
+            origin,
+        )
+        .map_err(api_error)?;
+    Ok(Json(relation))
+}
+
+#[derive(Debug, Deserialize)]
+struct RelationQuery {
+    item: String,
+}
+
+async fn list_relations(
+    State(state): State<AppState>,
+    Path(brain): Path<String>,
+    Query(query): Query<RelationQuery>,
+) -> ApiResult<Vec<brain_core::KnowledgeRelation>> {
+    let storage = storage(&state)?;
+    let relations = storage
+        .item_relations(&brain, &query.item)
+        .map_err(api_error)?;
+    Ok(Json(relations))
+}
+
+async fn delete_relation(
+    State(state): State<AppState>,
+    Path((brain, id)): Path<(String, String)>,
+) -> ApiResult<Value> {
+    let storage = storage(&state)?;
+    storage.delete_relation(&brain, &id).map_err(api_error)?;
+    Ok(Json(json!({"deleted": id})))
+}
+
+#[derive(Debug, Deserialize)]
+struct SessionBody {
+    goal: String,
+    agent: Option<String>,
+    client: Option<String>,
+}
+
+async fn create_session(
+    State(state): State<AppState>,
+    Path(brain): Path<String>,
+    Json(body): Json<SessionBody>,
+) -> ApiResult<Session> {
+    let storage = storage(&state)?;
+    let session = storage
+        .start_session(
+            &brain,
+            &body.goal,
+            body.agent.as_deref(),
+            body.client.as_deref(),
+        )
+        .map_err(api_error)?;
+    Ok(Json(session))
+}
+
+async fn get_session(
+    State(state): State<AppState>,
+    Path((brain, id)): Path<(String, String)>,
+) -> ApiResult<Value> {
+    let storage = storage(&state)?;
+    let brain_id = storage.get_brain(&brain).map_err(api_error)?.id;
+    let session = storage.get_session(&id).map_err(api_error)?;
+    if session.brain_id != brain_id {
+        return Err((
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "not_found", "message": "la sesión no pertenece al brain"})),
+        ));
+    }
+    let events = storage.list_session_events(&id).map_err(api_error)?;
+    let summaries = storage.session_summaries(&id).map_err(api_error)?;
+    Ok(Json(json!({
+        "session": session,
+        "events": events,
+        "summaries": summaries,
+    })))
+}
+
+#[derive(Debug, Deserialize)]
+struct SessionEventBody {
+    kind: String,
+    #[serde(default)]
+    payload: Value,
+}
+
+async fn add_session_event(
+    State(state): State<AppState>,
+    Path((brain, id)): Path<(String, String)>,
+    Json(body): Json<SessionEventBody>,
+) -> ApiResult<brain_core::SessionEvent> {
+    let storage = storage(&state)?;
+    ensure_session_brain(&storage, &brain, &id)?;
+    let event = storage
+        .add_session_event(&id, &body.kind, body.payload)
+        .map_err(api_error)?;
+    Ok(Json(event))
+}
+
+#[derive(Debug, Deserialize)]
+struct SessionSummaryBody {
+    goal: Option<String>,
+    #[serde(default)]
+    done: Vec<String>,
+    #[serde(default)]
+    discovered: Vec<String>,
+    #[serde(default)]
+    decided: Vec<String>,
+    #[serde(default)]
+    pending: Vec<String>,
+    notes: Option<String>,
+    close: Option<bool>,
+}
+
+async fn session_summary(
+    State(state): State<AppState>,
+    Path((brain, id)): Path<(String, String)>,
+    Json(body): Json<SessionSummaryBody>,
+) -> ApiResult<brain_core::SessionSummary> {
+    let storage = storage(&state)?;
+    ensure_session_brain(&storage, &brain, &id)?;
+    let summary = storage
+        .record_session_summary(
+            &id,
+            SessionSummaryInput {
+                goal: body.goal.unwrap_or_default(),
+                done: body.done,
+                discovered: body.discovered,
+                decided: body.decided,
+                pending: body.pending,
+                notes: body.notes.unwrap_or_default(),
+            },
+            body.close.unwrap_or(true),
+        )
+        .map_err(api_error)?;
+    Ok(Json(summary))
+}
+
+async fn close_session(
+    State(state): State<AppState>,
+    Path((brain, id)): Path<(String, String)>,
+    Json(body): Json<SessionSummaryBody>,
+) -> ApiResult<brain_core::SessionSummary> {
+    let storage = storage(&state)?;
+    ensure_session_brain(&storage, &brain, &id)?;
+    let summary = storage
+        .close_session(
+            &id,
+            SessionSummaryInput {
+                goal: body.goal.unwrap_or_default(),
+                done: body.done,
+                discovered: body.discovered,
+                decided: body.decided,
+                pending: body.pending,
+                notes: body.notes.unwrap_or_default(),
+            },
+        )
+        .map_err(api_error)?;
+    Ok(Json(summary))
+}
+
+fn ensure_session_brain(storage: &Storage, brain: &str, session: &str) -> Result<(), ApiError> {
+    let brain_id = storage.get_brain(brain).map_err(api_error)?.id;
+    let session = storage.get_session(session).map_err(api_error)?;
+    if session.brain_id != brain_id {
+        return Err((
+            StatusCode::NOT_FOUND,
+            Json(json!({"error": "not_found", "message": "la sesión no pertenece al brain"})),
+        ));
+    }
+    Ok(())
+}
+
 fn storage(state: &AppState) -> Result<Storage, ApiError> {
     Storage::open(&state.db_path).map_err(api_error)
 }
@@ -398,6 +813,170 @@ mod tests {
         let (status, body) = call(app, "GET", "/api/v1/brains", Some("secret"), None).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body[0]["slug"], "demo");
+    }
+
+    #[tokio::test]
+    async fn writes_items_relations_sessions_and_tags() {
+        let (state, _dir) = setup();
+        let app = router(state);
+
+        let (status, item) = call(
+            app.clone(),
+            "POST",
+            "/api/v1/brains/demo/items",
+            Some("secret"),
+            Some(json!({
+                "kind": "decision",
+                "title": "Usar X",
+                "content": "cuerpo",
+                "rationale": "porque",
+                "alternatives": ["a"],
+                "consequences": "c"
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(item["revision"], 1);
+
+        let (status, updated) = call(
+            app.clone(),
+            "PATCH",
+            "/api/v1/brains/demo/items/usar-x",
+            Some("secret"),
+            Some(json!({"expected_revision": 1, "rationale": "nueva razón"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(updated["revision"], 2);
+
+        let (status, _) = call(
+            app.clone(),
+            "PATCH",
+            "/api/v1/brains/demo/items/usar-x",
+            Some("secret"),
+            Some(json!({"expected_revision": 1, "content": "otro"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+
+        let (status, tags) = call(
+            app.clone(),
+            "POST",
+            "/api/v1/brains/demo/items/usar-x/tags",
+            Some("secret"),
+            Some(json!({"tags": ["api", "brain"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(tags.as_array().unwrap().iter().any(|tag| tag == "api"));
+
+        let (status, tags) = call(
+            app.clone(),
+            "DELETE",
+            "/api/v1/brains/demo/items/usar-x/tags/api",
+            Some("secret"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(!tags.as_array().unwrap().iter().any(|tag| tag == "api"));
+
+        let (status, relation) = call(
+            app.clone(),
+            "POST",
+            "/api/v1/brains/demo/relations",
+            Some("secret"),
+            Some(json!({"source": "memoria", "target": "usar-x"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let relation_id = relation["id"].as_str().unwrap().to_string();
+
+        let (status, relations) = call(
+            app.clone(),
+            "GET",
+            "/api/v1/brains/demo/relations?item=memoria",
+            Some("secret"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(relations.as_array().unwrap().len(), 1);
+
+        let (status, _) = call(
+            app.clone(),
+            "DELETE",
+            &format!("/api/v1/brains/demo/relations/{relation_id}"),
+            Some("secret"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let (status, session) = call(
+            app.clone(),
+            "POST",
+            "/api/v1/brains/demo/sessions",
+            Some("secret"),
+            Some(json!({"goal": "probar escritura"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let session_id = session["id"].as_str().unwrap().to_string();
+
+        let (status, event) = call(
+            app.clone(),
+            "POST",
+            &format!("/api/v1/brains/demo/sessions/{session_id}/events"),
+            Some("secret"),
+            Some(json!({"kind": "note", "payload": {"text": "uno"}})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(event["seq"], 1);
+
+        let (status, _) = call(
+            app.clone(),
+            "POST",
+            &format!("/api/v1/brains/demo/sessions/{session_id}/summary"),
+            Some("secret"),
+            Some(json!({"done": ["avance"], "close": false})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let (status, detail) = call(
+            app.clone(),
+            "GET",
+            &format!("/api/v1/brains/demo/sessions/{session_id}"),
+            Some("secret"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(detail["session"]["status"], "open");
+        assert_eq!(detail["events"].as_array().unwrap().len(), 1);
+
+        let (status, _) = call(
+            app.clone(),
+            "POST",
+            &format!("/api/v1/brains/demo/sessions/{session_id}/close"),
+            Some("secret"),
+            Some(json!({"pending": ["seguir"]})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+
+        let (status, archived) = call(
+            app,
+            "POST",
+            "/api/v1/brains/demo/items/usar-x/archive",
+            Some("secret"),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(archived["status"], "archived");
     }
 
     #[tokio::test]

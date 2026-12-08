@@ -1,20 +1,34 @@
 //! Servidor MCP de Brain sobre STDIO.
 
+use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::Result;
-use brain_core::{
-    ContextRequest, GeneratedItem, ItemSource, ItemStatus, KnowledgeType, SessionSummaryInput,
+use axum::{
+    Router,
+    extract::State,
+    http::{HeaderMap, StatusCode, header},
+    response::{IntoResponse, Response},
+    routing::any,
 };
-use brain_storage::{ItemDetails, NewItem, SearchOptions, Storage};
+use brain_core::{
+    BrainError, ContextRequest, GeneratedItem, ItemSource, ItemStatus, KnowledgeType, Priority,
+    RelationOrigin, RelationType, SessionStatus, SessionSummaryInput,
+};
+use brain_storage::{ItemDetails, NewItem, SearchOptions, Storage, UpdateDetails, UpdateItem};
 use rmcp::{
     ErrorData as McpError, ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
     model::*,
     schemars, tool, tool_handler, tool_router,
+    transport::streamable_http_server::{
+        StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
+    },
 };
 use serde::Deserialize;
 use serde_json::json;
+use tower::ServiceExt as TowerServiceExt;
 
 #[derive(Clone)]
 pub struct BrainServer {
@@ -216,7 +230,86 @@ pub struct ImpactParams {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct UpdateParams {
+    pub item: String,
+    pub expected_revision: Option<u32>,
+    pub title: Option<String>,
+    pub summary: Option<String>,
+    pub content: Option<String>,
+    pub status: Option<String>,
+    pub priority: Option<String>,
+    pub rationale: Option<String>,
+    pub alternatives: Option<Vec<String>>,
+    pub consequences: Option<String>,
+    pub context: Option<String>,
+    pub solution: Option<String>,
+    pub prevents: Option<String>,
+    pub brain: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct RelateParams {
+    pub source: String,
+    pub target: String,
+    pub relation: Option<String>,
+    pub confidence: Option<f64>,
+    pub origin: Option<String>,
+    pub brain: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct RelationsParams {
+    pub item: String,
+    pub brain: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct RelationUpdateParams {
+    pub id: String,
+    pub relation_type: Option<String>,
+    pub confidence: Option<f64>,
+    pub brain: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct RelationDeleteParams {
+    pub id: String,
+    pub brain: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct SessionListParams {
+    pub brain: Option<String>,
+    pub status: Option<String>,
+    pub limit: Option<usize>,
+    pub offset: Option<usize>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct SessionGetParams {
+    pub session: String,
+    pub brain: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct SessionSummaryParams {
+    pub session: String,
+    pub brain: Option<String>,
+    pub goal: Option<String>,
+    #[serde(default)]
+    pub done: Vec<String>,
+    #[serde(default)]
+    pub discovered: Vec<String>,
+    #[serde(default)]
+    pub decided: Vec<String>,
+    #[serde(default)]
+    pub pending: Vec<String>,
+    pub notes: Option<String>,
+    pub close: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct SessionCloseParams {
     pub session: String,
     pub brain: Option<String>,
     pub goal: Option<String>,
@@ -529,6 +622,117 @@ impl BrainServer {
         success_json(&item)
     }
 
+    #[tool(description = "Actualiza un item con revisión optimista y campos tipados según su tipo")]
+    fn brain_update(
+        &self,
+        Parameters(params): Parameters<UpdateParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let status = params
+            .status
+            .as_deref()
+            .map(parse_param::<ItemStatus>)
+            .transpose()?;
+        let priority = params
+            .priority
+            .as_deref()
+            .map(parse_param::<Priority>)
+            .transpose()?;
+        let input = UpdateItem {
+            title: params.title.as_deref(),
+            summary: params.summary.as_deref(),
+            content: params.content.as_deref(),
+            status,
+            priority,
+            expected_revision: params.expected_revision,
+            details: UpdateDetails {
+                rationale: params.rationale.as_deref(),
+                alternatives: params.alternatives.as_deref(),
+                consequences: params.consequences.as_deref(),
+                context: params.context.as_deref(),
+                solution: params.solution.as_deref(),
+                prevents: params.prevents.as_deref(),
+            },
+        };
+        let item = storage
+            .update_item(&brain, &params.item, input)
+            .map_err(update_error)?;
+        success_json(&item)
+    }
+
+    #[tool(description = "Crea una relación tipada entre dos items del mismo brain")]
+    fn brain_relate(
+        &self,
+        Parameters(params): Parameters<RelateParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let relation = match params.relation.as_deref() {
+            Some(value) => parse_param::<RelationType>(value)?,
+            None => RelationType::RelatedTo,
+        };
+        let origin = match params.origin.as_deref() {
+            Some(value) => parse_param::<RelationOrigin>(value)?,
+            None => RelationOrigin::Agent,
+        };
+        let relation = storage
+            .add_relation(
+                &brain,
+                &params.source,
+                &params.target,
+                relation,
+                params.confidence.unwrap_or(1.0),
+                origin,
+            )
+            .map_err(internal)?;
+        success_json(&relation)
+    }
+
+    #[tool(description = "Lista las relaciones de un item, en cualquier dirección")]
+    fn brain_relations(
+        &self,
+        Parameters(params): Parameters<RelationsParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let relations = storage
+            .item_relations(&brain, &params.item)
+            .map_err(internal)?;
+        success_json(&relations)
+    }
+
+    #[tool(description = "Actualiza el tipo o la confianza de una relación")]
+    fn brain_relation_update(
+        &self,
+        Parameters(params): Parameters<RelationUpdateParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let relation_type = params
+            .relation_type
+            .as_deref()
+            .map(parse_param::<RelationType>)
+            .transpose()?;
+        let relation = storage
+            .update_relation(&brain, &params.id, relation_type, params.confidence)
+            .map_err(internal)?;
+        success_json(&relation)
+    }
+
+    #[tool(description = "Borra una relación y su arista del grafo")]
+    fn brain_relation_delete(
+        &self,
+        Parameters(params): Parameters<RelationDeleteParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        storage
+            .delete_relation(&brain, &params.id)
+            .map_err(internal)?;
+        success_json(&json!({ "deleted": params.id }))
+    }
+
     #[tool(description = "Escanea un repositorio y actualiza símbolos y chunks")]
     fn brain_scan(
         &self,
@@ -740,10 +944,94 @@ impl BrainServer {
         success_json(&session)
     }
 
-    #[tool(description = "Cierra una sesión con resumen goal/done/discovered/decided/pending")]
+    #[tool(description = "Lista sesiones del brain con estado y paginación")]
+    fn brain_session_list(
+        &self,
+        Parameters(params): Parameters<SessionListParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let status = params
+            .status
+            .as_deref()
+            .map(parse_param::<SessionStatus>)
+            .transpose()?;
+        let sessions = storage
+            .list_sessions_page(
+                &brain,
+                status,
+                params.limit.unwrap_or(20).min(200),
+                params.offset.unwrap_or(0),
+            )
+            .map_err(internal)?;
+        success_json(&sessions)
+    }
+
+    #[tool(description = "Obtiene una sesión con sus eventos y resúmenes")]
+    fn brain_session_get(
+        &self,
+        Parameters(params): Parameters<SessionGetParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let brain_id = storage.get_brain(&brain).map_err(internal)?.id;
+        let session = storage.get_session(&params.session).map_err(update_error)?;
+        if session.brain_id != brain_id {
+            return Err(McpError::invalid_params(
+                "la sesión no pertenece al brain indicado",
+                None,
+            ));
+        }
+        let events = storage
+            .list_session_events(&params.session)
+            .map_err(internal)?;
+        let summaries = storage
+            .session_summaries(&params.session)
+            .map_err(internal)?;
+        success_json(&json!({
+            "session": session,
+            "events": events,
+            "summaries": summaries,
+        }))
+    }
+
+    #[tool(description = "Guarda el resumen de una sesión; close=false la mantiene abierta")]
     fn brain_session_summary(
         &self,
         Parameters(params): Parameters<SessionSummaryParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let storage = self.storage()?;
+        let brain = self.brain(params.brain)?;
+        let brain_id = storage.get_brain(&brain).map_err(internal)?.id;
+        let session = storage.get_session(&params.session).map_err(internal)?;
+        if session.brain_id != brain_id {
+            return Err(McpError::invalid_params(
+                "la sesión no pertenece al brain indicado",
+                None,
+            ));
+        }
+        let close = params.close.unwrap_or(true);
+        let summary = storage
+            .record_session_summary(
+                &params.session,
+                SessionSummaryInput {
+                    goal: params.goal.unwrap_or_default(),
+                    done: params.done,
+                    discovered: params.discovered,
+                    decided: params.decided,
+                    pending: params.pending,
+                    notes: params.notes.unwrap_or_default(),
+                },
+                close,
+            )
+            .map_err(update_error)?;
+        success_json(&summary)
+    }
+
+    #[tool(description = "Cierra una sesión de forma explícita e idempotente")]
+    fn brain_session_close(
+        &self,
+        Parameters(params): Parameters<SessionCloseParams>,
     ) -> Result<CallToolResult, McpError> {
         let storage = self.storage()?;
         let brain = self.brain(params.brain)?;
@@ -767,7 +1055,7 @@ impl BrainServer {
                     notes: params.notes.unwrap_or_default(),
                 },
             )
-            .map_err(internal)?;
+            .map_err(update_error)?;
         success_json(&summary)
     }
 }
@@ -780,8 +1068,10 @@ impl ServerHandler for BrainServer {
             .with_instructions(
                 "Brain expone memoria y conocimiento local: brain_list, brain_search (mode: \
                  lexical|vector|hybrid), brain_get, brain_remember, brain_decision, \
-                 brain_discovery, brain_correction, brain_scan, brain_symbol_search, \
-                 brain_session_start y brain_session_summary."
+                 brain_discovery, brain_correction, brain_update, brain_relate, brain_relations, \
+                 brain_relation_update, brain_relation_delete, brain_scan, \
+                 brain_symbol_search, brain_session_start, brain_session_list, \
+                 brain_session_get, brain_session_summary y brain_session_close."
                     .to_string(),
             )
     }
@@ -803,6 +1093,122 @@ pub fn serve(
         anyhow::Ok(())
     })?;
     Ok(())
+}
+
+#[derive(Clone)]
+struct HttpState {
+    service: StreamableHttpService<BrainServer, LocalSessionManager>,
+    token: Arc<String>,
+}
+
+/// Sirve MCP sobre HTTP con Bearer obligatorio. Escucha en la dirección
+/// indicada y valida `Host` y `Origin` contra ella.
+pub fn serve_http(
+    db_path: PathBuf,
+    default_brain: Option<String>,
+    embeddings: EmbeddingsOptions,
+    addr: SocketAddr,
+    token: String,
+) -> Result<()> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async move {
+        let config = StreamableHttpServerConfig::default()
+            .with_allowed_hosts(allowed_hosts(addr))
+            .with_allowed_origins(allowed_origins(addr));
+        let service = StreamableHttpService::new(
+            move || {
+                Ok(BrainServer::new(
+                    db_path.clone(),
+                    default_brain.clone(),
+                    embeddings.clone(),
+                ))
+            },
+            Arc::new(LocalSessionManager::default()),
+            config,
+        );
+        let state = HttpState {
+            service,
+            token: Arc::new(token),
+        };
+        let app = Router::new()
+            .fallback(any(mcp_http_handler))
+            .with_state(state);
+        let listener = tokio::net::TcpListener::bind(addr).await?;
+        axum::serve(listener, app).await?;
+        anyhow::Ok(())
+    })?;
+    Ok(())
+}
+
+async fn mcp_http_handler(
+    State(state): State<HttpState>,
+    headers: HeaderMap,
+    request: axum::extract::Request,
+) -> Response {
+    if !bearer_matches(&headers, state.token.as_str()) {
+        let mut response = (StatusCode::UNAUTHORIZED, "token requerido").into_response();
+        response.headers_mut().insert(
+            header::WWW_AUTHENTICATE,
+            axum::http::HeaderValue::from_static("Bearer"),
+        );
+        return response;
+    }
+    match state.service.clone().oneshot(request).await {
+        Ok(response) => {
+            let (parts, body) = response.into_parts();
+            Response::from_parts(parts, axum::body::Body::new(body))
+        }
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+fn bearer_matches(headers: &HeaderMap, expected: &str) -> bool {
+    let Some(value) = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+    else {
+        return false;
+    };
+    let Some(token) = value.strip_prefix("Bearer ") else {
+        return false;
+    };
+    constant_time_eq(token.as_bytes(), expected.as_bytes())
+}
+
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    left.iter()
+        .zip(right)
+        .fold(0u8, |acc, (left, right)| acc | (left ^ right))
+        == 0
+}
+
+fn allowed_hosts(addr: SocketAddr) -> Vec<String> {
+    let host = addr.ip().to_string();
+    let mut hosts = vec![host.clone(), format!("{host}:{}", addr.port())];
+    if addr.ip().is_loopback() {
+        for alias in ["localhost", "127.0.0.1", "::1"] {
+            hosts.push(alias.to_string());
+            hosts.push(format!("{alias}:{}", addr.port()));
+        }
+    }
+    hosts
+}
+
+fn allowed_origins(addr: SocketAddr) -> Vec<String> {
+    let port = addr.port();
+    if addr.ip().is_loopback() {
+        vec![
+            format!("http://127.0.0.1:{port}"),
+            format!("http://localhost:{port}"),
+        ]
+    } else {
+        Vec::new()
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -869,6 +1275,13 @@ where
 
 fn internal(error: impl std::fmt::Display) -> McpError {
     McpError::internal_error(error.to_string(), None)
+}
+
+fn update_error(error: BrainError) -> McpError {
+    match error {
+        BrainError::Conflict(message) => McpError::invalid_params(message, None),
+        other => internal(other),
+    }
 }
 
 #[cfg(test)]

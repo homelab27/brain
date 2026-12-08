@@ -9,6 +9,7 @@ brain-core = { workspace = true }
 brain-embeddings = { workspace = true }
 rusqlite = { workspace = true }
 serde_json = { workspace = true }
+sqlite-vec = { workspace = true }
 sha2 = { workspace = true }
 
 [dev-dependencies]

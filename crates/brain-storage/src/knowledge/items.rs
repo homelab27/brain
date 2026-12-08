@@ -71,12 +71,24 @@ impl<'a> NewItem<'a> {
 }
 
 #[derive(Default)]
+pub struct UpdateDetails<'a> {
+    pub rationale: Option<&'a str>,
+    pub alternatives: Option<&'a [String]>,
+    pub consequences: Option<&'a str>,
+    pub context: Option<&'a str>,
+    pub solution: Option<&'a str>,
+    pub prevents: Option<&'a str>,
+}
+
+#[derive(Default)]
 pub struct UpdateItem<'a> {
     pub title: Option<&'a str>,
     pub summary: Option<&'a str>,
     pub content: Option<&'a str>,
     pub status: Option<ItemStatus>,
     pub priority: Option<Priority>,
+    pub expected_revision: Option<u32>,
+    pub details: UpdateDetails<'a>,
 }
 
 impl Storage {
@@ -288,6 +300,14 @@ impl Storage {
         input: UpdateItem<'_>,
     ) -> Result<KnowledgeItem, BrainError> {
         let item = self.get_item(brain_key, key)?;
+        if let Some(expected) = input.expected_revision
+            && expected != item.revision
+        {
+            return Err(BrainError::Conflict(format!(
+                "revisión desactualizada: se esperaba {expected} y la actual es {}",
+                item.revision
+            )));
+        }
         let title = input.title.map(str::trim).unwrap_or(item.title.as_str());
         if title.is_empty() {
             return Err(BrainError::Invalid("el título no puede estar vacío".into()));
@@ -296,6 +316,16 @@ impl Storage {
         let content = input.content.unwrap_or(item.content.as_str());
         let status = input.status.unwrap_or(item.status);
         let priority = input.priority.unwrap_or(item.priority);
+        if item.status == ItemStatus::Archived && status != ItemStatus::Archived {
+            return Err(BrainError::Invalid(
+                "un item archivado no puede cambiar de estado".into(),
+            ));
+        }
+        if status == ItemStatus::Superseded && item.kind != KnowledgeType::Decision {
+            return Err(BrainError::Invalid(
+                "solo una decisión puede quedar superseded".into(),
+            ));
+        }
         let hash = content_hash(title, content);
         let duplicate: Option<String> = self
             .connection()
@@ -352,6 +382,70 @@ impl Storage {
             ],
         )
         .map_err(storage_err)?;
+        let details = &input.details;
+        if item.kind == KnowledgeType::Decision
+            && (details.rationale.is_some()
+                || details.alternatives.is_some()
+                || details.consequences.is_some())
+        {
+            let existing: Option<(String, String, String)> = tx
+                .query_row(
+                    "SELECT rationale, alternatives, consequences
+                     FROM decision_details WHERE item_id = ?1",
+                    params![item.id],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+                .optional()
+                .map_err(storage_err)?;
+            let (old_rationale, old_alternatives, old_consequences) = existing.unwrap_or_default();
+            let rationale = details.rationale.unwrap_or(&old_rationale);
+            let alternatives = match details.alternatives {
+                Some(values) => serde_json::to_string(values)
+                    .map_err(|error| BrainError::Invalid(error.to_string()))?,
+                None => old_alternatives,
+            };
+            let consequences = details.consequences.unwrap_or(&old_consequences);
+            tx.execute(
+                "INSERT INTO decision_details
+                 (item_id, rationale, alternatives, consequences)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(item_id) DO UPDATE SET
+                   rationale = excluded.rationale,
+                   alternatives = excluded.alternatives,
+                   consequences = excluded.consequences",
+                params![item.id, rationale, alternatives, consequences],
+            )
+            .map_err(storage_err)?;
+        }
+        if item.kind == KnowledgeType::Correction
+            && (details.context.is_some()
+                || details.solution.is_some()
+                || details.prevents.is_some())
+        {
+            let existing: Option<(String, String, String)> = tx
+                .query_row(
+                    "SELECT context, solution, prevents
+                     FROM correction_details WHERE item_id = ?1",
+                    params![item.id],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+                .optional()
+                .map_err(storage_err)?;
+            let (old_context, old_solution, old_prevents) = existing.unwrap_or_default();
+            let context = details.context.unwrap_or(&old_context);
+            let solution = details.solution.unwrap_or(&old_solution);
+            let prevents = details.prevents.unwrap_or(&old_prevents);
+            tx.execute(
+                "INSERT INTO correction_details (item_id, context, solution, prevents)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(item_id) DO UPDATE SET
+                   context = excluded.context,
+                   solution = excluded.solution,
+                   prevents = excluded.prevents",
+                params![item.id, context, solution, prevents],
+            )
+            .map_err(storage_err)?;
+        }
         tx.commit().map_err(storage_err)?;
         self.get_item(brain_key, &item.id)
     }

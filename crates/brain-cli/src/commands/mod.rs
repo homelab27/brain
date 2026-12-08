@@ -11,6 +11,7 @@ mod generation;
 mod governance;
 mod import;
 mod items;
+mod migrate;
 mod session;
 mod sync;
 mod wiki_card;
@@ -34,6 +35,7 @@ pub use governance::{
 };
 pub use import::import;
 pub use items::{ItemCommand, SourceCommand, TagCommand, run_item, run_source, run_tag};
+pub use migrate::{MigrateCommand, run_migrate};
 pub use session::{SessionCommand, run_session};
 pub use sync::{JobsCommand, run_daemon, run_jobs, run_sync, run_watch};
 pub use wiki_card::{

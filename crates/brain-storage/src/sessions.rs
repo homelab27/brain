@@ -47,6 +47,16 @@ impl Storage {
         status: Option<SessionStatus>,
         limit: usize,
     ) -> Result<Vec<Session>, BrainError> {
+        self.list_sessions_page(brain_key, status, limit, 0)
+    }
+
+    pub fn list_sessions_page(
+        &self,
+        brain_key: &str,
+        status: Option<SessionStatus>,
+        limit: usize,
+        offset: usize,
+    ) -> Result<Vec<Session>, BrainError> {
         let brain_id = self.resolve_brain_id(brain_key)?;
         let mut sql = String::from(
             "SELECT id, brain_id, goal, agent, client, status, summary, started_at,
@@ -57,8 +67,9 @@ impl Storage {
             sql.push_str(" AND status = ?");
             values.push(Value::Text(status.as_str().into()));
         }
-        sql.push_str(" ORDER BY started_at DESC LIMIT ?");
+        sql.push_str(" ORDER BY started_at DESC LIMIT ? OFFSET ?");
         values.push(Value::Integer(limit as i64));
+        values.push(Value::Integer(offset as i64));
         let mut stmt = self.connection().prepare(&sql).map_err(storage_err)?;
         let mut rows = stmt.query(params_from_iter(values)).map_err(storage_err)?;
         let mut sessions = Vec::new();
@@ -100,13 +111,50 @@ impl Storage {
         self.event_by_id(&id)
     }
 
+    pub fn list_session_events(&self, session_id: &str) -> Result<Vec<SessionEvent>, BrainError> {
+        self.get_session(session_id)?;
+        let mut stmt = self
+            .connection()
+            .prepare(
+                "SELECT id, session_id, seq, kind, payload, created_at
+                 FROM session_events WHERE session_id = ?1 ORDER BY seq",
+            )
+            .map_err(storage_err)?;
+        let mut rows = stmt.query(params![session_id]).map_err(storage_err)?;
+        let mut events = Vec::new();
+        while let Some(row) = rows.next().map_err(storage_err)? {
+            let payload: String = row.get(4).map_err(storage_err)?;
+            events.push(SessionEvent {
+                id: row.get(0).map_err(storage_err)?,
+                session_id: row.get(1).map_err(storage_err)?,
+                seq: row.get(2).map_err(storage_err)?,
+                kind: row.get(3).map_err(storage_err)?,
+                payload: serde_json::from_str(&payload).unwrap_or_else(|_| serde_json::json!({})),
+                created_at: row.get(5).map_err(storage_err)?,
+            });
+        }
+        Ok(events)
+    }
+
     pub fn close_session(
         &self,
         session_id: &str,
         input: SessionSummaryInput,
     ) -> Result<SessionSummary, BrainError> {
+        self.record_session_summary(session_id, input, true)
+    }
+
+    pub fn record_session_summary(
+        &self,
+        session_id: &str,
+        input: SessionSummaryInput,
+        close: bool,
+    ) -> Result<SessionSummary, BrainError> {
         let session = self.get_session(session_id)?;
         if session.status == SessionStatus::Closed {
+            if close && let Some(summary) = self.session_summaries(session_id)?.into_iter().next() {
+                return Ok(summary);
+            }
             return Err(BrainError::Conflict("la sesión ya está cerrada".into()));
         }
         let goal = if input.goal.trim().is_empty() {
@@ -138,12 +186,20 @@ impl Storage {
             ],
         )
         .map_err(storage_err)?;
-        tx.execute(
-            "UPDATE sessions SET status = 'closed', summary = ?1,
-             closed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?2",
-            params![summary_text, session_id],
-        )
-        .map_err(storage_err)?;
+        if close {
+            tx.execute(
+                "UPDATE sessions SET status = 'closed', summary = ?1,
+                 closed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?2",
+                params![summary_text, session_id],
+            )
+            .map_err(storage_err)?;
+        } else {
+            tx.execute(
+                "UPDATE sessions SET summary = ?1 WHERE id = ?2",
+                params![summary_text, session_id],
+            )
+            .map_err(storage_err)?;
+        }
         tx.commit().map_err(storage_err)?;
         self.summary_by_id(&summary_id)
     }
@@ -154,7 +210,7 @@ impl Storage {
             .prepare(
                 "SELECT id, session_id, goal, done, discovered, decided, pending, notes,
                         created_at FROM session_summaries
-                 WHERE session_id = ?1 ORDER BY created_at DESC",
+                 WHERE session_id = ?1 ORDER BY created_at DESC, rowid DESC",
             )
             .map_err(storage_err)?;
         let mut rows = stmt.query(params![session_id]).map_err(storage_err)?;

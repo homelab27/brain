@@ -7,7 +7,7 @@ fn count(conn: &rusqlite::Connection, sql: &str) -> i64 {
 #[test]
 fn schema_applies_and_fts5_works() {
     let storage = Storage::open_in_memory().unwrap();
-    assert_eq!(storage.schema_version().unwrap(), 5);
+    assert_eq!(storage.schema_version().unwrap(), 6);
     let conn = storage.connection();
     conn.execute(
         "INSERT INTO brains (id, slug, name) VALUES ('b1','main','Main')",

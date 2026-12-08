@@ -87,7 +87,10 @@ brain --brain homelab-27 search "BM25"
 brain --brain homelab-27 search "SQLite" --kind memory --status active --tag sqlite
 brain --brain homelab-27 search "SQLite" --mode vector   # requiere embeddings
 brain --brain homelab-27 search "SQLite" --mode hybrid   # BM25 + vector + grafo
+brain --brain homelab-27 search '"cambio de configuración" -403'
 ```
+
+La consulta lexical admite frases entre comillas y exclusiones con `-`, tanto en términos como en frases (`-"falso positivo"`). Los términos positivos se combinan con `OR` y las exclusiones con `NOT`.
 
 Items, revisiones, etiquetas, fuentes y relaciones:
 
@@ -223,6 +226,8 @@ brain --brain homelab-27 embeddings clear --yes
 
 Sin vectores, `hybrid` degrada a BM25+grafo y lo indica. Cambiar de modelo exige reconstruir el índice.
 
+`embeddings build` crea además un índice ANN embebido con sqlite-vec. `embeddings status` muestra si está disponible y cuántas entradas contiene. Si la extensión no carga o el índice está incompleto, la búsqueda vectorial usa el escaneo completo sin fallar.
+
 El MCP acepta el mismo `mode` en `brain_search` (`lexical`, `vector` o `hybrid`). `vector` requiere índice y clave disponibles en el entorno de `brain mcp`; `hybrid` degrada con un aviso si no puede embeber la consulta. Los filtros `kind`, `status` y `tags` se aplican en los tres modos.
 
 ## 13. MCP y Agent Bridge
@@ -235,6 +240,15 @@ brain agents install claude-code . --brain homelab-27 --instructions --hooks --s
 brain agents uninstall claude-code .
 ```
 
+MCP sobre HTTP, apagado por defecto:
+
+```bash
+export BRAIN_MCP_TOKEN="$(openssl rand -hex 32)"
+brain --brain homelab-27 mcp --http --bind 127.0.0.1:7420
+```
+
+El token es obligatorio y se lee de `BRAIN_MCP_TOKEN` o de la variable indicada con `--token-env`. Escucha en loopback por defecto; si se enlaza fuera de loopback hay que poner un proxy con TLS delante. Valida `Host` y `Origin` para frenar DNS rebinding. STDIO sigue siendo el modo por defecto.
+
 Harnesses: `claude-code` (alias `claude`), `cursor`, `qwen-code` (alias `qwen`), `qoder` (alias `coder`), `codex`, `opencode`, `copilot` (alias `github-copilot`), `pi`, `dsh` (alias `deepseek`), `gemini-cli` (alias `gemini`) y `generic`. Codex y DeepSeek Harness se configuran a nivel global (`CODEX_HOME`/`~/.codex` y `DSH_HOME`/`~/.dsh`; perfil `desktop` o `DSH_PROFILE`); el resto es por proyecto. La instalación hace backup, escribe solo su clave y es reversible. `--instructions` añade un bloque delimitado a `AGENTS.md`; `--hooks` instala hooks de inicio/cierre y `--skills` copia `brain-retomar`/`brain-cerrar`. `--scope workspace|global` elige dónde (pregunta en terminal si se omite); relanzar `install` sobre una instalación existente añade lo que falte sin tocar el MCP. Los hooks son de solo lectura: el inicio inyecta un Context Pack sin registrarlo y el cierre nunca escribe. `copilot` usa `.github/hooks/brain.json` y `.github/skills`; `pi` genera una extensión en `.pi/extensions` y `opencode` un plugin en `.opencode/plugins`; `dsh` no tiene hooks estables. Estado y limitaciones por versión en [Agent Bridge](agent-bridge.md).
 
 Servidor MCP manual:
@@ -243,7 +257,7 @@ Servidor MCP manual:
 {"mcpServers":{"brain":{"command":"/ruta/a/brain","args":["--brain","homelab-27","mcp"]}}}
 ```
 
-Herramientas principales: `brain_list`, `brain_search`, `brain_get`, `brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`, `brain_context`, `brain_impact`, `brain_scan`, `brain_symbol_search`, `brain_session_start`, `brain_session_summary`, `generation_prepare/submit/status/cancel`, `doctor_run`, `doctor_report`, `curator_run`, `curator_proposals`.
+Herramientas principales: `brain_list`, `brain_search`, `brain_get`, `brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`, `brain_update`, `brain_relate`, `brain_relations`, `brain_relation_update`, `brain_relation_delete`, `brain_context`, `brain_impact`, `brain_scan`, `brain_symbol_search`, `brain_session_start`, `brain_session_list`, `brain_session_get`, `brain_session_summary`, `brain_session_close`, `generation_prepare/submit/status/cancel`, `doctor_run`, `doctor_report`, `curator_run`, `curator_proposals`.
 
 ## 14. TUI
 
@@ -260,6 +274,8 @@ brain serve --addr 127.0.0.1:8787
 ```
 
 El token se lee de `--token`, `BRAIN_API_TOKEN` o `~/.brain/api.token` (0600; se genera si falta). Solo escucha en loopback.
+
+Escritura autenticada bajo `/api/v1/brains/{brain}`: `POST/PATCH /items` (con `expected_revision`), `POST /items/{key}/archive`, `POST/DELETE /items/{key}/tags`, `GET/POST/DELETE /relations`, `POST /sessions`, `POST /sessions/{id}/events`, `POST /sessions/{id}/summary` y `/close`. Los errores usan 400 validación, 401 sin token, 404 inexistente y 409 conflicto de revisión.
 
 ```bash
 TOKEN=$(cat ~/.brain/api.token)
@@ -303,6 +319,16 @@ brain restore <backup> --yes
 ```
 
 La restauración verifica integridad y crea una copia previa `pre-restore-*.db`.
+
+Migraciones:
+
+```bash
+brain migrate status
+brain migrate status --json
+brain migrate down --to 5 --yes
+```
+
+`down` crea antes un backup verificado y revierte en una transacción. El siguiente arranque reaplica las migraciones pendientes; la reversión sirve para mantenimiento e inspección.
 
 ## 18. Verificación
 

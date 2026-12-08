@@ -214,6 +214,7 @@ pub fn run_item(storage: &Storage, brain: &str, command: ItemCommand) -> Result<
                     content: content.as_deref(),
                     status,
                     priority,
+                    ..UpdateItem::default()
                 },
             )?;
             println!(
