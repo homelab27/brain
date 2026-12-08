@@ -5,6 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use crate::config;
 use crate::harness::{self, Format, HookStyle, Scope};
@@ -219,6 +220,8 @@ struct FileRecord {
     path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     backup: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    written_hash: Option<String>,
 }
 
 pub fn install(
@@ -416,6 +419,7 @@ pub fn install(
                 backup: backups
                     .get(file)
                     .map(|backup| backup.to_string_lossy().to_string()),
+                written_hash: file_hash(file),
             })
             .collect(),
         skills: planned_skills
@@ -537,16 +541,8 @@ fn extend_install(
     if hooks_needed {
         let (path, _) = hooks_resolution.as_ref().expect("hooks resueltos");
         let recorded = entry.files.iter().any(|file| Path::new(&file.path) == path);
-        if !recorded {
-            if let Some(backup) = &backup {
-                fs::copy(path, backup)?;
-            }
-            entry.files.push(FileRecord {
-                path: path.to_string_lossy().to_string(),
-                backup: backup
-                    .as_ref()
-                    .map(|backup| backup.to_string_lossy().to_string()),
-            });
+        if !recorded && let Some(backup) = &backup {
+            fs::copy(path, backup)?;
         }
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
@@ -557,6 +553,15 @@ fn extend_install(
             &options.brain,
             &options.binary,
         )?;
+        if !recorded {
+            entry.files.push(FileRecord {
+                path: path.to_string_lossy().to_string(),
+                backup: backup
+                    .as_ref()
+                    .map(|backup| backup.to_string_lossy().to_string()),
+                written_hash: file_hash(path),
+            });
+        }
         entry.hooks = true;
     }
     for planned in &planned_skills {
@@ -610,8 +615,15 @@ pub fn uninstall(harness_id: &str, root: &Path, data_dir: &Path) -> Result<Vec<S
         match extension {
             Some("js") => {
                 if let Some(style) = hook_style {
-                    hooks::uninstall(style, &target)?;
-                    actions.push(format!("eliminado hook {}", target.display()));
+                    if file_modified_since_install(&target, file.written_hash.as_deref()) {
+                        actions.push(format!(
+                            "conservado {}: contiene ediciones posteriores",
+                            target.display()
+                        ));
+                    } else {
+                        hooks::uninstall(style, &target)?;
+                        actions.push(format!("eliminado hook {}", target.display()));
+                    }
                 }
             }
             Some("yaml") | Some("yml") => {
@@ -753,6 +765,26 @@ fn remove_instructions(path: &Path) -> Result<()> {
     Ok(())
 }
 
+fn file_hash(target: &Path) -> Option<String> {
+    let text = fs::read_to_string(target).ok()?;
+    let mut hasher = Sha256::new();
+    hasher.update(text.as_bytes());
+    Some(
+        hasher
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+    )
+}
+
+fn file_modified_since_install(target: &Path, written_hash: Option<&str>) -> bool {
+    match (written_hash, file_hash(target)) {
+        (Some(recorded), Some(current)) => recorded != current,
+        _ => false,
+    }
+}
+
 fn remove_if_emptied(target: &Path, had_backup: bool, actions: &mut Vec<String>) -> Result<()> {
     if had_backup {
         return Ok(());
@@ -804,6 +836,7 @@ fn load_manifest(data_dir: &Path) -> Result<Manifest> {
             entry.files.push(FileRecord {
                 path: target,
                 backup: entry.backup.take(),
+                written_hash: None,
             });
         }
         entry.target = None;

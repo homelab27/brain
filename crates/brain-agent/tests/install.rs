@@ -552,3 +552,30 @@ fn uninstall_preserves_hook_edits_made_after_install() {
     assert!(!after.contains("agents hook end"));
     assert!(after.contains("added-later"));
 }
+
+#[test]
+fn uninstall_preserves_edited_pi_module() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir_all(&root).unwrap();
+    let data = dir.path().join("data");
+    let mut opts = options(&root, false, false);
+    opts.hooks = true;
+    install("pi", &opts, &data).unwrap();
+    let module = root.join(".pi/extensions/brain.js");
+    let mut edited = fs::read_to_string(&module).unwrap();
+    edited.push_str("\n// edición local\n");
+    fs::write(&module, &edited).unwrap();
+
+    let actions = uninstall("pi", &root, &data).unwrap();
+    assert!(actions.iter().any(|action| action.contains("conservado")));
+    assert!(
+        fs::read_to_string(&module)
+            .unwrap()
+            .contains("edición local")
+    );
+
+    install("pi", &opts, &data).unwrap();
+    uninstall("pi", &root, &data).unwrap();
+    assert!(!module.exists());
+}
