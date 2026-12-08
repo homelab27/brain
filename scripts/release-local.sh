@@ -39,13 +39,15 @@ if [[ -n "$(git status --porcelain)" ]]; then
   git status --short >&2
   exit 1
 fi
-if git rev-parse "$TAG" >/dev/null 2>&1; then
-  echo "El tag $TAG ya existe localmente." >&2
-  exit 1
-fi
-if git ls-remote --tags origin "refs/tags/$TAG" | grep -q .; then
-  echo "El tag $TAG ya existe en origin." >&2
-  exit 1
+if [[ "$PUBLISH" -ne 0 ]]; then
+  if git rev-parse "$TAG" >/dev/null 2>&1; then
+    echo "El tag $TAG ya existe localmente." >&2
+    exit 1
+  fi
+  if git ls-remote --tags origin "refs/tags/$TAG" | grep -q .; then
+    echo "El tag $TAG ya existe en origin." >&2
+    exit 1
+  fi
 fi
 
 if [[ "$SKIP_CHECKS" -eq 0 ]]; then

@@ -4,6 +4,8 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
+use crate::harness::Format;
+
 const DSH_BEGIN: &str = "# agent-bridge:begin";
 const DSH_END: &str = "# agent-bridge:end";
 
@@ -165,6 +167,61 @@ pub fn write_toml_mcp_servers(target: &Path, brain: &str, binary: &Path) -> Resu
         ]),
     );
     servers.insert("brain".into(), toml::Value::Table(entry));
+    fs::write(target, toml::to_string_pretty(&value)?)?;
+    Ok(())
+}
+
+/// Elimina de forma quirúrgica la entrada `brain` del fichero de configuración,
+/// conservando el resto del contenido y las ediciones que haya hecho la persona.
+pub fn remove_mcp(format: Format, target: &Path) -> Result<()> {
+    if format == Format::Generic || !target.exists() {
+        return Ok(());
+    }
+    match format {
+        Format::JsonMcpServers | Format::CopilotJson => remove_json_server(target, "mcpServers"),
+        Format::OpenCodeJson => remove_json_server(target, "mcp"),
+        Format::TomlMcpServers => remove_toml_server(target),
+        Format::DshProfileYaml => remove_dsh_profile(target),
+        Format::Generic => Ok(()),
+    }
+}
+
+fn remove_json_server(target: &Path, container: &str) -> Result<()> {
+    let mut value = read_json_object(target)?;
+    let Some(object) = value.as_object_mut() else {
+        return Ok(());
+    };
+    let Some(servers) = object.get_mut(container).and_then(Value::as_object_mut) else {
+        return Ok(());
+    };
+    if servers.remove("brain").is_none() {
+        return Ok(());
+    }
+    if servers.is_empty() {
+        object.remove(container);
+    }
+    fs::write(target, serde_json::to_string_pretty(&value)?)?;
+    Ok(())
+}
+
+fn remove_toml_server(target: &Path) -> Result<()> {
+    let mut value: toml::Value = toml::from_str(&fs::read_to_string(target)?)
+        .with_context(|| format!("TOML inválido en {}", target.display()))?;
+    let Some(table) = value.as_table_mut() else {
+        return Ok(());
+    };
+    let Some(servers) = table
+        .get_mut("mcp_servers")
+        .and_then(toml::Value::as_table_mut)
+    else {
+        return Ok(());
+    };
+    if servers.remove("brain").is_none() {
+        return Ok(());
+    }
+    if servers.is_empty() {
+        table.remove("mcp_servers");
+    }
     fs::write(target, toml::to_string_pretty(&value)?)?;
     Ok(())
 }

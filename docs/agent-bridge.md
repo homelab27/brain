@@ -76,7 +76,7 @@ Todos los hooks son solo lectura en Brain: el inicio construye un Context Pack s
 
 ## Actualizar una instalación existente
 
-`install` sobre un harness ya instalado no exige desinstalar: conserva la configuración MCP intacta y añade solo lo que falte (`--hooks`, `--skills` o el bloque de `AGENTS.md`). Es idempotente: si no hay nada nuevo, termina con «ya está instalado y al día». La desinstalación sigue restaurando lo registrado.
+`install` sobre un harness ya instalado no exige desinstalar: conserva la configuración MCP intacta y añade solo lo que falte (`--hooks`, `--skills` o el bloque de `AGENTS.md`). Es idempotente: si no hay nada nuevo, termina con «ya está instalado y al día». La desinstalación retira solo lo que añadió Brain (entradas `brain` del MCP, hooks y skills) y conserva cualquier edición posterior del archivo.
 
 ## Compatibilidad verificada
 
@@ -128,7 +128,7 @@ Escribe `.github/mcp.json` (formato propio de Copilot CLI, que no lee `.vscode/m
   copilot mcp list
   ```
   Escribe `~/.copilot/mcp-config.json`.
-- Desinstalar con Agent Bridge restaura el archivo previo; si instalaste con `copilot mcp add`, usa `copilot mcp remove brain`.
+- Desinstalar con Agent Bridge retira solo la entrada `brain` y deja el resto del archivo como esté; si instalaste con `copilot mcp add`, usa `copilot mcp remove brain`.
 
 ## Codex
 
@@ -166,7 +166,7 @@ Con `--hooks` genera `.opencode/plugins/brain.js`, un plugin que usa `experiment
 
 ## Notas comunes
 
-- `agent-installs.json` registra cada archivo y skill escrito por Brain; la desinstalación restaura los archivos byte a byte o elimina los creados, sin tocar entradas ajenas.
+- `agent-installs.json` registra cada archivo y skill escrito por Brain; la desinstalación elimina solo las claves y hooks de Brain (o los archivos creados), sin tocar entradas ajenas ni ediciones posteriores. El backup previo se conserva únicamente como red de seguridad y no se restaura por encima de esas ediciones.
 - `brain agents list` distingue soporte (`HOOKS_SOPORTE`, `SKILLS_SOPORTE`) de instalación (`HOOKS_INST`, `SKILLS_INST`); `--json` expone `hooks_supported`, `skills_supported`, `hooks_installed` y `skills_installed`.
 - El binario y el slug quedan embebidos: si mueves `brain` o cambias de brain, reinstala.
 - La API key de embeddings (`OPENCODE_API_KEY`) debe estar en el entorno del proceso del harness para `mode=vector|hybrid`; el MCP lee el nombre configurado en `[embeddings].api_key_env`.

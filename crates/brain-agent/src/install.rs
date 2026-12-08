@@ -7,7 +7,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use crate::config;
-use crate::harness::{self, Format, Scope};
+use crate::harness::{self, Format, HookStyle, Scope};
 use crate::hooks;
 use crate::skills;
 
@@ -599,22 +599,61 @@ pub fn uninstall(harness_id: &str, root: &Path, data_dir: &Path) -> Result<Vec<S
         })
         .ok_or_else(|| anyhow::anyhow!("{} no está instalado en {}", harness.id, root.display()))?;
     let entry = manifest.entries.remove(position);
+    let hook_style = harness.hooks.map(|support| support.style);
     let mut actions = Vec::new();
     for file in &entry.files {
         let target = PathBuf::from(&file.path);
-        if harness.format == Format::DshProfileYaml {
-            config::remove_dsh_profile(&target)?;
-            if let Some(backup) = &file.backup {
-                let _ = fs::remove_file(backup);
+        if !target.exists() {
+            continue;
+        }
+        let extension = target.extension().and_then(|ext| ext.to_str());
+        match extension {
+            Some("js") => {
+                if let Some(style) = hook_style {
+                    hooks::uninstall(style, &target)?;
+                    actions.push(format!("eliminado hook {}", target.display()));
+                }
             }
-            actions.push(format!("eliminado bloque Brain de {}", target.display()));
-        } else if let Some(backup) = &file.backup {
-            fs::copy(backup, &target).with_context(|| format!("no se pudo restaurar {backup}"))?;
+            Some("yaml") | Some("yml") => {
+                config::remove_dsh_profile(&target)?;
+                actions.push(format!("eliminado bloque Brain de {}", target.display()));
+            }
+            Some("toml") => {
+                config::remove_mcp(Format::TomlMcpServers, &target)?;
+                remove_if_emptied(&target, file.backup.is_some(), &mut actions)?;
+            }
+            Some("json") => {
+                if matches!(
+                    harness.format,
+                    Format::JsonMcpServers | Format::CopilotJson | Format::OpenCodeJson
+                ) {
+                    config::remove_mcp(harness.format, &target)?;
+                }
+                if matches!(
+                    hook_style,
+                    Some(HookStyle::ClaudeSettings | HookStyle::CopilotHooks)
+                ) && let Some(style) = hook_style
+                {
+                    hooks::uninstall(style, &target)?;
+                }
+                remove_if_emptied(&target, file.backup.is_some(), &mut actions)?;
+            }
+            _ => {
+                if let Some(backup) = &file.backup {
+                    fs::copy(backup, &target)
+                        .with_context(|| format!("no se pudo restaurar {backup}"))?;
+                    let _ = fs::remove_file(backup);
+                    actions.push(format!("restaurado {}", target.display()));
+                } else {
+                    fs::remove_file(&target)?;
+                    actions.push(format!("eliminado {}", target.display()));
+                }
+            }
+        }
+    }
+    for file in &entry.files {
+        if let Some(backup) = &file.backup {
             let _ = fs::remove_file(backup);
-            actions.push(format!("restaurado {}", target.display()));
-        } else if target.exists() {
-            fs::remove_file(&target)?;
-            actions.push(format!("eliminado {}", target.display()));
         }
     }
     for skill in &entry.skills {
@@ -711,6 +750,24 @@ fn remove_instructions(path: &Path) -> Result<()> {
     }
     updated.push_str(tail);
     fs::write(path, updated)?;
+    Ok(())
+}
+
+fn remove_if_emptied(target: &Path, had_backup: bool, actions: &mut Vec<String>) -> Result<()> {
+    if had_backup {
+        return Ok(());
+    }
+    let Ok(text) = fs::read_to_string(target) else {
+        return Ok(());
+    };
+    let trimmed = text.trim();
+    let empty = trimmed.is_empty()
+        || serde_json::from_str::<serde_json::Value>(trimmed)
+            .is_ok_and(|value| value.as_object().is_some_and(serde_json::Map::is_empty));
+    if empty {
+        fs::remove_file(target)?;
+        actions.push(format!("eliminado {}", target.display()));
+    }
     Ok(())
 }
 

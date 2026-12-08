@@ -28,6 +28,78 @@ pub fn install(style: HookStyle, target: &Path, brain: &str, binary: &Path) -> R
     }
 }
 
+/// Retira solo las entradas que instaló Brain, dejando intacto el resto del
+/// fichero y cualquier edición posterior de la persona.
+pub fn uninstall(style: HookStyle, target: &Path) -> Result<()> {
+    if !target.exists() {
+        return Ok(());
+    }
+    match style {
+        HookStyle::PiExtension | HookStyle::OpenCodePlugin => {
+            if fs::read_to_string(target)?.contains(MODULE_MARKER) {
+                fs::remove_file(target)?;
+            }
+        }
+        HookStyle::ClaudeSettings => remove_claude(target)?,
+        HookStyle::CopilotHooks => remove_copilot(target)?,
+    }
+    Ok(())
+}
+
+fn remove_claude(target: &Path) -> Result<()> {
+    let mut value = read_object(target)?;
+    let Some(object) = value.as_object_mut() else {
+        return Ok(());
+    };
+    let Some(hooks) = object.get_mut("hooks").and_then(Value::as_object_mut) else {
+        return Ok(());
+    };
+    for event in ["SessionStart", "Stop"] {
+        let Some(list) = hooks.get_mut(event).and_then(Value::as_array_mut) else {
+            continue;
+        };
+        list.retain(|entry| {
+            let text = serde_json::to_string(entry).unwrap_or_default();
+            !text.contains(START_MARKER) && !text.contains(END_MARKER)
+        });
+        if list.is_empty() {
+            hooks.remove(event);
+        }
+    }
+    if hooks.is_empty() {
+        object.remove("hooks");
+    }
+    fs::write(target, serde_json::to_string_pretty(&value)?)?;
+    Ok(())
+}
+
+fn remove_copilot(target: &Path) -> Result<()> {
+    let mut value = read_object(target)?;
+    let Some(object) = value.as_object_mut() else {
+        return Ok(());
+    };
+    if let Some(hooks) = object.get_mut("hooks").and_then(Value::as_object_mut) {
+        if let Some(list) = hooks.get_mut("sessionStart").and_then(Value::as_array_mut) {
+            list.retain(|entry| {
+                !serde_json::to_string(entry)
+                    .unwrap_or_default()
+                    .contains(START_MARKER)
+            });
+            if list.is_empty() {
+                hooks.remove("sessionStart");
+            }
+        }
+        if hooks.is_empty() {
+            object.remove("hooks");
+        }
+    }
+    if object.len() == 1 && object.get("version").is_some_and(Value::is_number) {
+        object.remove("version");
+    }
+    fs::write(target, serde_json::to_string_pretty(&value)?)?;
+    Ok(())
+}
+
 fn write_module(target: &Path, source: &str) -> Result<()> {
     if target.exists() && !fs::read_to_string(target)?.contains(MODULE_MARKER) {
         bail!(

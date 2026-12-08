@@ -500,3 +500,55 @@ fn extends_existing_install_without_touching_mcp() {
     assert!(!root.join(".claude/settings.json").exists());
     assert!(!root.join(".claude/skills/brain-retomar").exists());
 }
+
+#[test]
+fn uninstall_preserves_mcp_edits_made_after_install() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir_all(&root).unwrap();
+    let data = dir.path().join("data");
+    fs::write(root.join(".mcp.json"), "{}\n").unwrap();
+
+    install("claude-code", &options(&root, false, false), &data).unwrap();
+    let mut value: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join(".mcp.json")).unwrap()).unwrap();
+    value["mcpServers"]["added-later"] = json!({"command": "server"});
+    fs::write(
+        root.join(".mcp.json"),
+        serde_json::to_string_pretty(&value).unwrap(),
+    )
+    .unwrap();
+
+    uninstall("claude-code", &root, &data).unwrap();
+    let after: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join(".mcp.json")).unwrap()).unwrap();
+    assert!(after["mcpServers"].get("brain").is_none());
+    assert_eq!(after["mcpServers"]["added-later"]["command"], "server");
+}
+
+#[test]
+fn uninstall_preserves_hook_edits_made_after_install() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir_all(root.join(".claude")).unwrap();
+    let data = dir.path().join("data");
+    let settings = root.join(".claude/settings.json");
+    fs::write(&settings, "{}\n").unwrap();
+
+    let mut opts = options(&root, false, false);
+    opts.hooks = true;
+    install("claude-code", &opts, &data).unwrap();
+    let mut value: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
+    value["hooks"]["Stop"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"hooks": [{"type": "command", "command": "added-later"}]}));
+    fs::write(&settings, serde_json::to_string_pretty(&value).unwrap()).unwrap();
+
+    uninstall("claude-code", &root, &data).unwrap();
+    let after = fs::read_to_string(&settings).unwrap();
+    assert!(!after.contains("agents hook start"));
+    assert!(!after.contains("agents hook end"));
+    assert!(after.contains("added-later"));
+}
