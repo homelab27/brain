@@ -275,6 +275,69 @@ fn copilot_project_hooks_and_skills() {
 }
 
 #[test]
+fn pi_and_opencode_modules_and_skills() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir_all(&root).unwrap();
+    let data = dir.path().join("data");
+    let env = env_for(&root);
+
+    let mut opts = options(&root, false, true);
+    opts.hooks = true;
+    opts.skills = true;
+    let dry = install("pi", &opts, &data).unwrap();
+    assert!(!root.join(".pi/extensions/brain.js").exists());
+    assert!(dry.hooks_preview.unwrap().contains("before_agent_start"));
+    assert_eq!(dry.skills_targets.len(), 2);
+
+    let mut opts = options(&root, false, false);
+    opts.hooks = true;
+    opts.skills = true;
+    install("pi", &opts, &data).unwrap();
+    let source = fs::read_to_string(root.join(".pi/extensions/brain.js")).unwrap();
+    assert!(source.contains("agent-bridge:brain"));
+    assert!(source.contains("agents\", \"hook\", \"start\""));
+    assert!(root.join(".pi/skills/brain-retomar/SKILL.md").exists());
+    uninstall("pi", &root, &data).unwrap();
+    assert!(!root.join(".pi/extensions/brain.js").exists());
+    assert!(!root.join(".pi/skills/brain-retomar").exists());
+
+    install("opencode", &opts, &data).unwrap();
+    let source = fs::read_to_string(root.join(".opencode/plugins/brain.js")).unwrap();
+    assert!(source.contains("experimental.chat.system.transform"));
+    assert!(root.join(".opencode/skills/brain-cerrar/SKILL.md").exists());
+    assert!(
+        detect(&root, &env, &data)
+            .unwrap()
+            .iter()
+            .any(|detection| detection.harness == "opencode"
+                && detection.hooks_installed
+                && detection.skills_installed)
+    );
+    uninstall("opencode", &root, &data).unwrap();
+    assert!(!root.join(".opencode/plugins/brain.js").exists());
+    assert!(!root.join(".opencode/skills/brain-cerrar").exists());
+}
+
+#[test]
+fn refuses_foreign_extension_file() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir_all(root.join(".pi/extensions")).unwrap();
+    let data = dir.path().join("data");
+    fs::write(root.join(".pi/extensions/brain.js"), "// mío\n").unwrap();
+
+    let mut opts = options(&root, false, false);
+    opts.hooks = true;
+    let error = install("pi", &opts, &data).unwrap_err().to_string();
+    assert!(error.contains("no lo gestiona Brain"));
+    assert_eq!(
+        fs::read_to_string(root.join(".pi/extensions/brain.js")).unwrap(),
+        "// mío\n"
+    );
+}
+
+#[test]
 fn installs_pi_and_dsh() {
     let dir = tempdir().unwrap();
     let root = dir.path().join("project");

@@ -189,7 +189,7 @@ pub fn run_agents(
                     println!("- {action}");
                 }
                 if let Some(preview) = &report.hooks_preview {
-                    println!("{}", serde_json::to_string_pretty(preview)?);
+                    println!("{preview}");
                 }
                 if let Some(snippet) = &report.snippet {
                     println!("{snippet}");

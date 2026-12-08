@@ -18,9 +18,9 @@ Aliases: `claude` → `claude-code`, `qwen` → `qwen-code`, `coder` → `qoder`
 | `qwen-code` | `.qwen/settings.json` | `.qwen/settings.json` | `~/.qwen/skills` | proyecto | `qwen` |
 | `qoder` | `.qoder/mcp.json` | `.qoder/settings.json` | `~/.agents/skills` | proyecto | `coder` |
 | `codex` | `CODEX_HOME/config.toml` | `CODEX_HOME/hooks.json` | `CODEX_HOME/skills` | global | — |
-| `opencode` | `opencode.json` | — | — | proyecto | — |
+| `opencode` | `opencode.json` | `.opencode/plugins/brain.js` | `.opencode/skills` | proyecto | — |
 | `copilot` | `.github/mcp.json` | `.github/hooks/brain.json` | `.github/skills` | proyecto | `github-copilot` |
-| `pi` | `.pi/mcp.json` | — | — | proyecto | `pi-agent` |
+| `pi` | `.pi/mcp.json` | `.pi/extensions/brain.js` | `.pi/skills` | proyecto | `pi-agent` |
 | `dsh` | `DSH_HOME/profiles/<perfil>/cordis.patch.yml` | — | `DSH_HOME/skills` | global | `deepseek` |
 | `gemini-cli` | `.gemini/settings.json` | — | — | proyecto | `gemini` |
 
@@ -30,6 +30,7 @@ Aliases: `claude` → `claude-code`, `qwen` → `qwen-code`, `coder` → `qoder`
 
 - `SessionStart`: ejecuta `brain --brain <slug> agents hook start`, que construye un Context Pack de solo lectura (límite 2000 tokens) y lo entrega como contexto adicional: `hookSpecificOutput.additionalContext` en Claude, Qoder y Qwen; `additionalContext` nativo en Copilot.
 - `Stop`/`sessionEnd`: ejecuta `brain --brain <slug> agents hook end`, que devuelve un `systemMessage` proponiendo `brain_session_summary` (en Copilot el cierre se resuelve con `brain-cerrar`, porque `sessionEnd` no procesa salida). Nunca escribe conocimiento ni bloquea el cierre.
+- Algunos harnesses no aceptan comandos en configuración, sino módulos: Pi (`.pi/extensions/brain.js`, evento `before_agent_start`) y OpenCode (`.opencode/plugins/brain.js`, hook `experimental.chat.system.transform`) reciben un archivo JS generado que llama a `agents hook start` y añade el contexto al system prompt una vez por sesión. En ambos, el cierre se apoya en `brain-cerrar`/`AGENTS.md` porque no hay un evento de fin con salida no bloqueante. Si el archivo ya existe y no lleva el marcador `agent-bridge:brain`, la instalación se niega a sobrescribirlo.
 
 El comando embebido usa ruta absoluta al binario y al slug; si mueves `brain` o cambias de brain, reinstala. Los hooks se añaden una sola vez (se detectan por el marcador `agents hook start`/`agents hook end`) y `--dry-run` imprime el JSON exacto que se escribiría.
 
@@ -46,6 +47,8 @@ Verificado el 2026-12-08 contra las versiones instaladas (mecanismo y formato); 
 | `qwen-code` | `hookSpecificOutput.additionalContext` | `systemMessage` con recordatorio | listo |
 | `codex` | `hookSpecificOutput.additionalContext` | `systemMessage` con recordatorio | listo |
 | `copilot` | `additionalContext` nativo en `.github/hooks/brain.json` | sin hook: `sessionEnd` no procesa salida | 0.0.372 descarta la salida de `sessionStart`; el formato es el documentado y funcionará al actualizar |
+| `pi` | extensión `.pi/extensions/brain.js` que amplía el system prompt | sin hook: el cierre va por skill/AGENTS.md | listo; requiere confiar en el proyecto |
+| `opencode` | plugin `.opencode/plugins/brain.js` con `experimental.chat.system.transform` | sin hook: el cierre va por skill/AGENTS.md | listo; requiere reiniciar el servidor si ya estaba abierto |
 | `dsh` | — | — | sin mecanismo estable en 0.1.1-rc.2 |
 | resto | — | — | sin soporte de hooks |
 
@@ -67,6 +70,8 @@ Comprobado el 2026-12-08 contra las versiones instaladas en macOS (configuració
 | Codex | 0.167.0 | sí (`SessionStart`, `Stop`) | sí |
 | DeepSeek Harness | 0.1.1-rc.2 | no: sin mecanismo estable en plugins | sí |
 | GitHub Copilot CLI | 0.0.372 | sí (`sessionStart`; 0.0.372 descarta su salida, hace falta una versión que consuma `additionalContext`) | sí |
+| Pi | 1.5.0 | sí (`before_agent_start` vía extensión) | sí |
+| OpenCode | 2.4.5 | sí (`experimental.chat.system.transform` vía plugin) | sí |
 
 ## GitHub Copilot CLI
 
@@ -126,10 +131,18 @@ Inserta un `@deepseek-ai/dsh-mcp-client` stdio en el perfil `desktop` (`DSH_HOME
 ## Pi
 
 ```bash
-brain agents install pi . --brain brain --instructions
+brain agents install pi . --brain brain --instructions --hooks --skills
 ```
 
-Escribe `.pi/mcp.json`; Pi lo lee cuando confías en el proyecto. `AGENTS.md` también se aplica.
+Escribe `.pi/mcp.json`; Pi lo lee cuando confías en el proyecto. Con `--hooks` genera `.pi/extensions/brain.js`, una extensión que en `before_agent_start` inyecta el Context Pack en el system prompt una vez por sesión. Con `--skills` instala en `.pi/skills`. `AGENTS.md` también se aplica.
+
+## OpenCode
+
+```bash
+brain agents install opencode . --brain brain --instructions --hooks --skills
+```
+
+Con `--hooks` genera `.opencode/plugins/brain.js`, un plugin que usa `experimental.chat.system.transform` para añadir el Context Pack al system prompt. Con `--skills` instala en `.opencode/skills` (OpenCode también descubre `~/.claude/skills` y `~/.agents/skills`). Si el servidor ya estaba abierto, reinícialo para cargar el plugin.
 
 ## Notas comunes
 

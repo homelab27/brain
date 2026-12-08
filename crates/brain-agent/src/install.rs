@@ -5,7 +5,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::config;
 use crate::harness::{self, Format, Scope};
@@ -109,6 +108,8 @@ fn skills_root(harness: &harness::Harness, root: &Path, env: &EnvPaths) -> Optio
         "codex" => env.codex_home.join("skills"),
         "dsh" => env.dsh_home.join("skills"),
         "copilot" => root.join(".github/skills"),
+        "pi" => root.join(".pi/skills"),
+        "opencode" => root.join(".opencode/skills"),
         _ => return None,
     })
 }
@@ -127,7 +128,7 @@ pub struct InstallReport {
     pub backup: Option<PathBuf>,
     pub hooks_target: Option<PathBuf>,
     pub skills_targets: Vec<PathBuf>,
-    pub hooks_preview: Option<Value>,
+    pub hooks_preview: Option<String>,
     pub actions: Vec<String>,
     pub snippet: Option<String>,
 }
@@ -289,10 +290,10 @@ pub fn install(
         }
     }
     let hook_style = harness.hooks.map(|support| support.style);
-    let hooks_preview = hooks_target
-        .as_ref()
-        .zip(hook_style)
-        .map(|(_, style)| hooks::entries(style, &options.brain, &options.binary));
+    let hooks_preview = match (&hooks_target, hook_style) {
+        (Some(_), Some(style)) => Some(hooks::preview(style, &options.brain, &options.binary)?),
+        _ => None,
+    };
     let backup = backups.get(&target).cloned();
     if options.dry_run {
         return Ok(InstallReport {
@@ -333,7 +334,7 @@ pub fn install(
         Format::Generic => unreachable!(),
     }
     if let (Some(hooks_target), Some(style)) = (&hooks_target, hook_style) {
-        hooks::merge(style, hooks_target, &options.brain, &options.binary)?;
+        hooks::install(style, hooks_target, &options.brain, &options.binary)?;
     }
     for planned in &planned_skills {
         skills::write(planned, skills::body(planned.name))?;

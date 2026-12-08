@@ -31,6 +31,8 @@ pub enum Scope {
 pub enum HookStyle {
     ClaudeSettings,
     CopilotHooks,
+    PiExtension,
+    OpenCodePlugin,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -132,9 +134,13 @@ pub const HARNESSES: &[Harness] = &[
         target: Some("opencode.json"),
         scope: Scope::Project,
         format: Format::OpenCodeJson,
-        hooks: None,
-        skills: None,
-        notes: "Objeto mcp con type local y comando en array.",
+        hooks: Some(HookSupport {
+            target: ".opencode/plugins/brain.js",
+            scope: Scope::Project,
+            style: HookStyle::OpenCodePlugin,
+        }),
+        skills: Some(".opencode/skills"),
+        notes: "MCP en opencode.json; plugin de contexto en .opencode/plugins; skills en .opencode/skills.",
     },
     Harness {
         id: "copilot",
@@ -158,9 +164,13 @@ pub const HARNESSES: &[Harness] = &[
         target: Some(".pi/mcp.json"),
         scope: Scope::Project,
         format: Format::JsonMcpServers,
-        hooks: None,
-        skills: None,
-        notes: "MCP de proyecto; Pi lo lee tras confiar en el proyecto. AGENTS.md soportado.",
+        hooks: Some(HookSupport {
+            target: ".pi/extensions/brain.js",
+            scope: Scope::Project,
+            style: HookStyle::PiExtension,
+        }),
+        skills: Some(".pi/skills"),
+        notes: "MCP en .pi/mcp.json; extensión de contexto en .pi/extensions; skills en .pi/skills.",
     },
     Harness {
         id: "dsh",

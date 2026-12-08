@@ -1,26 +1,42 @@
 use std::fs;
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use crate::harness::HookStyle;
 
 pub const START_MARKER: &str = "agents hook start";
 pub const END_MARKER: &str = "agents hook end";
+const MODULE_MARKER: &str = "agent-bridge:brain";
 
-pub fn entries(style: HookStyle, brain: &str, binary: &Path) -> Value {
-    match style {
-        HookStyle::ClaudeSettings => claude_entries(brain, binary),
-        HookStyle::CopilotHooks => copilot_entries(brain, binary),
-    }
+pub fn preview(style: HookStyle, brain: &str, binary: &Path) -> Result<String> {
+    Ok(match style {
+        HookStyle::ClaudeSettings => serde_json::to_string_pretty(&claude_entries(brain, binary))?,
+        HookStyle::CopilotHooks => serde_json::to_string_pretty(&copilot_entries(brain, binary))?,
+        HookStyle::PiExtension => pi_source(brain, binary),
+        HookStyle::OpenCodePlugin => opencode_source(brain, binary),
+    })
 }
 
-pub fn merge(style: HookStyle, target: &Path, brain: &str, binary: &Path) -> Result<()> {
+pub fn install(style: HookStyle, target: &Path, brain: &str, binary: &Path) -> Result<()> {
     match style {
         HookStyle::ClaudeSettings => merge_claude(target, brain, binary),
         HookStyle::CopilotHooks => merge_copilot(target, brain, binary),
+        HookStyle::PiExtension => write_module(target, &pi_source(brain, binary)),
+        HookStyle::OpenCodePlugin => write_module(target, &opencode_source(brain, binary)),
     }
+}
+
+fn write_module(target: &Path, source: &str) -> Result<()> {
+    if target.exists() && !fs::read_to_string(target)?.contains(MODULE_MARKER) {
+        bail!(
+            "{} ya existe y no lo gestiona Brain; revísalo antes de instalar hooks",
+            target.display()
+        );
+    }
+    fs::write(target, source)?;
+    Ok(())
 }
 
 fn claude_entries(brain: &str, binary: &Path) -> Value {
@@ -55,6 +71,96 @@ fn copilot_entries(brain: &str, binary: &Path) -> Value {
             }]
         }
     })
+}
+
+fn pi_source(brain: &str, binary: &Path) -> String {
+    format!(
+        r#"// agent-bridge:brain — contexto de sesión de Brain para Pi.
+import {{ execFileSync }} from "node:child_process";
+
+const BRAIN = {brain_bin};
+const SLUG = {slug};
+
+function loadContext() {{
+  try {{
+    const out = execFileSync(BRAIN, ["--brain", SLUG, "agents", "hook", "start"], {{
+      input: JSON.stringify({{ cwd: process.cwd(), source: "new" }}),
+      encoding: "utf8",
+      timeout: 20000,
+      stdio: ["pipe", "pipe", "ignore"]
+    }});
+    const payload = JSON.parse(out);
+    return payload?.hookSpecificOutput?.additionalContext ?? "";
+  }} catch {{
+    return "";
+  }}
+}}
+
+export default function (pi) {{
+  let injected = false;
+  let context = "";
+  pi.on("session_start", async () => {{
+    injected = false;
+    context = "";
+  }});
+  pi.on("before_agent_start", async (event) => {{
+    if (injected) return;
+    injected = true;
+    context = loadContext();
+    if (!context) return;
+    return {{ systemPrompt: event.systemPrompt + "\n\n" + context }};
+  }});
+}}
+"#,
+        brain_bin = js_string(&binary.to_string_lossy()),
+        slug = js_string(brain)
+    )
+}
+
+fn opencode_source(brain: &str, binary: &Path) -> String {
+    format!(
+        r#"// agent-bridge:brain — contexto de sesión de Brain para OpenCode.
+import {{ execFileSync }} from "node:child_process";
+
+const BRAIN = {brain_bin};
+const SLUG = {slug};
+
+function loadContext() {{
+  try {{
+    const out = execFileSync(BRAIN, ["--brain", SLUG, "agents", "hook", "start"], {{
+      input: JSON.stringify({{ cwd: process.cwd(), source: "new" }}),
+      encoding: "utf8",
+      timeout: 20000,
+      stdio: ["pipe", "pipe", "ignore"]
+    }});
+    const payload = JSON.parse(out);
+    return payload?.hookSpecificOutput?.additionalContext ?? "";
+  }} catch {{
+    return "";
+  }}
+}}
+
+export const BrainPlugin = async () => {{
+  const cache = new Map();
+  return {{
+    "experimental.chat.system.transform": async (input, output) => {{
+      const key = input?.sessionID ?? "default";
+      if (!cache.has(key)) cache.set(key, loadContext());
+      const context = cache.get(key);
+      if (context) output.system.push(context);
+    }}
+  }};
+}};
+
+export default BrainPlugin;
+"#,
+        brain_bin = js_string(&binary.to_string_lossy()),
+        slug = js_string(brain)
+    )
+}
+
+fn js_string(value: &str) -> String {
+    serde_json::to_string(value).unwrap_or_else(|_| "\"\"".into())
 }
 
 fn merge_claude(target: &Path, brain: &str, binary: &Path) -> Result<()> {
