@@ -230,12 +230,12 @@ El MCP acepta el mismo `mode` en `brain_search` (`lexical`, `vector` o `hybrid`)
 ```bash
 brain agents list
 brain agents detect .
-brain agents install claude-code . --brain homelab-27 --instructions --dry-run
-brain agents install claude-code . --brain homelab-27 --instructions
+brain agents install claude-code . --brain homelab-27 --instructions --hooks --skills --dry-run
+brain agents install claude-code . --brain homelab-27 --instructions --hooks --skills
 brain agents uninstall claude-code .
 ```
 
-Harnesses: `claude-code` (alias `claude`), `cursor`, `qwen-code` (alias `qwen`), `qoder` (alias `coder`), `codex`, `opencode`, `copilot` (alias `github-copilot`), `pi`, `dsh` (alias `deepseek`), `gemini-cli` (alias `gemini`) y `generic`. Codex y DeepSeek Harness se configuran a nivel global (`CODEX_HOME`/`~/.codex` y `DSH_HOME`/`~/.dsh`; perfil `desktop` o `DSH_PROFILE`); el resto es por proyecto. La instalación hace backup, escribe solo su clave y es reversible. `--instructions` añade un bloque delimitado a `AGENTS.md`. Detalle por harness en [Agent Bridge](agent-bridge.md).
+Harnesses: `claude-code` (alias `claude`), `cursor`, `qwen-code` (alias `qwen`), `qoder` (alias `coder`), `codex`, `opencode`, `copilot` (alias `github-copilot`), `pi`, `dsh` (alias `deepseek`), `gemini-cli` (alias `gemini`) y `generic`. Codex y DeepSeek Harness se configuran a nivel global (`CODEX_HOME`/`~/.codex` y `DSH_HOME`/`~/.dsh`; perfil `desktop` o `DSH_PROFILE`); el resto es por proyecto. La instalación hace backup, escribe solo su clave y es reversible. `--instructions` añade un bloque delimitado a `AGENTS.md`; `--hooks` instala hooks de inicio/cierre y `--skills` copia `brain-retomar`/`brain-cerrar`. Los hooks son de solo lectura: el inicio inyecta un Context Pack sin registrarlo y el cierre nunca escribe. `copilot` usa `.github/hooks/brain.json` y `.github/skills`; `dsh` no tiene hooks estables. Estado y limitaciones por versión en [Agent Bridge](agent-bridge.md).
 
 Servidor MCP manual:
 
