@@ -591,7 +591,7 @@ fn main() -> anyhow::Result<()> {
             commands::run_jobs(&storage, &brain, command)?;
         }
         Command::Agents { command } => {
-            commands::run_agents(command, brain_key.as_deref(), &config.data_dir)?;
+            commands::run_agents(command, brain_key.as_deref(), &config.data_dir, &storage)?;
         }
         Command::Generate { command } => {
             let brain = require_brain(&brain_key)?;

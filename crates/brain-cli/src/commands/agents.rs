@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use brain_agent::{HARNESSES, InstallOptions, detect, home_dir, install, uninstall};
+use brain_agent::{EnvPaths, HARNESSES, InstallOptions, detect, install, installed, uninstall};
+use brain_core::{ContextPack, ContextRequest};
+use brain_storage::Storage;
 use clap::Subcommand;
 use serde_json::json;
 
@@ -22,6 +24,10 @@ pub enum AgentsCommand {
         #[arg(long)]
         instructions: bool,
         #[arg(long)]
+        hooks: bool,
+        #[arg(long)]
+        skills: bool,
+        #[arg(long)]
         dry_run: bool,
         #[arg(long)]
         json: bool,
@@ -32,21 +38,39 @@ pub enum AgentsCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Hook de sesión invocado por el harness (lee el evento por stdin).
+    Hook {
+        /// start (SessionStart) o end (Stop)
+        event: String,
+        /// Formato de salida: claude (Settings) o copilot (.github/hooks)
+        #[arg(long, default_value = "claude")]
+        format: String,
+    },
 }
 
-pub fn run_agents(command: AgentsCommand, brain: Option<&str>, data_dir: &Path) -> Result<()> {
+pub fn run_agents(
+    command: AgentsCommand,
+    brain: Option<&str>,
+    data_dir: &Path,
+    storage: &Storage,
+) -> Result<()> {
     match command {
         AgentsCommand::List { json } => {
+            let states = installed(data_dir)?;
+            let state_of = |id: &str| states.iter().find(|state| state.harness == id);
             let harnesses: Vec<serde_json::Value> = HARNESSES
                 .iter()
                 .map(|harness| {
+                    let state = state_of(harness.id);
                     json!({
                         "id": harness.id,
                         "label": harness.label,
                         "target": harness.target,
                         "format": harness.format.label(),
-                        "hooks": harness.hooks,
-                        "skills": harness.skills,
+                        "hooks_supported": harness.hooks.is_some(),
+                        "skills_supported": harness.skills.is_some(),
+                        "hooks_installed": state.is_some_and(|state| state.hooks),
+                        "skills_installed": state.is_some_and(|state| state.skills),
                         "notes": harness.notes
                     })
                 })
@@ -55,18 +79,27 @@ pub fn run_agents(command: AgentsCommand, brain: Option<&str>, data_dir: &Path) 
                 println!("{}", serde_json::to_string_pretty(&harnesses)?);
             } else {
                 println!(
-                    "{:<14} {:<24} {:<26} {:<18} HOOKS SKILLS",
-                    "ID", "HARNESS", "TARGET", "FORMATO"
+                    "{:<14} {:<24} {:<26} {:<18} {:<14} {:<14} {:<10} SKILLS_INST",
+                    "ID",
+                    "HARNESS",
+                    "TARGET",
+                    "FORMATO",
+                    "HOOKS_SOPORTE",
+                    "SKILLS_SOPORTE",
+                    "HOOKS_INST"
                 );
                 for harness in HARNESSES {
+                    let state = state_of(harness.id);
                     println!(
-                        "{:<14} {:<24} {:<26} {:<18} {:<5} {}",
+                        "{:<14} {:<24} {:<26} {:<18} {:<14} {:<14} {:<10} {}",
                         harness.id,
                         harness.label,
                         harness.target.unwrap_or("-"),
                         harness.format.label(),
-                        harness.hooks,
-                        harness.skills
+                        flag(harness.hooks.is_some()),
+                        flag(harness.skills.is_some()),
+                        flag(state.is_some_and(|state| state.hooks)),
+                        flag(state.is_some_and(|state| state.skills))
                     );
                 }
             }
@@ -74,13 +107,13 @@ pub fn run_agents(command: AgentsCommand, brain: Option<&str>, data_dir: &Path) 
         }
         AgentsCommand::Detect { root, json } => {
             let root = root.unwrap_or_else(current_dir);
-            let detections = detect(&root, &home_dir(), data_dir)?;
+            let detections = detect(&root, &EnvPaths::from_process(), data_dir)?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&detections)?);
             } else {
                 for detection in detections {
                     println!(
-                        "{:<14} {:<8} {:<9} {}",
+                        "{:<14} {:<9} {:<6} {:<8} {:<8} {}",
                         detection.harness,
                         if detection.installed {
                             "instalado"
@@ -89,6 +122,16 @@ pub fn run_agents(command: AgentsCommand, brain: Option<&str>, data_dir: &Path) 
                         },
                         if detection.target_exists {
                             "existe"
+                        } else {
+                            "-"
+                        },
+                        if detection.hooks_installed {
+                            "hooks"
+                        } else {
+                            "-"
+                        },
+                        if detection.skills_installed {
+                            "skills"
                         } else {
                             "-"
                         },
@@ -106,6 +149,8 @@ pub fn run_agents(command: AgentsCommand, brain: Option<&str>, data_dir: &Path) 
             harness,
             root,
             instructions,
+            hooks,
+            skills,
             dry_run,
             json,
         } => {
@@ -117,11 +162,13 @@ pub fn run_agents(command: AgentsCommand, brain: Option<&str>, data_dir: &Path) 
                 &harness,
                 &InstallOptions {
                     root,
-                    home: home_dir(),
+                    env: EnvPaths::from_process(),
                     brain: brain.to_string(),
                     binary,
                     instructions,
                     dry_run,
+                    hooks,
+                    skills,
                 },
                 data_dir,
             )?;
@@ -135,8 +182,14 @@ pub fn run_agents(command: AgentsCommand, brain: Option<&str>, data_dir: &Path) 
                 if let Some(backup) = &report.backup {
                     println!("Backup: {}", backup.display());
                 }
+                if let Some(hooks_target) = &report.hooks_target {
+                    println!("Hooks: {}", hooks_target.display());
+                }
                 for action in &report.actions {
                     println!("- {action}");
+                }
+                if let Some(preview) = &report.hooks_preview {
+                    println!("{}", serde_json::to_string_pretty(preview)?);
                 }
                 if let Some(snippet) = &report.snippet {
                     println!("{snippet}");
@@ -170,7 +223,145 @@ pub fn run_agents(command: AgentsCommand, brain: Option<&str>, data_dir: &Path) 
             }
             Ok(())
         }
+        AgentsCommand::Hook { event, format } => run_hook(&event, &format, storage, brain),
     }
+}
+
+fn run_hook(event: &str, format: &str, storage: &Storage, brain: Option<&str>) -> Result<()> {
+    let copilot = match format {
+        "claude" => false,
+        "copilot" => true,
+        other => anyhow::bail!("formato de hook desconocido: {other} (usa claude o copilot)"),
+    };
+    match event {
+        "start" => start_hook(storage, brain, copilot),
+        "end" if copilot => {
+            println!("{{}}");
+            Ok(())
+        }
+        "end" => {
+            println!(
+                "{}",
+                serde_json::to_string(&json!({
+                    "systemMessage": "Brain: antes de cerrar, resume el trabajo con brain_session_summary (hecho y pendiente)."
+                }))?
+            );
+            Ok(())
+        }
+        other => anyhow::bail!("evento de hook desconocido: {other} (usa start o end)"),
+    }
+}
+
+fn start_hook(storage: &Storage, brain: Option<&str>, copilot: bool) -> Result<()> {
+    let Some(slug) = brain else {
+        eprintln!("brain agents hook: falta --brain; no se inyecta contexto");
+        return Ok(());
+    };
+    let request = ContextRequest {
+        task: hook_task(),
+        budget_tokens: 2000,
+        branch: None,
+        commit: None,
+        include_code: true,
+        max_candidates: 20,
+    };
+    let pack = match storage.preview_context_pack(slug, request) {
+        Ok(pack) => pack,
+        Err(error) => {
+            eprintln!("brain agents hook: {error}");
+            return Ok(());
+        }
+    };
+    let context = context_text(&pack);
+    let payload = if copilot {
+        json!({ "additionalContext": context })
+    } else {
+        json!({
+            "hookSpecificOutput": {
+                "hookEventName": "SessionStart",
+                "additionalContext": context
+            }
+        })
+    };
+    println!("{}", serde_json::to_string(&payload)?);
+    Ok(())
+}
+
+fn hook_task() -> String {
+    use std::io::IsTerminal;
+    if std::io::stdin().is_terminal() {
+        return "Inicio de sesión del agente".into();
+    }
+    let mut raw = String::new();
+    let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut raw);
+    let name = serde_json::from_str::<serde_json::Value>(&raw)
+        .ok()
+        .and_then(|value| value.get("cwd")?.as_str().map(str::to_string))
+        .and_then(|cwd| {
+            PathBuf::from(cwd)
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string())
+        });
+    match name {
+        Some(name) => format!("Inicio de sesión en {name}"),
+        None => "Inicio de sesión del agente".into(),
+    }
+}
+
+fn context_text(pack: &ContextPack) -> String {
+    let mut out = String::from("## Brain: contexto de sesión\n");
+    if !pack.constraints.is_empty() {
+        out.push_str("\nRestricciones:\n");
+        for item in &pack.constraints {
+            out.push_str(&format!("- {}: {}\n", item.title, clip(&item.content, 240)));
+        }
+    }
+    if !pack.knowledge.is_empty() {
+        out.push_str("\nConocimiento:\n");
+        for item in &pack.knowledge {
+            out.push_str(&format!(
+                "- [{}] {} ({})\n",
+                item.kind, item.title, item.status
+            ));
+            let summary = if item.summary.is_empty() {
+                clip(&item.content, 240)
+            } else {
+                clip(&item.summary, 240)
+            };
+            if !summary.is_empty() {
+                out.push_str(&format!("  {summary}\n"));
+            }
+        }
+    }
+    if !pack.code.is_empty() {
+        out.push_str("\nCódigo:\n");
+        for item in &pack.code {
+            out.push_str(&format!(
+                "- {} {} ({})\n",
+                item.kind,
+                item.title,
+                item.path.as_deref().unwrap_or("")
+            ));
+        }
+    }
+    for warning in &pack.warnings {
+        out.push_str(&format!("\nAVISO: {warning}"));
+    }
+    out.push_str("\nAmplía con las herramientas brain_* y cierra con brain_session_summary.");
+    clip(&out, 6000)
+}
+
+fn clip(text: &str, limit: usize) -> String {
+    if text.chars().count() <= limit {
+        return text.to_string();
+    }
+    let mut clipped: String = text.chars().take(limit).collect();
+    clipped.push('…');
+    clipped
+}
+
+fn flag(value: bool) -> &'static str {
+    if value { "si" } else { "no" }
 }
 
 fn current_dir() -> PathBuf {

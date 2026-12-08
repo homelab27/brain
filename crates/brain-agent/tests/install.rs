@@ -1,22 +1,30 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use brain_agent::{InstallOptions, detect, find, install, uninstall};
+use brain_agent::{EnvPaths, InstallOptions, detect, find, install, installed, uninstall};
 use serde_json::json;
 use tempfile::tempdir;
 
-fn home_for(root: &Path) -> PathBuf {
-    root.parent().unwrap().join("home")
+fn env_for(root: &Path) -> EnvPaths {
+    let home = root.parent().unwrap().join("home");
+    EnvPaths {
+        home: home.clone(),
+        codex_home: home.join(".codex"),
+        dsh_home: home.join(".dsh"),
+        dsh_profile: None,
+    }
 }
 
-fn options(root: &std::path::Path, instructions: bool, dry_run: bool) -> InstallOptions {
+fn options(root: &Path, instructions: bool, dry_run: bool) -> InstallOptions {
     InstallOptions {
         root: root.to_path_buf(),
-        home: home_for(root),
+        env: env_for(root),
         brain: "demo".into(),
         binary: PathBuf::from("/bin/brain"),
         instructions,
         dry_run,
+        hooks: false,
+        skills: false,
     }
 }
 
@@ -56,7 +64,7 @@ fn installs_and_uninstalls_json_with_backup() {
     assert!(agents.contains("brain:begin"));
     assert!(agents.contains("Instrucciones previas"));
     assert!(
-        detect(&root, &home_for(&root), &data)
+        detect(&root, &env_for(&root), &data)
             .unwrap()
             .iter()
             .any(|detection| detection.harness == "claude-code" && detection.installed)
@@ -71,7 +79,7 @@ fn installs_and_uninstalls_json_with_backup() {
     assert!(!agents.contains("brain:begin"));
     assert!(agents.contains("Instrucciones previas"));
     assert!(
-        !detect(&root, &home_for(&root), &data)
+        !detect(&root, &env_for(&root), &data)
             .unwrap()
             .iter()
             .any(|detection| detection.installed)
@@ -89,7 +97,7 @@ fn dry_run_and_toml_and_opencode() {
     assert!(!root.join(".cursor/mcp.json").exists());
     assert!(report.target.is_some());
 
-    let home = home_for(&root);
+    let home = env_for(&root).home;
     fs::create_dir_all(home.join(".codex")).unwrap();
     fs::write(home.join(".codex/config.toml"), "model = \"x\"\n").unwrap();
     install("codex", &options(&root, false, false), &data).unwrap();
@@ -122,19 +130,164 @@ fn dry_run_and_toml_and_opencode() {
 }
 
 #[test]
+fn installs_hooks_and_skills_with_exact_restore() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir_all(root.join(".claude")).unwrap();
+    let data = dir.path().join("data");
+    let env = env_for(&root);
+    let settings = root.join(".claude/settings.json");
+    let original = serde_json::to_string_pretty(&json!({
+        "permissions": {"allow": ["Bash(git status)"]},
+        "hooks": {
+            "Stop": [{"hooks": [{"type": "command", "command": "foreign-hook"}]}]
+        }
+    }))
+    .unwrap();
+    fs::write(&settings, &original).unwrap();
+
+    let mut dry = options(&root, false, true);
+    dry.hooks = true;
+    dry.skills = true;
+    let report = install("claude-code", &dry, &data).unwrap();
+    assert_eq!(fs::read_to_string(&settings).unwrap(), original);
+    assert!(!env.home.join(".claude/skills").exists());
+    assert!(report.hooks_preview.is_some());
+    assert_eq!(report.skills_targets.len(), 2);
+
+    let mut opts = options(&root, false, false);
+    opts.hooks = true;
+    opts.skills = true;
+    install("claude-code", &opts, &data).unwrap();
+    let merged: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&settings).unwrap()).unwrap();
+    assert_eq!(merged["permissions"]["allow"][0], "Bash(git status)");
+    assert_eq!(
+        merged["hooks"]["Stop"][0]["hooks"][0]["command"],
+        "foreign-hook"
+    );
+    let start = merged["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+        .as_str()
+        .unwrap();
+    assert!(start.contains("agents hook start"));
+    assert!(start.contains("--brain 'demo'"));
+    let end = merged["hooks"]["Stop"][1]["hooks"][0]["command"]
+        .as_str()
+        .unwrap();
+    assert!(end.contains("agents hook end"));
+
+    let skill = env.home.join(".claude/skills/brain-retomar/SKILL.md");
+    assert!(
+        fs::read_to_string(&skill)
+            .unwrap()
+            .contains("name: brain-retomar")
+    );
+    let state = installed(&data).unwrap();
+    let claude = state
+        .iter()
+        .find(|state| state.harness == "claude-code")
+        .unwrap();
+    assert!(claude.hooks && claude.skills);
+    assert!(
+        detect(&root, &env, &data)
+            .unwrap()
+            .iter()
+            .any(|detection| detection.harness == "claude-code"
+                && detection.hooks_installed
+                && detection.skills_installed)
+    );
+
+    uninstall("claude-code", &root, &data).unwrap();
+    assert_eq!(fs::read_to_string(&settings).unwrap(), original);
+    assert!(!skill.exists());
+    assert!(!env.home.join(".claude/skills/brain-retomar").exists());
+}
+
+#[test]
+fn codex_global_hooks_and_skills() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir_all(&root).unwrap();
+    let data = dir.path().join("data");
+    let env = env_for(&root);
+    fs::create_dir_all(&env.codex_home).unwrap();
+    fs::write(env.codex_home.join("config.toml"), "model = \"x\"\n").unwrap();
+
+    let mut opts = options(&root, false, false);
+    opts.hooks = true;
+    opts.skills = true;
+    install("codex", &opts, &data).unwrap();
+    let hooks: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(env.codex_home.join("hooks.json")).unwrap())
+            .unwrap();
+    assert!(
+        hooks["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+            .as_str()
+            .unwrap()
+            .contains("agents hook start")
+    );
+    assert!(env.codex_home.join("skills/brain-cerrar/SKILL.md").exists());
+
+    uninstall("codex", &root, &data).unwrap();
+    assert!(!env.codex_home.join("hooks.json").exists());
+    assert!(!env.codex_home.join("skills/brain-cerrar").exists());
+    let config = fs::read_to_string(env.codex_home.join("config.toml")).unwrap();
+    assert_eq!(config, "model = \"x\"\n");
+}
+
+#[test]
+fn copilot_project_hooks_and_skills() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir_all(&root).unwrap();
+    let data = dir.path().join("data");
+    let env = env_for(&root);
+
+    let mut opts = options(&root, false, false);
+    opts.hooks = true;
+    opts.skills = true;
+    install("copilot", &opts, &data).unwrap();
+
+    let hooks: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join(".github/hooks/brain.json")).unwrap())
+            .unwrap();
+    assert_eq!(hooks["version"], 1);
+    let command = hooks["hooks"]["sessionStart"][0]["command"]
+        .as_str()
+        .unwrap();
+    assert!(command.contains("agents hook start --format copilot"));
+    assert_eq!(hooks["hooks"]["sessionStart"][0]["timeoutSec"], 20);
+    assert!(root.join(".github/skills/brain-retomar/SKILL.md").exists());
+    assert!(!env.home.join(".claude/skills").exists());
+    assert!(
+        detect(&root, &env, &data)
+            .unwrap()
+            .iter()
+            .any(|detection| detection.harness == "copilot"
+                && detection.hooks_installed
+                && detection.skills_installed)
+    );
+
+    uninstall("copilot", &root, &data).unwrap();
+    assert!(!root.join(".github/hooks/brain.json").exists());
+    assert!(!root.join(".github/skills/brain-retomar").exists());
+    assert!(!root.join(".github/mcp.json").exists());
+}
+
+#[test]
 fn installs_pi_and_dsh() {
     let dir = tempdir().unwrap();
     let root = dir.path().join("project");
     fs::create_dir_all(&root).unwrap();
     let data = dir.path().join("data");
-    let home = home_for(&root);
+    let env = env_for(&root);
 
     install("pi", &options(&root, false, false), &data).unwrap();
     let pi: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(root.join(".pi/mcp.json")).unwrap()).unwrap();
     assert_eq!(pi["mcpServers"]["brain"]["args"][2], "mcp");
     assert!(
-        detect(&root, &home, &data)
+        detect(&root, &env, &data)
             .unwrap()
             .iter()
             .any(|detection| detection.harness == "pi" && detection.installed)
@@ -142,15 +295,25 @@ fn installs_pi_and_dsh() {
     uninstall("pi", &root, &data).unwrap();
     assert!(!root.join(".pi/mcp.json").exists());
 
-    let profile = home.join(".dsh/profiles/desktop/cordis.patch.yml");
+    let profile = env.dsh_home.join("profiles/desktop/cordis.patch.yml");
     fs::create_dir_all(profile.parent().unwrap()).unwrap();
     fs::write(&profile, "- insert:\n    - id: existing\n      name: x\n").unwrap();
-    install("dsh", &options(&root, false, false), &data).unwrap();
+    let mut opts = options(&root, false, false);
+    opts.hooks = true;
+    opts.skills = true;
+    let report = install("dsh", &opts, &data).unwrap();
+    assert!(
+        report
+            .actions
+            .iter()
+            .any(|action| action.contains("hooks no soportados"))
+    );
     let patch = fs::read_to_string(&profile).unwrap();
     assert!(patch.contains("id: existing"));
     assert!(patch.contains("agent-bridge:begin"));
     assert!(patch.contains("serverName: brain"));
     assert!(patch.contains("- --brain"));
+    assert!(env.dsh_home.join("skills/brain-retomar/SKILL.md").exists());
 
     let other = dir.path().join("other");
     fs::create_dir_all(&other).unwrap();
@@ -161,4 +324,5 @@ fn installs_pi_and_dsh() {
     assert!(patch.contains("id: existing"));
     assert!(!patch.contains("agent-bridge"));
     assert!(!patch.contains("serverName: brain"));
+    assert!(!env.dsh_home.join("skills/brain-retomar").exists());
 }

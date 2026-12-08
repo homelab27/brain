@@ -29,11 +29,15 @@ apps/desktop/src-tauri/gen/
 # Herramientas de agentes / skills (locales)
 .agents/
 .qoder/
+.claude/
 .codex/
 .pi/
 .qwen/
 .mcp.json
 opencode.json
 .github/mcp.json
+.github/hooks/
+.github/skills/
 skills-lock.json
 .impeccable/
+.atl/

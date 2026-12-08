@@ -1,17 +1,19 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
+use crate::config;
 use crate::harness::{self, Format, Scope};
+use crate::hooks;
+use crate::skills;
 
 const INSTRUCTIONS_BEGIN: &str = "<!-- brain:begin -->";
 const INSTRUCTIONS_END: &str = "<!-- brain:end -->";
-const DSH_BEGIN: &str = "# agent-bridge:begin";
-const DSH_END: &str = "# agent-bridge:end";
 const INSTRUCTIONS: &str = r#"<!-- brain:begin -->
 ## Brain
 - Toda consulta, decisión o hallazgo relevante pasa por Brain; el repo guarda código, Brain guarda conocimiento.
@@ -25,13 +27,44 @@ const INSTRUCTIONS: &str = r#"<!-- brain:begin -->
 <!-- brain:end -->
 "#;
 
+#[derive(Debug, Clone)]
+pub struct EnvPaths {
+    pub home: PathBuf,
+    pub codex_home: PathBuf,
+    pub dsh_home: PathBuf,
+    pub dsh_profile: Option<String>,
+}
+
+impl EnvPaths {
+    pub fn from_process() -> Self {
+        let home = home_dir();
+        let codex_home = std::env::var_os("CODEX_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".codex"));
+        let dsh_home = std::env::var_os("DSH_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".dsh"));
+        let dsh_profile = std::env::var("DSH_PROFILE")
+            .ok()
+            .filter(|profile| !profile.trim().is_empty());
+        Self {
+            home,
+            codex_home,
+            dsh_home,
+            dsh_profile,
+        }
+    }
+}
+
 pub struct InstallOptions {
     pub root: PathBuf,
-    pub home: PathBuf,
+    pub env: EnvPaths,
     pub brain: String,
     pub binary: PathBuf,
     pub instructions: bool,
     pub dry_run: bool,
+    pub hooks: bool,
+    pub skills: bool,
 }
 
 pub fn home_dir() -> PathBuf {
@@ -40,35 +73,50 @@ pub fn home_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-fn resolve_target(harness: &harness::Harness, root: &Path, home: &Path) -> Option<PathBuf> {
-    harness.target.map(|target| match harness.scope {
+fn resolve_target(harness: &harness::Harness, root: &Path, env: &EnvPaths) -> Option<PathBuf> {
+    let target = harness.target?;
+    Some(match harness.scope {
         Scope::Project => root.join(target),
         Scope::Global => match harness.id {
-            "codex" => codex_home(home).join(target),
-            "dsh" => dsh_home(home).join(dsh_profile_target(target)),
-            _ => home.join(target),
+            "codex" => env.codex_home.join(target),
+            "dsh" => env.dsh_home.join(dsh_profile_target(target, env)),
+            _ => env.home.join(target),
         },
     })
 }
 
-fn codex_home(home: &Path) -> PathBuf {
-    std::env::var_os("CODEX_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".codex"))
+fn resolve_hooks_target(
+    harness: &harness::Harness,
+    root: &Path,
+    env: &EnvPaths,
+) -> Option<PathBuf> {
+    let support = harness.hooks?;
+    Some(match support.scope {
+        Scope::Project => root.join(support.target),
+        Scope::Global => match harness.id {
+            "codex" => env.codex_home.join(support.target),
+            _ => env.home.join(support.target),
+        },
+    })
 }
 
-fn dsh_home(home: &Path) -> PathBuf {
-    std::env::var_os("DSH_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home.join(".dsh"))
+fn skills_root(harness: &harness::Harness, root: &Path, env: &EnvPaths) -> Option<PathBuf> {
+    harness.skills?;
+    Some(match harness.id {
+        "claude-code" => env.home.join(".claude/skills"),
+        "qoder" => env.home.join(".agents/skills"),
+        "qwen-code" => env.home.join(".qwen/skills"),
+        "codex" => env.codex_home.join("skills"),
+        "dsh" => env.dsh_home.join("skills"),
+        "copilot" => root.join(".github/skills"),
+        _ => return None,
+    })
 }
 
-fn dsh_profile_target(target: &str) -> String {
-    match std::env::var("DSH_PROFILE") {
-        Ok(profile) if !profile.trim().is_empty() => {
-            target.replacen("profiles/desktop", &format!("profiles/{profile}"), 1)
-        }
-        _ => target.to_string(),
+fn dsh_profile_target(target: &str, env: &EnvPaths) -> String {
+    match env.dsh_profile.as_deref() {
+        Some(profile) => target.replacen("profiles/desktop", &format!("profiles/{profile}"), 1),
+        None => target.to_string(),
     }
 }
 
@@ -77,6 +125,9 @@ pub struct InstallReport {
     pub harness: String,
     pub target: Option<PathBuf>,
     pub backup: Option<PathBuf>,
+    pub hooks_target: Option<PathBuf>,
+    pub skills_targets: Vec<PathBuf>,
+    pub hooks_preview: Option<Value>,
     pub actions: Vec<String>,
     pub snippet: Option<String>,
 }
@@ -88,7 +139,18 @@ pub struct Detection {
     pub target: Option<PathBuf>,
     pub target_exists: bool,
     pub installed: bool,
+    pub hooks_supported: bool,
+    pub skills_supported: bool,
+    pub hooks_installed: bool,
+    pub skills_installed: bool,
     pub notes: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct InstalledState {
+    pub harness: String,
+    pub hooks: bool,
+    pub skills: bool,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -100,10 +162,25 @@ struct Manifest {
 struct ManifestEntry {
     harness: String,
     root: String,
-    target: String,
-    backup: Option<String>,
-    existed: bool,
+    #[serde(default)]
+    files: Vec<FileRecord>,
+    #[serde(default)]
+    skills: Vec<String>,
+    #[serde(default)]
+    hooks: bool,
+    #[serde(default)]
     instructions: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    backup: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct FileRecord {
+    path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    backup: Option<String>,
 }
 
 pub fn install(
@@ -113,12 +190,15 @@ pub fn install(
 ) -> Result<InstallReport> {
     let harness = harness::find(harness_id)
         .ok_or_else(|| anyhow::anyhow!("harness desconocido: {harness_id}"))?;
-    let snippet = mcp_snippet(&options.brain, &options.binary);
+    let snippet = config::mcp_snippet(&options.brain, &options.binary);
     if harness.format == Format::Generic {
         return Ok(InstallReport {
             harness: harness.id.to_string(),
             target: None,
             backup: None,
+            hooks_target: None,
+            skills_targets: Vec::new(),
+            hooks_preview: None,
             actions: vec!["snippet generado; no se escribieron archivos".into()],
             snippet: Some(serde_json::to_string_pretty(&snippet)?),
         });
@@ -145,16 +225,41 @@ pub fn install(
             }
         );
     }
-    let target = resolve_target(harness, &root, &options.home)
+    let target = resolve_target(harness, &root, &options.env)
         .ok_or_else(|| anyhow::anyhow!("harness sin destino"))?;
-    let mut actions = vec![format!("configurar {}", target.display())];
-    let backup = if target.exists() {
-        let backup = backup_path(&target);
-        actions.push(format!("backup {}", backup.display()));
-        Some(backup)
+    let hooks_target = if options.hooks {
+        resolve_hooks_target(harness, &root, &options.env)
     } else {
         None
     };
+    let skills_dir = if options.skills {
+        skills_root(harness, &root, &options.env)
+    } else {
+        None
+    };
+
+    let mut files = vec![target.clone()];
+    if let Some(hooks_target) = &hooks_target
+        && hooks_target != &target
+    {
+        files.push(hooks_target.clone());
+    }
+    let mut backups = BTreeMap::new();
+    let mut actions = Vec::new();
+    for file in &files {
+        actions.push(format!("configurar {}", file.display()));
+        if file.exists() {
+            let backup = backup_path(file);
+            actions.push(format!("backup {}", backup.display()));
+            backups.insert(file.clone(), backup);
+        }
+    }
+    if options.hooks && harness.hooks.is_none() {
+        actions.push("hooks no soportados en este harness; omitido".into());
+    }
+    if options.skills && skills_dir.is_none() {
+        actions.push("skills no soportadas en este harness; omitido".into());
+    }
     let agents_path = root.join("AGENTS.md");
     let will_add_instructions = options.instructions
         && !fs::read_to_string(&agents_path)
@@ -163,50 +268,113 @@ pub fn install(
     if will_add_instructions {
         actions.push(format!("añadir bloque Brain en {}", agents_path.display()));
     }
+    let mut planned_skills = Vec::new();
+    let mut skipped_skills = Vec::new();
+    if let Some(skills_dir) = &skills_dir {
+        for planned in skills::plan(skills_dir) {
+            if planned.existing {
+                skipped_skills.push(planned.name.to_string());
+            } else {
+                planned_skills.push(planned);
+            }
+        }
+        if !planned_skills.is_empty() {
+            actions.push(format!("instalar skills en {}", skills_dir.display()));
+        }
+        if !skipped_skills.is_empty() {
+            actions.push(format!(
+                "skills ya presentes; no se tocan: {}",
+                skipped_skills.join(", ")
+            ));
+        }
+    }
+    let hook_style = harness.hooks.map(|support| support.style);
+    let hooks_preview = hooks_target
+        .as_ref()
+        .zip(hook_style)
+        .map(|(_, style)| hooks::entries(style, &options.brain, &options.binary));
+    let backup = backups.get(&target).cloned();
     if options.dry_run {
         return Ok(InstallReport {
             harness: harness.id.to_string(),
             target: Some(target),
             backup,
+            hooks_target,
+            skills_targets: planned_skills
+                .iter()
+                .map(|skill| skill.path.clone())
+                .collect(),
+            hooks_preview,
             actions,
             snippet: None,
         });
     }
-    if let Some(backup) = &backup {
-        fs::copy(&target, backup)?;
+
+    for (file, backup) in &backups {
+        fs::copy(file, backup)?;
     }
-    if let Some(parent) = target.parent() {
-        fs::create_dir_all(parent)?;
+    for file in &files {
+        if let Some(parent) = file.parent() {
+            fs::create_dir_all(parent)?;
+        }
     }
     match harness.format {
-        Format::JsonMcpServers => write_json_mcp_servers(&target, &options.brain, &options.binary)?,
-        Format::TomlMcpServers => write_toml_mcp_servers(&target, &options.brain, &options.binary)?,
-        Format::OpenCodeJson => write_opencode(&target, &options.brain, &options.binary)?,
-        Format::CopilotJson => write_copilot(&target, &options.brain, &options.binary)?,
-        Format::DshProfileYaml => write_dsh_profile(&target, &options.brain, &options.binary)?,
+        Format::JsonMcpServers => {
+            config::write_json_mcp_servers(&target, &options.brain, &options.binary)?
+        }
+        Format::TomlMcpServers => {
+            config::write_toml_mcp_servers(&target, &options.brain, &options.binary)?
+        }
+        Format::OpenCodeJson => config::write_opencode(&target, &options.brain, &options.binary)?,
+        Format::CopilotJson => config::write_copilot(&target, &options.brain, &options.binary)?,
+        Format::DshProfileYaml => {
+            config::write_dsh_profile(&target, &options.brain, &options.binary)?
+        }
         Format::Generic => unreachable!(),
+    }
+    if let (Some(hooks_target), Some(style)) = (&hooks_target, hook_style) {
+        hooks::merge(style, hooks_target, &options.brain, &options.binary)?;
+    }
+    for planned in &planned_skills {
+        skills::write(planned, skills::body(planned.name))?;
     }
     let instructions_added = if options.instructions {
         add_instructions(&agents_path)?
     } else {
         false
     };
-    let existed = backup.is_some();
     manifest.entries.push(ManifestEntry {
         harness: harness.id.to_string(),
         root: root_key,
-        target: target.to_string_lossy().to_string(),
-        backup: backup
-            .as_ref()
-            .map(|backup| backup.to_string_lossy().to_string()),
-        existed,
+        files: files
+            .iter()
+            .map(|file| FileRecord {
+                path: file.to_string_lossy().to_string(),
+                backup: backups
+                    .get(file)
+                    .map(|backup| backup.to_string_lossy().to_string()),
+            })
+            .collect(),
+        skills: planned_skills
+            .iter()
+            .map(|skill| skill.path.to_string_lossy().to_string())
+            .collect(),
+        hooks: hooks_target.is_some(),
         instructions: instructions_added,
+        target: None,
+        backup: None,
     });
     save_manifest(data_dir, &manifest)?;
     Ok(InstallReport {
         harness: harness.id.to_string(),
         target: Some(target),
         backup,
+        hooks_target,
+        skills_targets: planned_skills
+            .iter()
+            .map(|skill| skill.path.clone())
+            .collect(),
+        hooks_preview: None,
         actions,
         snippet: None,
     })
@@ -229,25 +397,30 @@ pub fn uninstall(harness_id: &str, root: &Path, data_dir: &Path) -> Result<Vec<S
         })
         .ok_or_else(|| anyhow::anyhow!("{} no está instalado en {}", harness.id, root.display()))?;
     let entry = manifest.entries.remove(position);
-    let target = PathBuf::from(&entry.target);
     let mut actions = Vec::new();
-    if harness.format == Format::DshProfileYaml {
-        remove_dsh_profile(&target)?;
-        if let Some(backup) = &entry.backup {
+    for file in &entry.files {
+        let target = PathBuf::from(&file.path);
+        if harness.format == Format::DshProfileYaml {
+            config::remove_dsh_profile(&target)?;
+            if let Some(backup) = &file.backup {
+                let _ = fs::remove_file(backup);
+            }
+            actions.push(format!("eliminado bloque Brain de {}", target.display()));
+        } else if let Some(backup) = &file.backup {
+            fs::copy(backup, &target).with_context(|| format!("no se pudo restaurar {backup}"))?;
             let _ = fs::remove_file(backup);
+            actions.push(format!("restaurado {}", target.display()));
+        } else if target.exists() {
+            fs::remove_file(&target)?;
+            actions.push(format!("eliminado {}", target.display()));
         }
-        actions.push(format!("eliminado bloque Brain de {}", target.display()));
-    } else if entry.existed {
-        let backup = entry
-            .backup
-            .as_deref()
-            .ok_or_else(|| anyhow::anyhow!("entrada sin backup"))?;
-        fs::copy(backup, &target).with_context(|| format!("no se pudo restaurar {backup}"))?;
-        let _ = fs::remove_file(backup);
-        actions.push(format!("restaurado {}", target.display()));
-    } else if target.exists() {
-        fs::remove_file(&target)?;
-        actions.push(format!("eliminado {}", target.display()));
+    }
+    for skill in &entry.skills {
+        let path = PathBuf::from(skill);
+        if path.exists() {
+            skills::remove(&path)?;
+            actions.push(format!("eliminada skill {}", path.display()));
+        }
     }
     if entry.instructions {
         remove_instructions(&root.join("AGENTS.md"))?;
@@ -257,7 +430,7 @@ pub fn uninstall(harness_id: &str, root: &Path, data_dir: &Path) -> Result<Vec<S
     Ok(actions)
 }
 
-pub fn detect(root: &Path, home: &Path, data_dir: &Path) -> Result<Vec<Detection>> {
+pub fn detect(root: &Path, env: &EnvPaths, data_dir: &Path) -> Result<Vec<Detection>> {
     let root = root
         .canonicalize()
         .with_context(|| format!("ruta inválida: {}", root.display()))?;
@@ -266,194 +439,42 @@ pub fn detect(root: &Path, home: &Path, data_dir: &Path) -> Result<Vec<Detection
     Ok(harness::HARNESSES
         .iter()
         .map(|harness| {
-            let target = resolve_target(harness, &root, home);
+            let target = resolve_target(harness, &root, env);
+            let entry = manifest.entries.iter().find(|entry| {
+                entry.harness == harness.id
+                    && (harness.scope == Scope::Global || entry.root == root_key)
+            });
             Detection {
                 harness: harness.id.to_string(),
                 label: harness.label.to_string(),
                 target_exists: target.as_ref().is_some_and(|target| target.exists()),
                 target,
-                installed: manifest.entries.iter().any(|entry| {
-                    entry.harness == harness.id
-                        && (harness.scope == Scope::Global || entry.root == root_key)
-                }),
+                installed: entry.is_some(),
+                hooks_supported: harness.hooks.is_some(),
+                skills_supported: harness.skills.is_some(),
+                hooks_installed: entry.is_some_and(|entry| entry.hooks),
+                skills_installed: entry.is_some_and(|entry| !entry.skills.is_empty()),
                 notes: harness.notes.to_string(),
             }
         })
         .collect())
 }
 
-fn mcp_snippet(brain: &str, binary: &Path) -> Value {
-    json!({
-        "mcpServers": {
-            "brain": {
-                "command": binary.to_string_lossy(),
-                "args": ["--brain", brain, "mcp"]
-            }
-        }
-    })
-}
-
-fn write_dsh_profile(target: &Path, brain: &str, binary: &Path) -> Result<()> {
-    let mut current = if target.exists() {
-        fs::read_to_string(target)?
-    } else {
-        String::new()
-    };
-    if current.contains(DSH_BEGIN) {
-        bail!("{} ya contiene un bloque de Agent Bridge", target.display());
+pub fn installed(data_dir: &Path) -> Result<Vec<InstalledState>> {
+    let manifest = load_manifest(data_dir)?;
+    let mut states: BTreeMap<String, InstalledState> = BTreeMap::new();
+    for entry in manifest.entries {
+        let state = states
+            .entry(entry.harness.clone())
+            .or_insert(InstalledState {
+                harness: entry.harness.clone(),
+                hooks: false,
+                skills: false,
+            });
+        state.hooks |= entry.hooks;
+        state.skills |= !entry.skills.is_empty();
     }
-    if !current.is_empty() && !current.ends_with('\n') {
-        current.push('\n');
-    }
-    if !current.is_empty() {
-        current.push('\n');
-    }
-    let command = serde_json::to_string(&binary.to_string_lossy().to_string())?;
-    let brain = serde_json::to_string(brain)?;
-    current.push_str(&format!(
-        "{DSH_BEGIN}\n- insert:\n    - id: mcp-brain\n      name: \"@deepseek-ai/dsh-mcp-client\"\n      config:\n        serverName: brain\n        transport: stdio\n        command: {command}\n        args:\n          - --brain\n          - {brain}\n          - mcp\n{DSH_END}\n"
-    ));
-    fs::write(target, current)?;
-    Ok(())
-}
-
-fn remove_dsh_profile(target: &Path) -> Result<()> {
-    let Ok(current) = fs::read_to_string(target) else {
-        return Ok(());
-    };
-    let Some(start) = current.find(DSH_BEGIN) else {
-        return Ok(());
-    };
-    let Some(end) = current.find(DSH_END) else {
-        return Ok(());
-    };
-    let mut updated = current[..start].trim_end().to_string();
-    let tail = current[end + DSH_END.len()..].trim_start_matches('\n');
-    if !updated.is_empty() && !tail.is_empty() {
-        updated.push('\n');
-    }
-    updated.push_str(tail);
-    if updated.trim().is_empty() {
-        fs::remove_file(target)?;
-    } else {
-        if !updated.ends_with('\n') {
-            updated.push('\n');
-        }
-        fs::write(target, updated)?;
-    }
-    Ok(())
-}
-
-fn write_json_mcp_servers(target: &Path, brain: &str, binary: &Path) -> Result<()> {
-    let mut value: Value = if target.exists() {
-        serde_json::from_str(&fs::read_to_string(target)?)
-            .with_context(|| format!("JSON inválido en {}", target.display()))?
-    } else {
-        json!({})
-    };
-    let object = value
-        .as_object_mut()
-        .ok_or_else(|| anyhow::anyhow!("la configuración no es un objeto JSON"))?;
-    let servers = object.entry("mcpServers").or_insert_with(|| json!({}));
-    let servers = servers
-        .as_object_mut()
-        .ok_or_else(|| anyhow::anyhow!("mcpServers no es un objeto"))?;
-    servers.insert(
-        "brain".to_string(),
-        json!({
-            "command": binary.to_string_lossy(),
-            "args": ["--brain", brain, "mcp"]
-        }),
-    );
-    fs::write(target, serde_json::to_string_pretty(&value)?)?;
-    Ok(())
-}
-
-fn write_toml_mcp_servers(target: &Path, brain: &str, binary: &Path) -> Result<()> {
-    let mut value: toml::Value = if target.exists() {
-        toml::from_str(&fs::read_to_string(target)?)
-            .with_context(|| format!("TOML inválido en {}", target.display()))?
-    } else {
-        toml::Value::Table(Default::default())
-    };
-    let table = value
-        .as_table_mut()
-        .ok_or_else(|| anyhow::anyhow!("la configuración no es una tabla TOML"))?;
-    let servers = table
-        .entry("mcp_servers")
-        .or_insert_with(|| toml::Value::Table(Default::default()));
-    let servers = servers
-        .as_table_mut()
-        .ok_or_else(|| anyhow::anyhow!("mcp_servers no es una tabla"))?;
-    let mut entry = toml::Table::new();
-    entry.insert(
-        "command".into(),
-        toml::Value::String(binary.to_string_lossy().to_string()),
-    );
-    entry.insert(
-        "args".into(),
-        toml::Value::Array(vec![
-            toml::Value::String("--brain".into()),
-            toml::Value::String(brain.into()),
-            toml::Value::String("mcp".into()),
-        ]),
-    );
-    servers.insert("brain".into(), toml::Value::Table(entry));
-    fs::write(target, toml::to_string_pretty(&value)?)?;
-    Ok(())
-}
-
-fn write_copilot(target: &Path, brain: &str, binary: &Path) -> Result<()> {
-    let mut value: Value = if target.exists() {
-        serde_json::from_str(&fs::read_to_string(target)?)
-            .with_context(|| format!("JSON inválido en {}", target.display()))?
-    } else {
-        json!({})
-    };
-    let object = value
-        .as_object_mut()
-        .ok_or_else(|| anyhow::anyhow!("la configuración no es un objeto JSON"))?;
-    let servers = object.entry("mcpServers").or_insert_with(|| json!({}));
-    let servers = servers
-        .as_object_mut()
-        .ok_or_else(|| anyhow::anyhow!("mcpServers no es un objeto"))?;
-    servers.insert(
-        "brain".to_string(),
-        json!({
-            "type": "local",
-            "command": binary.to_string_lossy(),
-            "args": ["--brain", brain, "mcp"],
-            "tools": ["*"]
-        }),
-    );
-    fs::write(target, serde_json::to_string_pretty(&value)?)?;
-    Ok(())
-}
-
-fn write_opencode(target: &Path, brain: &str, binary: &Path) -> Result<()> {
-    let mut value: Value = if target.exists() {
-        serde_json::from_str(&fs::read_to_string(target)?)
-            .with_context(|| format!("JSON inválido en {}", target.display()))?
-    } else {
-        json!({})
-    };
-    let object = value
-        .as_object_mut()
-        .ok_or_else(|| anyhow::anyhow!("la configuración no es un objeto JSON"))?;
-    let mcp = object.entry("mcp").or_insert_with(|| json!({}));
-    let mcp = mcp
-        .as_object_mut()
-        .ok_or_else(|| anyhow::anyhow!("mcp no es un objeto"))?;
-    mcp.insert(
-        "brain".to_string(),
-        json!({
-            "type": "local",
-            "command": [binary.to_string_lossy(), "--brain", brain, "mcp"],
-            "enabled": true
-        }),
-    );
-    fs::write(target, serde_json::to_string_pretty(&value)?)?;
-    Ok(())
+    Ok(states.into_values().collect())
 }
 
 fn add_instructions(path: &Path) -> Result<bool> {
@@ -481,10 +502,8 @@ fn remove_instructions(path: &Path) -> Result<()> {
     let Some(end) = current.find(INSTRUCTIONS_END) else {
         return Ok(());
     };
-    let mut updated = String::new();
-    updated.push_str(current[..start].trim_end());
-    let tail = &current[end + INSTRUCTIONS_END.len()..];
-    let tail = tail.trim_start_matches('\n');
+    let mut updated = current[..start].trim_end().to_string();
+    let tail = current[end + INSTRUCTIONS_END.len()..].trim_start_matches('\n');
     if !updated.is_empty() && !tail.is_empty() {
         updated.push_str("\n\n");
     }
@@ -517,8 +536,21 @@ fn load_manifest(data_dir: &Path) -> Result<Manifest> {
     if !path.exists() {
         return Ok(Manifest::default());
     }
-    serde_json::from_str(&fs::read_to_string(&path)?)
-        .with_context(|| format!("manifiesto inválido: {}", path.display()))
+    let mut manifest: Manifest = serde_json::from_str(&fs::read_to_string(&path)?)
+        .with_context(|| format!("manifiesto inválido: {}", path.display()))?;
+    for entry in &mut manifest.entries {
+        if entry.files.is_empty()
+            && let Some(target) = entry.target.take()
+        {
+            entry.files.push(FileRecord {
+                path: target,
+                backup: entry.backup.take(),
+            });
+        }
+        entry.target = None;
+        entry.backup = None;
+    }
+    Ok(manifest)
 }
 
 fn save_manifest(data_dir: &Path, manifest: &Manifest) -> Result<()> {

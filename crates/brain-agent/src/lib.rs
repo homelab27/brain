@@ -1,7 +1,13 @@
-//! Agent Bridge: configuración MCP e instrucciones por harness.
+//! Agent Bridge: configuración MCP, hooks y skills por harness.
 
+mod config;
 mod harness;
+mod hooks;
 mod install;
+mod skills;
 
-pub use harness::{Format, HARNESSES, Harness, Scope, find};
-pub use install::{Detection, InstallOptions, InstallReport, detect, home_dir, install, uninstall};
+pub use harness::{Format, HARNESSES, Harness, HookStyle, HookSupport, Scope, find};
+pub use install::{
+    Detection, EnvPaths, InstallOptions, InstallReport, InstalledState, detect, home_dir, install,
+    installed, uninstall,
+};

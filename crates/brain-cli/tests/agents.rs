@@ -103,3 +103,41 @@ fn installs_detects_and_uninstalls_agent_config() {
         .success()
         .stdout(contains("\"mcpServers\""));
 }
+
+#[test]
+fn hook_start_emits_each_format() {
+    let dir = tempdir().unwrap();
+    let home = dir.path().join("data");
+    let home_arg = home.to_str().unwrap();
+    cli(home_arg)
+        .args(["create", "Demo", "--kind", "project"])
+        .assert()
+        .success();
+
+    cli(home_arg)
+        .args(["--brain", "demo", "agents", "hook", "start"])
+        .write_stdin("{\"cwd\":\"/tmp/demo\"}")
+        .assert()
+        .success()
+        .stdout(contains("hookSpecificOutput"))
+        .stdout(contains("contexto de sesión"));
+
+    cli(home_arg)
+        .args([
+            "--brain", "demo", "agents", "hook", "start", "--format", "copilot",
+        ])
+        .write_stdin("{\"cwd\":\"/tmp/demo\",\"source\":\"new\"}")
+        .assert()
+        .success()
+        .stdout(contains("\"additionalContext\""))
+        .stdout(contains("contexto de sesión"));
+
+    cli(home_arg)
+        .args([
+            "--brain", "demo", "agents", "hook", "end", "--format", "copilot",
+        ])
+        .write_stdin("{}")
+        .assert()
+        .success()
+        .stdout(contains("{}"));
+}

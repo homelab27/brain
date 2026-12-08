@@ -27,6 +27,19 @@ pub enum Scope {
     Global,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HookStyle {
+    ClaudeSettings,
+    CopilotHooks,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct HookSupport {
+    pub target: &'static str,
+    pub scope: Scope,
+    pub style: HookStyle,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Harness {
     pub id: &'static str,
@@ -35,8 +48,8 @@ pub struct Harness {
     pub target: Option<&'static str>,
     pub scope: Scope,
     pub format: Format,
-    pub hooks: bool,
-    pub skills: bool,
+    pub hooks: Option<HookSupport>,
+    pub skills: Option<&'static str>,
     pub notes: &'static str,
 }
 
@@ -48,9 +61,13 @@ pub const HARNESSES: &[Harness] = &[
         target: Some(".mcp.json"),
         scope: Scope::Project,
         format: Format::JsonMcpServers,
-        hooks: true,
-        skills: true,
-        notes: "Hooks documentados; esta integración solo instala MCP e instrucciones.",
+        hooks: Some(HookSupport {
+            target: ".claude/settings.json",
+            scope: Scope::Project,
+            style: HookStyle::ClaudeSettings,
+        }),
+        skills: Some("~/.claude/skills"),
+        notes: "MCP e instrucciones; con --hooks usa .claude/settings.json y con --skills ~/.claude/skills.",
     },
     Harness {
         id: "cursor",
@@ -59,8 +76,8 @@ pub const HARNESSES: &[Harness] = &[
         target: Some(".cursor/mcp.json"),
         scope: Scope::Project,
         format: Format::JsonMcpServers,
-        hooks: false,
-        skills: false,
+        hooks: None,
+        skills: None,
         notes: "MCP local y reglas AGENTS.md.",
     },
     Harness {
@@ -70,9 +87,13 @@ pub const HARNESSES: &[Harness] = &[
         target: Some(".qwen/settings.json"),
         scope: Scope::Project,
         format: Format::JsonMcpServers,
-        hooks: true,
-        skills: true,
-        notes: "Formato documentado de settings; verificar por versión.",
+        hooks: Some(HookSupport {
+            target: ".qwen/settings.json",
+            scope: Scope::Project,
+            style: HookStyle::ClaudeSettings,
+        }),
+        skills: Some("~/.qwen/skills"),
+        notes: "MCP y hooks comparten .qwen/settings.json; skills en ~/.qwen/skills.",
     },
     Harness {
         id: "qoder",
@@ -81,9 +102,13 @@ pub const HARNESSES: &[Harness] = &[
         target: Some(".qoder/mcp.json"),
         scope: Scope::Project,
         format: Format::JsonMcpServers,
-        hooks: true,
-        skills: true,
-        notes: "Configuración de proyecto; verificar por versión.",
+        hooks: Some(HookSupport {
+            target: ".qoder/settings.json",
+            scope: Scope::Project,
+            style: HookStyle::ClaudeSettings,
+        }),
+        skills: Some("~/.agents/skills"),
+        notes: "Hooks en .qoder/settings.json; skills en el directorio de agentes ~/.agents/skills.",
     },
     Harness {
         id: "codex",
@@ -92,9 +117,13 @@ pub const HARNESSES: &[Harness] = &[
         target: Some("config.toml"),
         scope: Scope::Global,
         format: Format::TomlMcpServers,
-        hooks: false,
-        skills: false,
-        notes: "Configuración global en CODEX_HOME o ~/.codex/config.toml.",
+        hooks: Some(HookSupport {
+            target: "hooks.json",
+            scope: Scope::Global,
+            style: HookStyle::ClaudeSettings,
+        }),
+        skills: Some("~/.codex/skills"),
+        notes: "Global en CODEX_HOME: config.toml, hooks.json y skills.",
     },
     Harness {
         id: "opencode",
@@ -103,8 +132,8 @@ pub const HARNESSES: &[Harness] = &[
         target: Some("opencode.json"),
         scope: Scope::Project,
         format: Format::OpenCodeJson,
-        hooks: false,
-        skills: false,
+        hooks: None,
+        skills: None,
         notes: "Objeto mcp con type local y comando en array.",
     },
     Harness {
@@ -114,9 +143,13 @@ pub const HARNESSES: &[Harness] = &[
         target: Some(".github/mcp.json"),
         scope: Scope::Project,
         format: Format::CopilotJson,
-        hooks: false,
-        skills: false,
-        notes: "mcpServers con type local y tools; se carga tras confiar en el proyecto.",
+        hooks: Some(HookSupport {
+            target: ".github/hooks/brain.json",
+            scope: Scope::Project,
+            style: HookStyle::CopilotHooks,
+        }),
+        skills: Some(".github/skills"),
+        notes: "MCP en .github/mcp.json; hook sessionStart en .github/hooks/brain.json; skills en .github/skills.",
     },
     Harness {
         id: "pi",
@@ -125,8 +158,8 @@ pub const HARNESSES: &[Harness] = &[
         target: Some(".pi/mcp.json"),
         scope: Scope::Project,
         format: Format::JsonMcpServers,
-        hooks: false,
-        skills: false,
+        hooks: None,
+        skills: None,
         notes: "MCP de proyecto; Pi lo lee tras confiar en el proyecto. AGENTS.md soportado.",
     },
     Harness {
@@ -136,9 +169,9 @@ pub const HARNESSES: &[Harness] = &[
         target: Some("profiles/desktop/cordis.patch.yml"),
         scope: Scope::Global,
         format: Format::DshProfileYaml,
-        hooks: false,
-        skills: false,
-        notes: "Perfil desktop en DSH_HOME o ~/.dsh; inserta dsh-mcp-client stdio.",
+        hooks: None,
+        skills: Some("~/.dsh/skills"),
+        notes: "MCP por bloque en el perfil; skills en DSH_HOME/skills; sin mecanismo de hooks estable.",
     },
     Harness {
         id: "gemini-cli",
@@ -147,8 +180,8 @@ pub const HARNESSES: &[Harness] = &[
         target: Some(".gemini/settings.json"),
         scope: Scope::Project,
         format: Format::JsonMcpServers,
-        hooks: false,
-        skills: false,
+        hooks: None,
+        skills: None,
         notes: "MCP local; verificar por versión.",
     },
     Harness {
@@ -158,8 +191,8 @@ pub const HARNESSES: &[Harness] = &[
         target: None,
         scope: Scope::Project,
         format: Format::Generic,
-        hooks: false,
-        skills: false,
+        hooks: None,
+        skills: None,
         notes: "Imprime el snippet de configuración sin escribir archivos.",
     },
 ];

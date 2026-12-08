@@ -18,6 +18,24 @@ impl Storage {
         brain_key: &str,
         request: ContextRequest,
     ) -> Result<ContextPack, BrainError> {
+        self.context_pack(brain_key, request, true)
+    }
+
+    /// Igual que `build_context_pack` pero sin registrar el pack ni la recuperación.
+    pub fn preview_context_pack(
+        &self,
+        brain_key: &str,
+        request: ContextRequest,
+    ) -> Result<ContextPack, BrainError> {
+        self.context_pack(brain_key, request, false)
+    }
+
+    fn context_pack(
+        &self,
+        brain_key: &str,
+        request: ContextRequest,
+        persist: bool,
+    ) -> Result<ContextPack, BrainError> {
         let started = Instant::now();
         let brain = self.get_brain(brain_key)?;
         let task = request.task.trim();
@@ -261,43 +279,45 @@ impl Storage {
         let included = pack.constraints.len() + pack.knowledge.len() + pack.code.len();
         let warnings_json = serde_json::to_string(&pack.warnings)
             .map_err(|error| BrainError::Storage(error.to_string()))?;
-        self.connection()
-            .execute(
-                "INSERT INTO context_packs
-                 (id, brain_id, task, budget_tokens, estimated_tokens, branch, commit_hash,
-                  config, payload)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                params![
-                    pack.id,
-                    brain.id,
-                    pack.task,
-                    pack.budget_tokens,
-                    pack.estimated_tokens,
-                    pack.branch,
-                    pack.commit,
-                    config,
-                    payload
-                ],
-            )
-            .map_err(storage_err)?;
-        self.connection()
-            .execute(
-                "INSERT INTO context_retrieval_logs
-                 (id, context_pack_id, query, mode, candidates, included, tokens, latency_ms,
-                  warnings)
-                 VALUES (?1, ?2, ?3, 'hybrid', ?4, ?5, ?6, ?7, ?8)",
-                params![
-                    new_id(),
-                    pack.id,
-                    pack.task,
-                    candidate_count as i64,
-                    included as i64,
-                    pack.estimated_tokens as i64,
-                    started.elapsed().as_millis() as i64,
-                    warnings_json
-                ],
-            )
-            .map_err(storage_err)?;
+        if persist {
+            self.connection()
+                .execute(
+                    "INSERT INTO context_packs
+                     (id, brain_id, task, budget_tokens, estimated_tokens, branch, commit_hash,
+                      config, payload)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                    params![
+                        pack.id,
+                        brain.id,
+                        pack.task,
+                        pack.budget_tokens,
+                        pack.estimated_tokens,
+                        pack.branch,
+                        pack.commit,
+                        config,
+                        payload
+                    ],
+                )
+                .map_err(storage_err)?;
+            self.connection()
+                .execute(
+                    "INSERT INTO context_retrieval_logs
+                     (id, context_pack_id, query, mode, candidates, included, tokens, latency_ms,
+                      warnings)
+                     VALUES (?1, ?2, ?3, 'hybrid', ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        new_id(),
+                        pack.id,
+                        pack.task,
+                        candidate_count as i64,
+                        included as i64,
+                        pack.estimated_tokens as i64,
+                        started.elapsed().as_millis() as i64,
+                        warnings_json
+                    ],
+                )
+                .map_err(storage_err)?;
+        }
         Ok(pack)
     }
 
