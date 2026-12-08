@@ -6,8 +6,8 @@ mod hooks;
 mod install;
 mod skills;
 
-pub use harness::{Format, HARNESSES, Harness, HookStyle, HookSupport, Scope, find};
+pub use harness::{Format, HARNESSES, Harness, HookStyle, HookSupport, Scope, SkillSupport, find};
 pub use install::{
-    Detection, EnvPaths, InstallOptions, InstallReport, InstalledState, detect, home_dir, install,
-    installed, uninstall,
+    Detection, EnvPaths, InstallOptions, InstallReport, InstalledState, ScopeChoice, detect,
+    home_dir, install, installed, uninstall,
 };

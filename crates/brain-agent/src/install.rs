@@ -55,6 +55,21 @@ impl EnvPaths {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScopeChoice {
+    Workspace,
+    Global,
+}
+
+impl ScopeChoice {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Workspace => "workspace",
+            Self::Global => "global",
+        }
+    }
+}
+
 pub struct InstallOptions {
     pub root: PathBuf,
     pub env: EnvPaths,
@@ -64,6 +79,7 @@ pub struct InstallOptions {
     pub dry_run: bool,
     pub hooks: bool,
     pub skills: bool,
+    pub scope: ScopeChoice,
 }
 
 pub fn home_dir() -> PathBuf {
@@ -84,34 +100,55 @@ fn resolve_target(harness: &harness::Harness, root: &Path, env: &EnvPaths) -> Op
     })
 }
 
-fn resolve_hooks_target(
+fn resolve_hooks(
     harness: &harness::Harness,
+    requested: ScopeChoice,
     root: &Path,
     env: &EnvPaths,
-) -> Option<PathBuf> {
+) -> Option<(PathBuf, ScopeChoice)> {
     let support = harness.hooks?;
-    Some(match support.scope {
-        Scope::Project => root.join(support.target),
-        Scope::Global => match harness.id {
-            "codex" => env.codex_home.join(support.target),
-            _ => env.home.join(support.target),
+    let (relative, actual) = match requested {
+        ScopeChoice::Workspace => match support.project {
+            Some(path) => (path, ScopeChoice::Workspace),
+            None => (support.global?, ScopeChoice::Global),
         },
-    })
+        ScopeChoice::Global => match support.global {
+            Some(path) => (path, ScopeChoice::Global),
+            None => (support.project?, ScopeChoice::Workspace),
+        },
+    };
+    let path = match (harness.id, actual) {
+        ("codex", _) => env.codex_home.join(relative),
+        (_, ScopeChoice::Global) => env.home.join(relative),
+        (_, ScopeChoice::Workspace) => root.join(relative),
+    };
+    Some((path, actual))
 }
 
-fn skills_root(harness: &harness::Harness, root: &Path, env: &EnvPaths) -> Option<PathBuf> {
-    harness.skills?;
-    Some(match harness.id {
-        "claude-code" => env.home.join(".claude/skills"),
-        "qoder" => env.home.join(".agents/skills"),
-        "qwen-code" => env.home.join(".qwen/skills"),
-        "codex" => env.codex_home.join("skills"),
-        "dsh" => env.dsh_home.join("skills"),
-        "copilot" => root.join(".github/skills"),
-        "pi" => root.join(".pi/skills"),
-        "opencode" => root.join(".opencode/skills"),
-        _ => return None,
-    })
+fn resolve_skills(
+    harness: &harness::Harness,
+    requested: ScopeChoice,
+    root: &Path,
+    env: &EnvPaths,
+) -> Option<(PathBuf, ScopeChoice)> {
+    let support = harness.skills?;
+    let (relative, actual) = match requested {
+        ScopeChoice::Workspace => match support.project {
+            Some(path) => (path, ScopeChoice::Workspace),
+            None => (support.global?, ScopeChoice::Global),
+        },
+        ScopeChoice::Global => match support.global {
+            Some(path) => (path, ScopeChoice::Global),
+            None => (support.project?, ScopeChoice::Workspace),
+        },
+    };
+    let path = match (harness.id, actual) {
+        ("codex", _) => env.codex_home.join(relative),
+        ("dsh", _) => env.dsh_home.join(relative),
+        (_, ScopeChoice::Global) => env.home.join(relative),
+        (_, ScopeChoice::Workspace) => root.join(relative),
+    };
+    Some((path, actual))
 }
 
 fn dsh_profile_target(target: &str, env: &EnvPaths) -> String {
@@ -213,31 +250,63 @@ pub fn install(
     }
     let root_key = root.to_string_lossy().to_string();
     let mut manifest = load_manifest(data_dir)?;
-    if manifest.entries.iter().any(|entry| {
+    let existing_index = manifest.entries.iter().position(|entry| {
         entry.harness == harness.id && (harness.scope == Scope::Global || entry.root == root_key)
-    }) {
-        bail!(
-            "{} ya está instalado{}; desinstala primero",
-            harness.id,
-            if harness.scope == Scope::Global {
-                " globalmente".to_string()
-            } else {
-                format!(" en {}", root.display())
-            }
-        );
-    }
+    });
     let target = resolve_target(harness, &root, &options.env)
         .ok_or_else(|| anyhow::anyhow!("harness sin destino"))?;
-    let hooks_target = if options.hooks {
-        resolve_hooks_target(harness, &root, &options.env)
+    let hooks_resolution = if options.hooks {
+        resolve_hooks(harness, options.scope, &root, &options.env)
     } else {
         None
     };
-    let skills_dir = if options.skills {
-        skills_root(harness, &root, &options.env)
+    let skills_resolution = if options.skills {
+        resolve_skills(harness, options.scope, &root, &options.env)
     } else {
         None
     };
+    let mut actions = Vec::new();
+    if options.hooks && harness.hooks.is_none() {
+        actions.push("hooks no soportados en este harness; omitido".into());
+    }
+    if options.skills && harness.skills.is_none() {
+        actions.push("skills no soportadas en este harness; omitido".into());
+    }
+    if let Some((_, actual)) = &hooks_resolution
+        && *actual != options.scope
+    {
+        actions.push(format!(
+            "hooks no admiten alcance {}; se usa {}",
+            options.scope.label(),
+            actual.label()
+        ));
+    }
+    if let Some((_, actual)) = &skills_resolution
+        && *actual != options.scope
+    {
+        actions.push(format!(
+            "skills no admiten alcance {}; se usa {}",
+            options.scope.label(),
+            actual.label()
+        ));
+    }
+    if let Some(index) = existing_index {
+        return extend_install(
+            harness,
+            &mut manifest,
+            index,
+            &root,
+            options,
+            ExtendPlan {
+                hooks: hooks_resolution,
+                skills: skills_resolution,
+                actions,
+            },
+            data_dir,
+        );
+    }
+    let hooks_target = hooks_resolution.as_ref().map(|(path, _)| path.clone());
+    let skills_dir = skills_resolution.as_ref().map(|(path, _)| path.clone());
 
     let mut files = vec![target.clone()];
     if let Some(hooks_target) = &hooks_target
@@ -246,7 +315,6 @@ pub fn install(
         files.push(hooks_target.clone());
     }
     let mut backups = BTreeMap::new();
-    let mut actions = Vec::new();
     for file in &files {
         actions.push(format!("configurar {}", file.display()));
         if file.exists() {
@@ -254,12 +322,6 @@ pub fn install(
             actions.push(format!("backup {}", backup.display()));
             backups.insert(file.clone(), backup);
         }
-    }
-    if options.hooks && harness.hooks.is_none() {
-        actions.push("hooks no soportados en este harness; omitido".into());
-    }
-    if options.skills && skills_dir.is_none() {
-        actions.push("skills no soportadas en este harness; omitido".into());
     }
     let agents_path = root.join("AGENTS.md");
     let will_add_instructions = options.instructions
@@ -375,6 +437,145 @@ pub fn install(
             .iter()
             .map(|skill| skill.path.clone())
             .collect(),
+        hooks_preview: None,
+        actions,
+        snippet: None,
+    })
+}
+
+struct ExtendPlan {
+    hooks: Option<(PathBuf, ScopeChoice)>,
+    skills: Option<(PathBuf, ScopeChoice)>,
+    actions: Vec<String>,
+}
+
+fn extend_install(
+    harness: &harness::Harness,
+    manifest: &mut Manifest,
+    index: usize,
+    root: &Path,
+    options: &InstallOptions,
+    plan: ExtendPlan,
+    data_dir: &Path,
+) -> Result<InstallReport> {
+    let ExtendPlan {
+        hooks: hooks_resolution,
+        skills: skills_resolution,
+        mut actions,
+    } = plan;
+    let entry = &mut manifest.entries[index];
+    let hooks_needed = hooks_resolution.is_some() && !entry.hooks;
+    let mut planned_skills = Vec::new();
+    let mut skipped_skills = Vec::new();
+    if let Some((dir, _)) = &skills_resolution {
+        for planned in skills::plan(dir) {
+            let path = planned.path.to_string_lossy().to_string();
+            if planned.existing || entry.skills.iter().any(|recorded| recorded == &path) {
+                skipped_skills.push(planned.name.to_string());
+            } else {
+                planned_skills.push(planned);
+            }
+        }
+    }
+    let instructions_requested = options.instructions && !entry.instructions;
+    if !hooks_needed && planned_skills.is_empty() && !instructions_requested {
+        bail!(
+            "{} ya está instalado y al día; no hay nada que añadir",
+            harness.id
+        );
+    }
+    actions.push(
+        "instalación existente: se conserva la configuración MCP y se añade lo que falta".into(),
+    );
+    if hooks_needed {
+        let (path, _) = hooks_resolution.as_ref().expect("hooks resueltos");
+        actions.push(format!("añadir hooks en {}", path.display()));
+    } else if options.hooks && harness.hooks.is_some() {
+        actions.push("hooks ya instalados; no se duplican".into());
+    }
+    if !planned_skills.is_empty() {
+        let (dir, _) = skills_resolution.as_ref().expect("skills resueltas");
+        actions.push(format!("instalar skills en {}", dir.display()));
+    }
+    if !skipped_skills.is_empty() {
+        actions.push(format!(
+            "skills ya presentes; no se tocan: {}",
+            skipped_skills.join(", ")
+        ));
+    }
+    if instructions_requested {
+        actions.push("bloque Brain de AGENTS.md".into());
+    }
+    let hook_style = harness.hooks.map(|support| support.style);
+    let hooks_preview = match (&hooks_resolution, hook_style) {
+        (Some(_), Some(style)) if hooks_needed => {
+            Some(hooks::preview(style, &options.brain, &options.binary)?)
+        }
+        _ => None,
+    };
+    let backup = hooks_resolution.as_ref().and_then(|(path, _)| {
+        let recorded = entry.files.iter().any(|file| Path::new(&file.path) == path);
+        (hooks_needed && path.exists() && !recorded).then(|| backup_path(path))
+    });
+    let hooks_target = hooks_resolution.as_ref().map(|(path, _)| path.clone());
+    let skills_targets = planned_skills
+        .iter()
+        .map(|skill| skill.path.clone())
+        .collect();
+    if options.dry_run {
+        return Ok(InstallReport {
+            harness: harness.id.to_string(),
+            target: None,
+            backup,
+            hooks_target,
+            skills_targets,
+            hooks_preview,
+            actions,
+            snippet: None,
+        });
+    }
+    if hooks_needed {
+        let (path, _) = hooks_resolution.as_ref().expect("hooks resueltos");
+        let recorded = entry.files.iter().any(|file| Path::new(&file.path) == path);
+        if !recorded {
+            if let Some(backup) = &backup {
+                fs::copy(path, backup)?;
+            }
+            entry.files.push(FileRecord {
+                path: path.to_string_lossy().to_string(),
+                backup: backup
+                    .as_ref()
+                    .map(|backup| backup.to_string_lossy().to_string()),
+            });
+        }
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        hooks::install(
+            hook_style.expect("estilo de hooks"),
+            path,
+            &options.brain,
+            &options.binary,
+        )?;
+        entry.hooks = true;
+    }
+    for planned in &planned_skills {
+        skills::write(planned, skills::body(planned.name))?;
+        entry
+            .skills
+            .push(planned.path.to_string_lossy().to_string());
+    }
+    if instructions_requested {
+        add_instructions(&root.join("AGENTS.md"))?;
+        entry.instructions = true;
+    }
+    save_manifest(data_dir, manifest)?;
+    Ok(InstallReport {
+        harness: harness.id.to_string(),
+        target: None,
+        backup,
+        hooks_target,
+        skills_targets,
         hooks_preview: None,
         actions,
         snippet: None,

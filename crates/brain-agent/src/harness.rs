@@ -37,9 +37,15 @@ pub enum HookStyle {
 
 #[derive(Debug, Clone, Copy)]
 pub struct HookSupport {
-    pub target: &'static str,
-    pub scope: Scope,
+    pub project: Option<&'static str>,
+    pub global: Option<&'static str>,
     pub style: HookStyle,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct SkillSupport {
+    pub project: Option<&'static str>,
+    pub global: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -51,7 +57,7 @@ pub struct Harness {
     pub scope: Scope,
     pub format: Format,
     pub hooks: Option<HookSupport>,
-    pub skills: Option<&'static str>,
+    pub skills: Option<SkillSupport>,
     pub notes: &'static str,
 }
 
@@ -64,12 +70,15 @@ pub const HARNESSES: &[Harness] = &[
         scope: Scope::Project,
         format: Format::JsonMcpServers,
         hooks: Some(HookSupport {
-            target: ".claude/settings.json",
-            scope: Scope::Project,
+            project: Some(".claude/settings.json"),
+            global: Some(".claude/settings.json"),
             style: HookStyle::ClaudeSettings,
         }),
-        skills: Some("~/.claude/skills"),
-        notes: "MCP e instrucciones; con --hooks usa .claude/settings.json y con --skills ~/.claude/skills.",
+        skills: Some(SkillSupport {
+            project: Some(".claude/skills"),
+            global: Some(".claude/skills"),
+        }),
+        notes: "MCP, hooks y skills por workspace o globales según --scope.",
     },
     Harness {
         id: "cursor",
@@ -90,12 +99,15 @@ pub const HARNESSES: &[Harness] = &[
         scope: Scope::Project,
         format: Format::JsonMcpServers,
         hooks: Some(HookSupport {
-            target: ".qwen/settings.json",
-            scope: Scope::Project,
+            project: Some(".qwen/settings.json"),
+            global: Some(".qwen/settings.json"),
             style: HookStyle::ClaudeSettings,
         }),
-        skills: Some("~/.qwen/skills"),
-        notes: "MCP y hooks comparten .qwen/settings.json; skills en ~/.qwen/skills.",
+        skills: Some(SkillSupport {
+            project: Some(".qwen/skills"),
+            global: Some(".qwen/skills"),
+        }),
+        notes: "MCP y hooks comparten .qwen/settings.json; skills por workspace o globales.",
     },
     Harness {
         id: "qoder",
@@ -105,12 +117,15 @@ pub const HARNESSES: &[Harness] = &[
         scope: Scope::Project,
         format: Format::JsonMcpServers,
         hooks: Some(HookSupport {
-            target: ".qoder/settings.json",
-            scope: Scope::Project,
+            project: Some(".qoder/settings.json"),
+            global: Some(".qoder/settings.json"),
             style: HookStyle::ClaudeSettings,
         }),
-        skills: Some("~/.agents/skills"),
-        notes: "Hooks en .qoder/settings.json; skills en el directorio de agentes ~/.agents/skills.",
+        skills: Some(SkillSupport {
+            project: Some(".agents/skills"),
+            global: Some(".agents/skills"),
+        }),
+        notes: "Hooks en .qoder/settings.json; skills en el directorio de agentes.",
     },
     Harness {
         id: "codex",
@@ -120,12 +135,15 @@ pub const HARNESSES: &[Harness] = &[
         scope: Scope::Global,
         format: Format::TomlMcpServers,
         hooks: Some(HookSupport {
-            target: "hooks.json",
-            scope: Scope::Global,
+            project: None,
+            global: Some("hooks.json"),
             style: HookStyle::ClaudeSettings,
         }),
-        skills: Some("~/.codex/skills"),
-        notes: "Global en CODEX_HOME: config.toml, hooks.json y skills.",
+        skills: Some(SkillSupport {
+            project: None,
+            global: Some("skills"),
+        }),
+        notes: "Solo global en CODEX_HOME: config.toml, hooks.json y skills.",
     },
     Harness {
         id: "opencode",
@@ -135,12 +153,15 @@ pub const HARNESSES: &[Harness] = &[
         scope: Scope::Project,
         format: Format::OpenCodeJson,
         hooks: Some(HookSupport {
-            target: ".opencode/plugins/brain.js",
-            scope: Scope::Project,
+            project: Some(".opencode/plugins/brain.js"),
+            global: Some(".config/opencode/plugins/brain.js"),
             style: HookStyle::OpenCodePlugin,
         }),
-        skills: Some(".opencode/skills"),
-        notes: "MCP en opencode.json; plugin de contexto en .opencode/plugins; skills en .opencode/skills.",
+        skills: Some(SkillSupport {
+            project: Some(".opencode/skills"),
+            global: Some(".config/opencode/skills"),
+        }),
+        notes: "MCP en opencode.json; plugin y skills por workspace o globales.",
     },
     Harness {
         id: "copilot",
@@ -150,12 +171,15 @@ pub const HARNESSES: &[Harness] = &[
         scope: Scope::Project,
         format: Format::CopilotJson,
         hooks: Some(HookSupport {
-            target: ".github/hooks/brain.json",
-            scope: Scope::Project,
+            project: Some(".github/hooks/brain.json"),
+            global: Some(".copilot/hooks/brain.json"),
             style: HookStyle::CopilotHooks,
         }),
-        skills: Some(".github/skills"),
-        notes: "MCP en .github/mcp.json; hook sessionStart en .github/hooks/brain.json; skills en .github/skills.",
+        skills: Some(SkillSupport {
+            project: Some(".github/skills"),
+            global: Some(".copilot/skills"),
+        }),
+        notes: "MCP en .github/mcp.json; hooks y skills por workspace o globales.",
     },
     Harness {
         id: "pi",
@@ -165,12 +189,15 @@ pub const HARNESSES: &[Harness] = &[
         scope: Scope::Project,
         format: Format::JsonMcpServers,
         hooks: Some(HookSupport {
-            target: ".pi/extensions/brain.js",
-            scope: Scope::Project,
+            project: Some(".pi/extensions/brain.js"),
+            global: Some(".pi/agent/extensions/brain.js"),
             style: HookStyle::PiExtension,
         }),
-        skills: Some(".pi/skills"),
-        notes: "MCP en .pi/mcp.json; extensión de contexto en .pi/extensions; skills en .pi/skills.",
+        skills: Some(SkillSupport {
+            project: Some(".pi/skills"),
+            global: Some(".pi/agent/skills"),
+        }),
+        notes: "MCP en .pi/mcp.json; extensión y skills por workspace o globales. Requiere confiar en el proyecto.",
     },
     Harness {
         id: "dsh",
@@ -180,8 +207,11 @@ pub const HARNESSES: &[Harness] = &[
         scope: Scope::Global,
         format: Format::DshProfileYaml,
         hooks: None,
-        skills: Some("~/.dsh/skills"),
-        notes: "MCP por bloque en el perfil; skills en DSH_HOME/skills; sin mecanismo de hooks estable.",
+        skills: Some(SkillSupport {
+            project: None,
+            global: Some("skills"),
+        }),
+        notes: "MCP por bloque en el perfil; skills globales en DSH_HOME/skills; sin hooks.",
     },
     Harness {
         id: "gemini-cli",

@@ -1,7 +1,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use brain_agent::{EnvPaths, InstallOptions, detect, find, install, installed, uninstall};
+use brain_agent::{
+    EnvPaths, InstallOptions, ScopeChoice, detect, find, install, installed, uninstall,
+};
 use serde_json::json;
 use tempfile::tempdir;
 
@@ -25,7 +27,14 @@ fn options(root: &Path, instructions: bool, dry_run: bool) -> InstallOptions {
         dry_run,
         hooks: false,
         skills: false,
+        scope: ScopeChoice::Workspace,
     }
+}
+
+fn with_scope(root: &Path, scope: ScopeChoice) -> InstallOptions {
+    let mut options = options(root, false, false);
+    options.scope = scope;
+    options
 }
 
 #[test]
@@ -152,6 +161,7 @@ fn installs_hooks_and_skills_with_exact_restore() {
     let report = install("claude-code", &dry, &data).unwrap();
     assert_eq!(fs::read_to_string(&settings).unwrap(), original);
     assert!(!env.home.join(".claude/skills").exists());
+    assert!(!root.join(".claude/skills").exists());
     assert!(report.hooks_preview.is_some());
     assert_eq!(report.skills_targets.len(), 2);
 
@@ -176,7 +186,7 @@ fn installs_hooks_and_skills_with_exact_restore() {
         .unwrap();
     assert!(end.contains("agents hook end"));
 
-    let skill = env.home.join(".claude/skills/brain-retomar/SKILL.md");
+    let skill = root.join(".claude/skills/brain-retomar/SKILL.md");
     assert!(
         fs::read_to_string(&skill)
             .unwrap()
@@ -200,7 +210,7 @@ fn installs_hooks_and_skills_with_exact_restore() {
     uninstall("claude-code", &root, &data).unwrap();
     assert_eq!(fs::read_to_string(&settings).unwrap(), original);
     assert!(!skill.exists());
-    assert!(!env.home.join(".claude/skills/brain-retomar").exists());
+    assert!(!root.join(".claude/skills/brain-retomar").exists());
 }
 
 #[test]
@@ -216,7 +226,13 @@ fn codex_global_hooks_and_skills() {
     let mut opts = options(&root, false, false);
     opts.hooks = true;
     opts.skills = true;
-    install("codex", &opts, &data).unwrap();
+    let report = install("codex", &opts, &data).unwrap();
+    assert!(
+        report
+            .actions
+            .iter()
+            .any(|action| action.contains("skills no admiten alcance workspace"))
+    );
     let hooks: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(env.codex_home.join("hooks.json")).unwrap())
             .unwrap();
@@ -259,6 +275,7 @@ fn copilot_project_hooks_and_skills() {
     assert_eq!(hooks["hooks"]["sessionStart"][0]["timeoutSec"], 20);
     assert!(root.join(".github/skills/brain-retomar/SKILL.md").exists());
     assert!(!env.home.join(".claude/skills").exists());
+    assert!(!root.join(".claude/skills").exists());
     assert!(
         detect(&root, &env, &data)
             .unwrap()
@@ -388,4 +405,98 @@ fn installs_pi_and_dsh() {
     assert!(!patch.contains("agent-bridge"));
     assert!(!patch.contains("serverName: brain"));
     assert!(!env.dsh_home.join("skills/brain-retomar").exists());
+}
+
+#[test]
+fn global_scope_uses_user_paths() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir_all(&root).unwrap();
+    let data = dir.path().join("data");
+    let env = env_for(&root);
+
+    let mut opts = with_scope(&root, ScopeChoice::Global);
+    opts.hooks = true;
+    opts.skills = true;
+    install("claude-code", &opts, &data).unwrap();
+    assert!(env.home.join(".claude/settings.json").exists());
+    assert!(
+        env.home
+            .join(".claude/skills/brain-retomar/SKILL.md")
+            .exists()
+    );
+    assert!(!root.join(".claude/settings.json").exists());
+    assert!(!root.join(".claude/skills").exists());
+
+    uninstall("claude-code", &root, &data).unwrap();
+    assert!(!env.home.join(".claude/skills/brain-retomar").exists());
+
+    install("qoder", &opts, &data).unwrap();
+    assert!(
+        env.home
+            .join(".agents/skills/brain-cerrar/SKILL.md")
+            .exists()
+    );
+    assert!(env.home.join(".qoder/settings.json").exists());
+    assert!(!root.join(".agents/skills").exists());
+}
+
+#[test]
+fn workspace_scope_paths() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir_all(&root).unwrap();
+    let data = dir.path().join("data");
+
+    let mut opts = options(&root, false, false);
+    opts.hooks = true;
+    opts.skills = true;
+    install("qoder", &opts, &data).unwrap();
+    assert!(root.join(".qoder/settings.json").exists());
+    assert!(root.join(".agents/skills/brain-retomar/SKILL.md").exists());
+
+    install("qwen-code", &opts, &data).unwrap();
+    assert!(root.join(".qwen/settings.json").exists());
+    assert!(root.join(".qwen/skills/brain-cerrar/SKILL.md").exists());
+}
+
+#[test]
+fn extends_existing_install_without_touching_mcp() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir_all(&root).unwrap();
+    let data = dir.path().join("data");
+
+    install("claude-code", &options(&root, false, false), &data).unwrap();
+    let mcp = fs::read_to_string(root.join(".mcp.json")).unwrap();
+
+    let mut opts = options(&root, false, false);
+    opts.hooks = true;
+    opts.skills = true;
+    let report = install("claude-code", &opts, &data).unwrap();
+    assert!(
+        report
+            .actions
+            .iter()
+            .any(|action| action.contains("instalación existente"))
+    );
+    assert_eq!(fs::read_to_string(root.join(".mcp.json")).unwrap(), mcp);
+    assert!(root.join(".claude/settings.json").exists());
+    assert!(root.join(".claude/skills/brain-retomar/SKILL.md").exists());
+    assert!(
+        installed(&data)
+            .unwrap()
+            .iter()
+            .any(|state| state.harness == "claude-code" && state.hooks && state.skills)
+    );
+
+    let error = install("claude-code", &opts, &data)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("al día"));
+
+    uninstall("claude-code", &root, &data).unwrap();
+    assert!(!root.join(".mcp.json").exists());
+    assert!(!root.join(".claude/settings.json").exists());
+    assert!(!root.join(".claude/skills/brain-retomar").exists());
 }

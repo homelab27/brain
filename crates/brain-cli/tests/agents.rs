@@ -47,6 +47,8 @@ fn installs_detects_and_uninstalls_agent_config() {
             "--brain",
             "demo",
             "--instructions",
+            "--scope",
+            "workspace",
         ])
         .assert()
         .success()
@@ -78,6 +80,25 @@ fn installs_detects_and_uninstalls_agent_config() {
             root_arg,
             "--brain",
             "demo",
+            "--hooks",
+            "--skills",
+            "--scope",
+            "workspace",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("instalación existente"));
+
+    cli(home_arg)
+        .args([
+            "agents",
+            "install",
+            "claude-code",
+            root_arg,
+            "--brain",
+            "demo",
+            "--scope",
+            "workspace",
         ])
         .assert()
         .failure()
@@ -98,7 +119,15 @@ fn installs_detects_and_uninstalls_agent_config() {
     );
 
     cli(home_arg)
-        .args(["agents", "install", "generic", "--brain", "demo"])
+        .args([
+            "agents",
+            "install",
+            "generic",
+            "--brain",
+            "demo",
+            "--scope",
+            "workspace",
+        ])
         .assert()
         .success()
         .stdout(contains("\"mcpServers\""));

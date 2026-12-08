@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
-use brain_agent::{EnvPaths, HARNESSES, InstallOptions, detect, install, installed, uninstall};
+use brain_agent::{
+    EnvPaths, HARNESSES, InstallOptions, ScopeChoice, detect, install, installed, uninstall,
+};
 use brain_core::{ContextPack, ContextRequest};
 use brain_storage::Storage;
 use clap::Subcommand;
@@ -27,6 +29,9 @@ pub enum AgentsCommand {
         hooks: bool,
         #[arg(long)]
         skills: bool,
+        /// Alcance de hooks y skills: workspace o global (interactivo si se omite)
+        #[arg(long, value_name = "workspace|global")]
+        scope: Option<String>,
         #[arg(long)]
         dry_run: bool,
         #[arg(long)]
@@ -151,9 +156,11 @@ pub fn run_agents(
             instructions,
             hooks,
             skills,
+            scope,
             dry_run,
             json,
         } => {
+            let scope = choose_scope(scope)?;
             let brain = brain
                 .ok_or_else(|| anyhow::anyhow!("indica --brain para configurar el servidor MCP"))?;
             let root = root.unwrap_or_else(current_dir);
@@ -169,6 +176,7 @@ pub fn run_agents(
                     dry_run,
                     hooks,
                     skills,
+                    scope,
                 },
                 data_dir,
             )?;
@@ -362,6 +370,33 @@ fn clip(text: &str, limit: usize) -> String {
 
 fn flag(value: bool) -> &'static str {
     if value { "si" } else { "no" }
+}
+
+fn choose_scope(flag: Option<String>) -> Result<ScopeChoice> {
+    if let Some(value) = flag {
+        return match value.as_str() {
+            "workspace" => Ok(ScopeChoice::Workspace),
+            "global" => Ok(ScopeChoice::Global),
+            other => anyhow::bail!("alcance desconocido: {other} (usa workspace o global)"),
+        };
+    }
+    use std::io::{IsTerminal, Write};
+    if !std::io::stdin().is_terminal() {
+        anyhow::bail!("indica --scope workspace o --scope global");
+    }
+    loop {
+        print!("¿Alcance de hooks/skills? [w]orkspace o [g]lobal: ");
+        std::io::stdout().flush()?;
+        let mut line = String::new();
+        if std::io::stdin().read_line(&mut line)? == 0 {
+            anyhow::bail!("sin respuesta; indica --scope workspace o --scope global");
+        }
+        match line.trim().to_lowercase().as_str() {
+            "w" | "workspace" => return Ok(ScopeChoice::Workspace),
+            "g" | "global" => return Ok(ScopeChoice::Global),
+            _ => println!("Elige workspace o global."),
+        }
+    }
 }
 
 fn current_dir() -> PathBuf {

@@ -4,10 +4,13 @@
 
 ```bash
 brain agents detect .
-brain agents install <harness> . --brain <slug> --instructions --hooks --skills --dry-run
-brain agents install <harness> . --brain <slug> --instructions --hooks --skills
+brain agents install <harness> . --brain <slug> --instructions --hooks --skills --scope workspace --dry-run
+brain agents install <harness> . --brain <slug> --instructions --hooks --skills --scope workspace
+brain agents install <harness> . --brain <slug> --hooks --scope global   # añade hooks a una instalación existente
 brain agents uninstall <harness> .
 ```
+
+`--scope` decide dónde viven hooks y skills: `workspace` (este repo) o `global` (tu usuario). Si se omite y hay terminal, el comando lo pregunta; sin terminal exige el flag. Codex y dsh solo admiten global, y se avisa cuando se pide workspace.
 
 Aliases: `claude` → `claude-code`, `qwen` → `qwen-code`, `coder` → `qoder`, `deepseek` → `dsh`, `github-copilot` → `copilot`, `gemini` → `gemini-cli`.
 
@@ -36,6 +39,19 @@ El comando embebido usa ruta absoluta al binario y al slug; si mueves `brain` o 
 
 Si un harness no expone hooks estables en su versión, `--hooks` se omite con un aviso en las acciones del instalador.
 
+### Rutas por alcance
+
+| Harness | Hooks workspace | Hooks global | Skills workspace | Skills global |
+|---|---|---|---|---|
+| `claude-code` | `.claude/settings.json` | `~/.claude/settings.json` | `.claude/skills` | `~/.claude/skills` |
+| `qoder` | `.qoder/settings.json` | `~/.qoder/settings.json` | `.agents/skills` | `~/.agents/skills` |
+| `qwen-code` | `.qwen/settings.json` | `~/.qwen/settings.json` | `.qwen/skills` | `~/.qwen/skills` |
+| `codex` | — (solo global) | `CODEX_HOME/hooks.json` | — (solo global) | `CODEX_HOME/skills` |
+| `copilot` | `.github/hooks/brain.json` | `~/.copilot/hooks/brain.json` | `.github/skills` | `~/.copilot/skills` |
+| `pi` | `.pi/extensions/brain.js` | `~/.pi/agent/extensions/brain.js` | `.pi/skills` | `~/.pi/agent/skills` |
+| `opencode` | `.opencode/plugins/brain.js` | `~/.config/opencode/plugins/brain.js` | `.opencode/skills` | `~/.config/opencode/skills` |
+| `dsh` | — | — | — (solo global) | `DSH_HOME/skills` |
+
 ### Estado de hooks por harness
 
 Verificado el 2026-12-08 contra las versiones instaladas (mecanismo y formato); el disparo real dentro de cada TUI queda pendiente de uso:
@@ -56,7 +72,11 @@ Todos los hooks son solo lectura en Brain: el inicio construye un Context Pack s
 
 ## Skills nativas
 
-`--skills` instala `brain-retomar` y `brain-cerrar` en el directorio de skills del harness. Si la skill ya existe, no se sobrescribe y se avisa; `uninstall` elimina solo los archivos registrados en `agent-installs.json` y sus directorios vacíos.
+`--skills` instala `brain-retomar` y `brain-cerrar` en el directorio de skills del harness según `--scope`. Si la skill ya existe, no se sobrescribe y se avisa; `uninstall` elimina solo los archivos registrados en `agent-installs.json` y sus directorios vacíos.
+
+## Actualizar una instalación existente
+
+`install` sobre un harness ya instalado no exige desinstalar: conserva la configuración MCP intacta y añade solo lo que falte (`--hooks`, `--skills` o el bloque de `AGENTS.md`). Es idempotente: si no hay nada nuevo, termina con «ya está instalado y al día». La desinstalación sigue restaurando lo registrado.
 
 ## Compatibilidad verificada
 
@@ -151,5 +171,4 @@ Con `--hooks` genera `.opencode/plugins/brain.js`, un plugin que usa `experiment
 - El binario y el slug quedan embebidos: si mueves `brain` o cambias de brain, reinstala.
 - La API key de embeddings (`OPENCODE_API_KEY`) debe estar en el entorno del proceso del harness para `mode=vector|hybrid`; el MCP lee el nombre configurado en `[embeddings].api_key_env`.
 - `brain agents detect .` muestra destino, existencia, instalación, hooks y skills. Los archivos de configuración locales están en `.gitignore` cuando contienen rutas de máquina.
-- Si el harness ya está instalado, `install` se niega: desinstala primero y reinstala con `--hooks`/`--skills`.
 - Los hooks no escriben en Brain sin confirmación: el inicio solo construye un Context Pack y el cierre solo recuerda cerrar la sesión.
