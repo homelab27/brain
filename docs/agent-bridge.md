@@ -168,6 +168,7 @@ Con `--hooks` genera `.opencode/plugins/brain.js`, un plugin que usa `experiment
 
 - `agent-installs.json` registra cada archivo y skill escrito por Brain; la desinstalación elimina solo las claves y hooks de Brain (o los archivos creados), sin tocar entradas ajenas ni ediciones posteriores. El backup previo se conserva únicamente como red de seguridad y no se restaura por encima de esas ediciones.
 - Los módulos JS de Pi y OpenCode guardan el hash del contenido instalado: si la persona los edita después, la desinstalación conserva el archivo (informa «conservado … contiene ediciones posteriores») en vez de borrarlo; si no cambió, se elimina.
+- La desinstalación es transaccional: antes de tocar nada guarda en memoria el contenido de ficheros, skills y `AGENTS.md`. Si algo falla a mitad (por ejemplo un JSON inválido), restaura todo, deja el manifiesto intacto y devuelve el error «desinstalación revertida»; los backups solo se borran tras completar con éxito.
 - `brain agents list` distingue soporte (`HOOKS_SOPORTE`, `SKILLS_SOPORTE`) de instalación (`HOOKS_INST`, `SKILLS_INST`); `--json` expone `hooks_supported`, `skills_supported`, `hooks_installed` y `skills_installed`.
 - El binario y el slug quedan embebidos: si mueves `brain` o cambias de brain, reinstala.
 - La API key de embeddings (`OPENCODE_API_KEY`) debe estar en el entorno del proceso del harness para `mode=vector|hybrid`; el MCP lee el nombre configurado en `[embeddings].api_key_env`.

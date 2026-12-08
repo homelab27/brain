@@ -605,79 +605,101 @@ pub fn uninstall(harness_id: &str, root: &Path, data_dir: &Path) -> Result<Vec<S
         .ok_or_else(|| anyhow::anyhow!("{} no está instalado en {}", harness.id, root.display()))?;
     let entry = manifest.entries.remove(position);
     let hook_style = harness.hooks.map(|support| support.style);
-    let mut actions = Vec::new();
+    let agents_path = root.join("AGENTS.md");
+    let mut snapshots = Vec::new();
     for file in &entry.files {
-        let target = PathBuf::from(&file.path);
-        if !target.exists() {
-            continue;
-        }
-        let extension = target.extension().and_then(|ext| ext.to_str());
-        match extension {
-            Some("js") => {
-                if let Some(style) = hook_style {
-                    if file_modified_since_install(&target, file.written_hash.as_deref()) {
-                        actions.push(format!(
-                            "conservado {}: contiene ediciones posteriores",
-                            target.display()
-                        ));
-                    } else {
+        snapshots.extend(snapshot(Path::new(&file.path)));
+    }
+    if entry.instructions {
+        snapshots.extend(snapshot(&agents_path));
+    }
+    for skill in &entry.skills {
+        snapshots.extend(snapshot(Path::new(skill)));
+    }
+
+    let mut actions = Vec::new();
+    let outcome = (|| -> Result<()> {
+        for file in &entry.files {
+            let target = PathBuf::from(&file.path);
+            if !target.exists() {
+                continue;
+            }
+            let extension = target.extension().and_then(|ext| ext.to_str());
+            match extension {
+                Some("js") => {
+                    if let Some(style) = hook_style {
+                        if file_modified_since_install(&target, file.written_hash.as_deref()) {
+                            actions.push(format!(
+                                "conservado {}: contiene ediciones posteriores",
+                                target.display()
+                            ));
+                        } else {
+                            hooks::uninstall(style, &target)?;
+                            actions.push(format!("eliminado hook {}", target.display()));
+                        }
+                    }
+                }
+                Some("yaml") | Some("yml") => {
+                    config::remove_dsh_profile(&target)?;
+                    actions.push(format!("eliminado bloque Brain de {}", target.display()));
+                }
+                Some("toml") => {
+                    config::remove_mcp(Format::TomlMcpServers, &target)?;
+                    remove_if_emptied(&target, file.backup.is_some(), &mut actions)?;
+                }
+                Some("json") => {
+                    if matches!(
+                        harness.format,
+                        Format::JsonMcpServers | Format::CopilotJson | Format::OpenCodeJson
+                    ) {
+                        config::remove_mcp(harness.format, &target)?;
+                    }
+                    if matches!(
+                        hook_style,
+                        Some(HookStyle::ClaudeSettings | HookStyle::CopilotHooks)
+                    ) && let Some(style) = hook_style
+                    {
                         hooks::uninstall(style, &target)?;
-                        actions.push(format!("eliminado hook {}", target.display()));
+                    }
+                    remove_if_emptied(&target, file.backup.is_some(), &mut actions)?;
+                }
+                _ => {
+                    if let Some(backup) = &file.backup {
+                        fs::copy(backup, &target)
+                            .with_context(|| format!("no se pudo restaurar {backup}"))?;
+                        actions.push(format!("restaurado {}", target.display()));
+                    } else {
+                        fs::remove_file(&target)?;
+                        actions.push(format!("eliminado {}", target.display()));
                     }
                 }
             }
-            Some("yaml") | Some("yml") => {
-                config::remove_dsh_profile(&target)?;
-                actions.push(format!("eliminado bloque Brain de {}", target.display()));
-            }
-            Some("toml") => {
-                config::remove_mcp(Format::TomlMcpServers, &target)?;
-                remove_if_emptied(&target, file.backup.is_some(), &mut actions)?;
-            }
-            Some("json") => {
-                if matches!(
-                    harness.format,
-                    Format::JsonMcpServers | Format::CopilotJson | Format::OpenCodeJson
-                ) {
-                    config::remove_mcp(harness.format, &target)?;
-                }
-                if matches!(
-                    hook_style,
-                    Some(HookStyle::ClaudeSettings | HookStyle::CopilotHooks)
-                ) && let Some(style) = hook_style
-                {
-                    hooks::uninstall(style, &target)?;
-                }
-                remove_if_emptied(&target, file.backup.is_some(), &mut actions)?;
-            }
-            _ => {
-                if let Some(backup) = &file.backup {
-                    fs::copy(backup, &target)
-                        .with_context(|| format!("no se pudo restaurar {backup}"))?;
-                    let _ = fs::remove_file(backup);
-                    actions.push(format!("restaurado {}", target.display()));
-                } else {
-                    fs::remove_file(&target)?;
-                    actions.push(format!("eliminado {}", target.display()));
-                }
+        }
+        for skill in &entry.skills {
+            let path = PathBuf::from(skill);
+            if path.exists() {
+                skills::remove(&path)?;
+                actions.push(format!("eliminada skill {}", path.display()));
             }
         }
+        if entry.instructions {
+            remove_instructions(&agents_path)?;
+            actions.push("bloque Brain eliminado de AGENTS.md".into());
+        }
+        Ok(())
+    })();
+
+    if let Err(error) = outcome {
+        restore(&snapshots);
+        return Err(error.context(
+            "desinstalación revertida: los ficheros se restauraron y el manifiesto no cambió",
+        ));
     }
+
     for file in &entry.files {
         if let Some(backup) = &file.backup {
             let _ = fs::remove_file(backup);
         }
-    }
-    for skill in &entry.skills {
-        let path = PathBuf::from(skill);
-        if path.exists() {
-            skills::remove(&path)?;
-            actions.push(format!("eliminada skill {}", path.display()));
-        }
-    }
-    if entry.instructions {
-        remove_instructions(&root.join("AGENTS.md"))?;
-        actions.push("bloque Brain eliminado de AGENTS.md".into());
     }
     save_manifest(data_dir, &manifest)?;
     Ok(actions)
@@ -763,6 +785,31 @@ fn remove_instructions(path: &Path) -> Result<()> {
     updated.push_str(tail);
     fs::write(path, updated)?;
     Ok(())
+}
+
+fn snapshot(path: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    if path.is_file() {
+        if let Ok(bytes) = fs::read(path) {
+            out.push((path.to_path_buf(), bytes));
+        }
+    } else if path.is_dir()
+        && let Ok(entries) = fs::read_dir(path)
+    {
+        for entry in entries.flatten() {
+            out.extend(snapshot(&entry.path()));
+        }
+    }
+    out
+}
+
+fn restore(snapshots: &[(PathBuf, Vec<u8>)]) {
+    for (path, bytes) in snapshots {
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let _ = fs::write(path, bytes);
+    }
 }
 
 fn file_hash(target: &Path) -> Option<String> {

@@ -579,3 +579,30 @@ fn uninstall_preserves_edited_pi_module() {
     uninstall("pi", &root, &data).unwrap();
     assert!(!module.exists());
 }
+
+#[test]
+fn uninstall_rolls_back_when_a_file_fails() {
+    let dir = tempdir().unwrap();
+    let root = dir.path().join("project");
+    fs::create_dir_all(&root).unwrap();
+    let data = dir.path().join("data");
+    let mut opts = options(&root, false, false);
+    opts.hooks = true;
+    install("claude-code", &opts, &data).unwrap();
+    let mcp_path = root.join(".mcp.json");
+    let installed_mcp = fs::read_to_string(&mcp_path).unwrap();
+    assert!(installed_mcp.contains("\"brain\""));
+
+    fs::write(root.join(".claude/settings.json"), "{ no es json").unwrap();
+    let error = uninstall("claude-code", &root, &data)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("desinstalación revertida"));
+    assert_eq!(fs::read_to_string(&mcp_path).unwrap(), installed_mcp);
+    assert!(
+        installed(&data)
+            .unwrap()
+            .iter()
+            .any(|state| state.harness == "claude-code" && state.hooks)
+    );
+}

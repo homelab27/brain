@@ -265,7 +265,7 @@ dependencies = [
 
 [[package]]
 name = "brain-agent"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "serde",
@@ -277,7 +277,7 @@ dependencies = [
 
 [[package]]
 name = "brain-api"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "axum",
@@ -294,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "brain-cli"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -323,7 +323,7 @@ dependencies = [
 
 [[package]]
 name = "brain-core"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -333,7 +333,7 @@ dependencies = [
 
 [[package]]
 name = "brain-embeddings"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "axum",
@@ -344,7 +344,7 @@ dependencies = [
 
 [[package]]
 name = "brain-git"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "brain-core",
@@ -353,7 +353,7 @@ dependencies = [
 
 [[package]]
 name = "brain-llm"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "axum",
@@ -365,7 +365,7 @@ dependencies = [
 
 [[package]]
 name = "brain-mcp"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "brain-core",
@@ -380,7 +380,7 @@ dependencies = [
 
 [[package]]
 name = "brain-scanner"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "brain-core",
@@ -397,7 +397,7 @@ dependencies = [
 
 [[package]]
 name = "brain-storage"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "brain-core",
  "brain-embeddings",
@@ -409,7 +409,7 @@ dependencies = [
 
 [[package]]
 name = "brain-tui"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "brain-core",
