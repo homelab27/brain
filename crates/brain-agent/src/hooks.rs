@@ -212,19 +212,18 @@ function loadContext() {{
   }}
 }}
 
-export const BrainPlugin = async () => {{
-  const cache = new Map();
-  return {{
-    "experimental.chat.system.transform": async (input, output) => {{
-      const key = input?.sessionID ?? "default";
+export default {{
+  id: "brain",
+  async setup(ctx) {{
+    const cache = new Map();
+    await ctx.session.hook("context", (event) => {{
+      const key = event.sessionID;
       if (!cache.has(key)) cache.set(key, loadContext());
       const context = cache.get(key);
-      if (context) output.system.push(context);
-    }}
-  }};
+      if (context) event.system.push({{ type: "text", text: context }});
+    }});
+  }}
 }};
-
-export default BrainPlugin;
 "#,
         brain_bin = js_string(&binary.to_string_lossy()),
         slug = js_string(brain)

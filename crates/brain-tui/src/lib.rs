@@ -153,14 +153,18 @@ impl App {
         }
         match key.code {
             KeyCode::Char('q') => self.should_quit = true,
-            KeyCode::Esc => {
-                self.view = if self.brains.is_empty() {
-                    View::Brains
-                } else {
-                    View::Items
-                };
-                self.detail = None;
-            }
+            KeyCode::Esc => match self.view {
+                View::Brains => {}
+                View::Items => {
+                    self.view = View::Brains;
+                    self.detail = None;
+                    self.status = "selecciona un brain".into();
+                }
+                View::Detail | View::Search | View::Sessions => {
+                    self.view = View::Items;
+                    self.detail = None;
+                }
+            },
             KeyCode::Up | KeyCode::Char('k') => self.move_up(),
             KeyCode::Down | KeyCode::Char('j') => self.move_down(),
             KeyCode::Enter => {
@@ -473,6 +477,37 @@ mod tests {
 
         app.on_key(key(KeyCode::Char('q')));
         assert!(app.should_quit);
+    }
+
+    #[test]
+    fn escape_returns_to_brain_list_and_allows_switching() {
+        let storage = storage();
+        storage.create_brain(NewBrain::new("Otro")).unwrap();
+        storage
+            .create_item(
+                "otro",
+                NewItem::new(KnowledgeType::Memory, "Otra memoria", "contenido"),
+            )
+            .unwrap();
+
+        let mut app = App::new(storage, Some("demo")).unwrap();
+        assert_eq!(app.view, View::Items);
+
+        app.on_key(key(KeyCode::Esc));
+        assert_eq!(app.view, View::Brains);
+
+        let other = app
+            .brains
+            .iter()
+            .position(|brain| brain.slug == "otro")
+            .unwrap();
+        while app.brain_index < other {
+            app.on_key(key(KeyCode::Down));
+        }
+        app.on_key(key(KeyCode::Enter));
+        assert_eq!(app.view, View::Items);
+        assert_eq!(app.selected_brain().unwrap().slug, "otro");
+        assert_eq!(app.items.len(), 1);
     }
 
     #[test]

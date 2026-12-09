@@ -321,7 +321,8 @@ fn pi_and_opencode_modules_and_skills() {
 
     install("opencode", &opts, &data).unwrap();
     let source = fs::read_to_string(root.join(".opencode/plugins/brain.js")).unwrap();
-    assert!(source.contains("experimental.chat.system.transform"));
+    assert!(source.contains("ctx.session.hook(\"context\""));
+    assert!(source.contains("id: \"brain\""));
     assert!(root.join(".opencode/skills/brain-cerrar/SKILL.md").exists());
     assert!(
         detect(&root, &env, &data)
