@@ -125,14 +125,23 @@ fn dry_run_and_toml_and_opencode() {
     assert_eq!(opencode["mcp"]["brain"]["type"], "local");
     assert_eq!(opencode["mcp"]["brain"]["enabled"], true);
 
+    let original = json!({"mcpServers": {"other": {"command": "x"}}});
+    fs::write(
+        root.join(".mcp.json"),
+        serde_json::to_string_pretty(&original).unwrap(),
+    )
+    .unwrap();
     install("copilot", &options(&root, false, false), &data).unwrap();
     let copilot: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(root.join(".github/mcp.json")).unwrap()).unwrap();
-    assert_eq!(copilot["mcpServers"]["brain"]["type"], "local");
+        serde_json::from_str(&fs::read_to_string(root.join(".mcp.json")).unwrap()).unwrap();
+    assert_eq!(copilot["mcpServers"]["other"]["command"], "x");
+    assert_eq!(copilot["mcpServers"]["brain"]["type"], "stdio");
     assert_eq!(copilot["mcpServers"]["brain"]["tools"][0], "*");
     assert_eq!(copilot["mcpServers"]["brain"]["args"][2], "mcp");
     uninstall("copilot", &root, &data).unwrap();
-    assert!(!root.join(".github/mcp.json").exists());
+    let restored: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(root.join(".mcp.json")).unwrap()).unwrap();
+    assert_eq!(restored, original);
 
     let generic = install("generic", &options(&root, false, false), &data).unwrap();
     assert!(generic.snippet.unwrap().contains("\"mcpServers\""));
@@ -288,7 +297,7 @@ fn copilot_project_hooks_and_skills() {
     uninstall("copilot", &root, &data).unwrap();
     assert!(!root.join(".github/hooks/brain.json").exists());
     assert!(!root.join(".github/skills/brain-retomar").exists());
-    assert!(!root.join(".github/mcp.json").exists());
+    assert!(!root.join(".mcp.json").exists());
 }
 
 #[test]

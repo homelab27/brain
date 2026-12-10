@@ -22,7 +22,7 @@ Aliases: `claude` → `claude-code`, `qwen` → `qwen-code`, `coder` → `qoder`
 | `qoder` | `.qoder/mcp.json` | `.qoder/settings.json` | `~/.agents/skills` | proyecto | `coder` |
 | `codex` | `CODEX_HOME/config.toml` | `CODEX_HOME/hooks.json` | `CODEX_HOME/skills` | global | — |
 | `opencode` | `opencode.json` | `.opencode/plugins/brain.js` | `.opencode/skills` | proyecto | — |
-| `copilot` | `.github/mcp.json` | `.github/hooks/brain.json` | `.github/skills` | proyecto | `github-copilot` |
+| `copilot` | `.mcp.json` | `.github/hooks/brain.json` | `.github/skills` | proyecto | `github-copilot` |
 | `pi` | `.pi/mcp.json` | `.pi/extensions/brain.js` | `.pi/skills` | proyecto | `pi-agent` |
 | `dsh` | `DSH_HOME/profiles/<perfil>/cordis.patch.yml` | — | `DSH_HOME/skills` | global | `deepseek` |
 | `gemini-cli` | `.gemini/settings.json` | — | — | proyecto | `gemini` |
@@ -100,18 +100,18 @@ brain agents install copilot . --brain brain --instructions --hooks --skills --d
 brain agents install copilot . --brain brain --instructions --hooks --skills
 ```
 
-- MCP: `.github/mcp.json`.
+- MCP: `.mcp.json` del workspace.
 - Hooks: `.github/hooks/brain.json` con `version: 1` y `hooks.sessionStart` (formato nativo de Copilot). El comando usa `agents hook start --format copilot` y devuelve `{"additionalContext": ...}`.
 - Skills: `.github/skills/`. Copilot también descubre `~/.copilot/skills`, `~/.claude/skills`, `.claude/skills` y directorios de `skill_directories`, pero Agent Bridge solo escribe y desinstala lo suyo.
 - Limitación verificada: en 0.0.372 el binario carga y ejecuta `sessionStart` pero descarta su salida; el contrato instalado (`additionalContext`) es el documentado por GitHub y surtirá efecto en versiones que lo consuman. El cierre de sesión se apoya en la skill `brain-cerrar` y el bloque de `AGENTS.md`.
 
-Escribe `.github/mcp.json` (formato propio de Copilot CLI, que no lee `.vscode/mcp.json`):
+Escribe `.mcp.json` en la raíz del workspace (Copilot CLI no lee `.vscode/mcp.json`), conservando los servidores que ya existan:
 
 ```json
 {
   "mcpServers": {
     "brain": {
-      "type": "local",
+      "type": "stdio",
       "command": "/Users/TU_USUARIO/.local/bin/brain",
       "args": ["--brain", "brain", "mcp"],
       "tools": ["*"]
@@ -120,7 +120,8 @@ Escribe `.github/mcp.json` (formato propio de Copilot CLI, que no lee `.vscode/m
 }
 ```
 
-- También acepta `.mcp.json` en la raíz o en directorios intermedios; usamos `.github/mcp.json` para no chocar con Claude Code.
+- Copilot CLI también acepta `.github/mcp.json`, pero `.mcp.json` tiene prioridad y es el que usa Agent Bridge.
+- `.mcp.json` lo comparte con Claude Code; por eso el tipo es `stdio` y no `local`.
 - Copilot carga la configuración de proyecto solo tras confiar en la carpeta; en modo prompt puede requerir `GITHUB_COPILOT_PROMPT_MODE_WORKSPACE_MCP=true`.
 - Alternativa global gestionada por Copilot (no por Agent Bridge):
   ```bash

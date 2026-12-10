@@ -167,7 +167,7 @@ pub const HARNESSES: &[Harness] = &[
         id: "copilot",
         label: "GitHub Copilot CLI",
         aliases: &["github-copilot"],
-        target: Some(".github/mcp.json"),
+        target: Some(".mcp.json"),
         scope: Scope::Project,
         format: Format::CopilotJson,
         hooks: Some(HookSupport {
@@ -179,7 +179,7 @@ pub const HARNESSES: &[Harness] = &[
             project: Some(".github/skills"),
             global: Some(".copilot/skills"),
         }),
-        notes: "MCP en .github/mcp.json; hooks y skills por workspace o globales.",
+        notes: "MCP en .mcp.json del workspace; hooks y skills por workspace o globales.",
     },
     Harness {
         id: "pi",

@@ -93,6 +93,7 @@ pub fn write_json_mcp_servers(target: &Path, brain: &str, binary: &Path) -> Resu
 }
 
 pub fn write_copilot(target: &Path, brain: &str, binary: &Path) -> Result<()> {
+    // Copilot comparte .mcp.json con Claude Code: usa "stdio", que ambos aceptan.
     let mut value = read_json_object(target)?;
     let servers = value
         .as_object_mut()
@@ -105,7 +106,7 @@ pub fn write_copilot(target: &Path, brain: &str, binary: &Path) -> Result<()> {
     servers.insert(
         "brain".to_string(),
         json!({
-            "type": "local",
+            "type": "stdio",
             "command": binary.to_string_lossy(),
             "args": ["--brain", brain, "mcp"],
             "tools": ["*"]
