@@ -285,7 +285,14 @@ enum Command {
         command: commands::ContextCommand,
     },
     /// Abre la interfaz de terminal
-    Tui,
+    Tui {
+        /// Tema: auto, light o dark
+        #[arg(long, default_value = "auto")]
+        theme: String,
+        /// Deshabilita las acciones de escritura
+        #[arg(long)]
+        read_only: bool,
+    },
     /// Sirve la API local en loopback
     Serve {
         #[arg(long, default_value = "127.0.0.1:8787")]
@@ -635,8 +642,13 @@ fn main() -> anyhow::Result<()> {
             let brain = require_brain(&brain_key)?;
             commands::run_context(&storage, &brain, command)?;
         }
-        Command::Tui => {
-            brain_tui::run(storage, brain_key.as_deref())?;
+        Command::Tui { theme, read_only } => {
+            let preference = brain_tui::ThemePreference::parse(&theme)
+                .ok_or_else(|| anyhow::anyhow!("tema inválido: '{theme}' (auto|light|dark)"))?;
+            brain_tui::run(
+                storage,
+                brain_tui::TuiOptions::new(brain_key.clone(), preference, read_only),
+            )?;
         }
         Command::Serve { addr, token } => {
             commands::serve(

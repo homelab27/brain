@@ -263,9 +263,24 @@ Herramientas principales: `brain_list`, `brain_search`, `brain_get`, `brain_reme
 
 ```bash
 brain tui
+brain tui --theme light
+brain tui --read-only
 ```
 
-Teclas: `↑↓` mover, `Enter` abrir, `/` buscar, `s` sesiones, `r` recargar, `Esc` atrás, `q` salir.
+La cabecera muestra la versión, el schema, el brain activo y el estado de la base de datos. La paleta sigue `DESIGN.md` y alterna claro/oscuro con `t`; `--theme auto|light|dark` fija el modo y `BRAIN_TUI_THEME` sirve de preferencia para `auto`. Con `NO_COLOR` o `TERM=dumb` la interfaz degrada a monocromo.
+
+Vistas: `1` conocimiento, `2` búsqueda, `3` sesiones, `4` salud. En conocimiento hay lista y detalle con pestañas `Contenido`, `Relaciones`, `Revisiones` y `Metadatos`.
+
+Teclas principales:
+
+- `j/k` o `↑↓` mover; `g/G` inicio/fin; `Ctrl+d/u` media página.
+- `Enter` abrir detalle; `Esc` volver a la lista; `Tab` cambia el foco.
+- `j/k` en el detalle hace scroll; `h/l` desplaza en horizontal; `[`/`]` cambia de pestaña.
+- `/` busca; escribe y pulsa `Enter` (debounce de 180 ms); `F` filtra por tipo; `s` filtra por estado; `A` muestra archivados.
+- `c` captura, `e` edita, `T` etiqueta y `a` archiva con confirmación. `Ctrl+T` cambia el tipo de captura. Las escrituras envían `expected_revision` y un conflicto se muestra como error.
+- `D` ejecuta doctor; `R` recarga; `t` cambia el tema; `Ctrl+K` o `:` abre la paleta de comandos; `?` muestra la ayuda; `q` sale.
+
+El contenido Markdown se renderiza con headings, listas, citas, tablas, enlaces y bloques de código con resaltado de sintaxis. El borrado de items o brains no está disponible en la TUI; usa el CLI.
 
 ## 15. API local
 
@@ -342,7 +357,7 @@ CI ejecuta además el build del frontend del escritorio y `cargo check` del shel
 
 ## 19. Limitaciones conocidas
 
-- La TUI tiene pruebas de lógica, pero no una sesión interactiva automatizada.
+- La TUI tiene pruebas de lógica, parser markdown y render con `TestBackend`, pero no una sesión interactiva automatizada.
 - El shell Tauri no se lanzó localmente con Rust 1.91; CI lo compila con stable.
 - Los proveedores LLM/embeddings se probaron con servidores compatibles simulados, no con cuentas reales.
 - Las rutas de configuración de Qoder/Qwen/Codex pueden variar por versión; verifica con `brain agents detect`.

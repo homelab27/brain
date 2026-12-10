@@ -86,3 +86,33 @@ Sin texto degradado, sin glass decorativo, sin tarjetas anidadas, sin métricas 
 ## Superficie
 
 Modo Operate. La vista principal es conocimiento y el Context Playground. La firma es la jerarquía de Context Pack: restricciones visibles primero, presupuesto explícito y decisiones auditables.
+
+## Apéndice: TUI terminal
+
+La TUI aplica la misma dirección con los medios de un terminal:
+
+| Rol | Oscuro | Claro |
+|---|---|---|
+| Fondo | `#1c1c1e` | `#f5f5f7` |
+| Superficie | `#242426` | `#ffffff` |
+| Superficie alterna | `#2c2c2e` | `#ececef` |
+| Borde | `#3a3a3c` | `#d1d1d6` |
+| Texto | `#f5f5f7` | `#1d1d1f` |
+| Secundario | `#a1a1a6` | `#6e6e73` |
+| Acento | `#0a84ff` | `#0a84ff` |
+| Éxito | `#32d74b` | `#248a3d` |
+| Aviso | `#ffb340` | `#a35200` |
+| Peligro | `#ff6961` | `#d70015` |
+| Información | `#64d2ff` | `#0071a4` |
+
+Reglas:
+
+- Detección automática con preferencia manual (`t` alterna). Sin truecolor, cada color se aproxima al cubo de 256; con `NO_COLOR` o `TERM=dumb` solo se usan modificadores.
+- El fondo global se deja en `Reset`; las superficies y acentos se pintan por panel.
+- La selección usa una barra `▍` y tinte de acento, nunca solo color.
+- La cabecera muestra versión, schema, brain y estado de la base de datos. Las pestañas activas llevan acento y subrayado.
+- Los badges de tipo y estado llevan texto además de color.
+- El detalle fija título, metadatos, tags, resumen y pestañas; solo el contenido hace scroll.
+- Markdown: headings con jerarquía, listas y citas con prefijos tipográficos, tablas alineadas, enlaces subrayados y código con resaltado de sintaxis.
+- Sin emojis. Se permiten trazos `─ │ ▍ • ▸` y bullets tipográficos.
+
