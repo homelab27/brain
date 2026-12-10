@@ -267,16 +267,18 @@ brain tui --theme light
 brain tui --read-only
 ```
 
-La cabecera muestra la versión, el schema, el brain activo y el estado de la base de datos. La paleta sigue `DESIGN.md` y alterna claro/oscuro con `t`; `--theme auto|light|dark` fija el modo y `BRAIN_TUI_THEME` sirve de preferencia para `auto`. Con `NO_COLOR` o `TERM=dumb` la interfaz degrada a monocromo.
+La TUI abre directamente en el buscador: escribe una consulta y pulsa `Enter`. La cabecera del buscador muestra la versión, el schema, el brain activo y los filtros. Al salir de una búsqueda, `Esc` vuelve al prompt y, si está vacío, cierra la aplicación.
 
-Vistas: `1` conocimiento, `2` búsqueda, `3` sesiones, `4` salud. En conocimiento hay lista y detalle con pestañas `Contenido`, `Relaciones`, `Revisiones` y `Metadatos`.
+La paleta sigue `DESIGN.md` y alterna claro/oscuro con `t`; `--theme auto|light|dark` fija el modo y `BRAIN_TUI_THEME` sirve de preferencia para `auto`. Con `NO_COLOR` o `TERM=dumb` la interfaz degrada a monocromo.
+
+Vistas: `2` buscador, `1` conocimiento, `3` sesiones, `4` salud. En conocimiento hay lista y detalle con pestañas `Contenido`, `Relaciones`, `Revisiones` y `Metadatos`. En la búsqueda, `Enter` abre el detalle en un popup sobre la tabla de resultados.
 
 Teclas principales:
 
 - `j/k` o `↑↓` mover; `g/G` inicio/fin; `Ctrl+d/u` media página.
-- `Enter` abrir detalle; `Esc` volver a la lista; `Tab` cambia el foco.
-- `j/k` en el detalle hace scroll; `h/l` desplaza en horizontal; `[`/`]` cambia de pestaña.
-- `/` busca; escribe y pulsa `Enter` (debounce de 180 ms); `F` filtra por tipo; `s` filtra por estado; `A` muestra archivados.
+- `Enter` abrir detalle; `Esc` volver al prompt o a la lista; `Tab` cambia el foco.
+- En el detalle, `j/k` hace scroll; `h/l` desplaza en horizontal; `[`/`]` cambia de pestaña.
+- Buscador: escribe y pulsa `Enter`; `n` inicia una búsqueda nueva; `F` filtra por tipo; `s` filtra por estado; `A` muestra archivados.
 - `c` captura, `e` edita, `T` etiqueta y `a` archiva con confirmación. `Ctrl+T` cambia el tipo de captura. Las escrituras envían `expected_revision` y un conflicto se muestra como error.
 - `D` ejecuta doctor; `R` recarga; `t` cambia el tema; `Ctrl+K` o `:` abre la paleta de comandos; `?` muestra la ayuda; `q` sale.
 

@@ -10,6 +10,10 @@ La TUI nació como un único fichero con vistas planas, colores inline y detalle
 
 ## Decisiones
 
+### Búsqueda como pantalla principal
+
+La TUI abre en un prompt de búsqueda centrado, inspirado en las herramientas de búsqueda de terminal: título, input redondeado con acento, filtros y atajos. Al pulsar `Enter` se muestra una tabla de resultados a ancho completo; `Enter` sobre un resultado abre el detalle en un popup. El conocimiento navegable, las sesiones y la salud quedan como secciones secundarias (`1`, `3`, `4`). Escribir siempre funciona porque el prompt arranca enfocado y cualquier acceso al buscador lo vuelve a enfocar.
+
 ### Módulos y estado separado
 
 `brain-tui` se divide en `app`, `event`, `keymap`, `markdown`, `theme`, `views`, `worker` y `widgets` (estos dos últimos agrupados en `views` y utilidades cuando el alcance es pequeño). `App` no posee `Storage`: envía `Cmd` y recibe `AppEvent`. Esto permite probar el reducer y el render sin base de datos.

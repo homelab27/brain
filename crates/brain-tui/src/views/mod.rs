@@ -6,7 +6,10 @@ use ratatui::{
     layout::{Alignment, Constraint, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, List, ListItem, ListState, Paragraph, Wrap},
+    widgets::{
+        Block, BorderType, Borders, Cell, Clear, List, ListItem, ListState, Paragraph, Row, Table,
+        TableState, Wrap,
+    },
 };
 
 use crate::app::{App, DetailTab, Focus, FormState, Overlay, Section, ToastKind};
@@ -33,6 +36,12 @@ pub fn render(app: &mut App, frame: &mut Frame) {
         return;
     }
 
+    if app.section == Section::Search && app.search_input {
+        render_search_prompt(app, frame, area, &theme);
+        render_overlay(app, frame, area, &theme);
+        return;
+    }
+
     let chunks = Layout::vertical([
         Constraint::Length(3),
         Constraint::Min(0),
@@ -42,13 +51,129 @@ pub fn render(app: &mut App, frame: &mut Frame) {
 
     render_header(app, frame, chunks[0], &theme);
 
-    let sidebar_width = (area.width as f32 * 0.24).clamp(18.0, 32.0) as u16;
-    let body = Layout::horizontal([Constraint::Length(sidebar_width), Constraint::Min(30)])
-        .split(chunks[1]);
-    render_sidebar(app, frame, body[0], &theme);
-    render_main(app, frame, body[1], &theme);
+    if app.section == Section::Search {
+        render_search(app, frame, chunks[1], &theme);
+    } else {
+        let sidebar_width = (area.width as f32 * 0.24).clamp(18.0, 32.0) as u16;
+        let body = Layout::horizontal([Constraint::Length(sidebar_width), Constraint::Min(30)])
+            .split(chunks[1]);
+        render_sidebar(app, frame, body[0], &theme);
+        render_main(app, frame, body[1], &theme);
+    }
     render_footer(app, frame, chunks[2], &theme);
     render_overlay(app, frame, area, &theme);
+}
+
+fn render_search_prompt(app: &App, frame: &mut Frame, area: Rect, theme: &Theme) {
+    let vertical = Layout::vertical([
+        Constraint::Percentage(28),
+        Constraint::Min(9),
+        Constraint::Percentage(28),
+    ])
+    .split(area);
+    let horizontal = Layout::horizontal([
+        Constraint::Percentage(12),
+        Constraint::Min(40),
+        Constraint::Percentage(12),
+    ])
+    .split(vertical[1]);
+    let box_area = horizontal[1];
+
+    let chunks = Layout::vertical([
+        Constraint::Length(2),
+        Constraint::Length(1),
+        Constraint::Length(3),
+        Constraint::Length(1),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .split(box_area);
+
+    let title = Paragraph::new(Line::from(vec![
+        Span::styled("Brain", theme.accent_style()),
+        Span::styled(
+            format!("  v{}  ", app.app_version),
+            Style::default().fg(theme.muted),
+        ),
+        Span::styled(
+            format!("schema {}", app.schema_version),
+            Style::default().fg(theme.faint),
+        ),
+    ]))
+    .alignment(Alignment::Center);
+    frame.render_widget(title, chunks[0]);
+
+    let brain = app.active_brain.as_deref().unwrap_or("sin brain");
+    let subtitle = if app.brains.is_empty() {
+        "No hay brains. Crea uno con: brain create <nombre>".to_string()
+    } else {
+        format!("Busca en {brain}  ·  {} items", app.items.len())
+    };
+    let subtitle = Paragraph::new(Span::styled(
+        subtitle,
+        if app.brains.is_empty() {
+            theme.warning_style()
+        } else {
+            theme.muted_style()
+        },
+    ))
+    .alignment(Alignment::Center);
+    frame.render_widget(subtitle, chunks[1]);
+
+    let empty = app.search_query.is_empty();
+    let text = if empty {
+        Line::from(Span::styled(
+            "  Busca conocimiento, decisiones, memoria…",
+            theme.faint_style(),
+        ))
+    } else {
+        Line::from(Span::styled(
+            format!("  {}", app.search_query),
+            theme.text_style(),
+        ))
+    };
+    let input = Paragraph::new(text).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::default().fg(theme.accent))
+            .title(Span::styled(" Buscar ", theme.accent_style())),
+    );
+    frame.render_widget(input, chunks[2]);
+    let cursor_x = chunks[2].x + 2 + app.search_query.chars().count() as u16;
+    let cursor_x = cursor_x.min(chunks[2].x + chunks[2].width.saturating_sub(2));
+    frame.set_cursor_position((cursor_x, chunks[2].y + 1));
+
+    let filter = Paragraph::new(Line::from(vec![
+        Span::styled("filtros  ", theme.faint_style()),
+        Span::styled(app.filter.summary(), theme.muted_style()),
+    ]))
+    .alignment(Alignment::Center);
+    frame.render_widget(filter, chunks[3]);
+
+    let hints = Paragraph::new(Line::from(vec![
+        key_span("Enter", theme),
+        label_span(" buscar   ", theme),
+        key_span("Esc", theme),
+        label_span(" salir   ", theme),
+        key_span("Ctrl+K", theme),
+        label_span(" comandos", theme),
+    ]))
+    .alignment(Alignment::Center);
+    frame.render_widget(hints, chunks[4]);
+}
+
+fn key_span(text: &'static str, theme: &Theme) -> Span<'static> {
+    Span::styled(
+        format!(" {text} "),
+        Style::default()
+            .fg(theme.accent)
+            .add_modifier(Modifier::BOLD),
+    )
+}
+
+fn label_span(text: &'static str, theme: &Theme) -> Span<'static> {
+    Span::styled(text, theme.faint_style())
 }
 
 fn render_header(app: &App, frame: &mut Frame, area: Rect, theme: &Theme) {
@@ -398,53 +523,102 @@ fn render_detail(app: &mut App, frame: &mut Frame, area: Rect, theme: &Theme) {
 }
 
 fn render_search(app: &mut App, frame: &mut Frame, area: Rect, theme: &Theme) {
-    let input_height = 3;
-    let chunks =
-        Layout::vertical([Constraint::Length(input_height), Constraint::Min(0)]).split(area);
-    let input_style = if app.search_input {
-        Style::default().fg(theme.text).bg(theme.surface_alt)
-    } else {
-        theme.text_style()
-    };
-    let cursor = if app.search_input { "▏" } else { "" };
-    let input = Paragraph::new(format!("  /  {}{cursor}", app.search_query))
-        .style(input_style)
-        .block(panel("Buscar", app.search_input, theme));
-    frame.render_widget(input, chunks[0]);
-
-    let body =
-        Layout::horizontal([Constraint::Percentage(45), Constraint::Min(30)]).split(chunks[1]);
     let focused = app.focus == Focus::List;
-    let results = app
+    if app.search_results.is_empty() {
+        let lines = vec![
+            Line::from(Span::styled(
+                format!("Sin resultados para «{}»", app.search_query.trim()),
+                theme.text_style().add_modifier(Modifier::BOLD),
+            )),
+            Line::default(),
+            Line::from(Span::styled(
+                "Esc edita la consulta · n nueva búsqueda · F filtra por tipo · A archivados",
+                theme.muted_style(),
+            )),
+        ];
+        frame.render_widget(
+            Paragraph::new(lines)
+                .alignment(Alignment::Center)
+                .block(panel("Resultados", focused, theme)),
+            area,
+        );
+        return;
+    }
+
+    let rows = app
         .search_results
         .iter()
         .map(|hit| {
-            ListItem::new(vec![
-                Line::from(vec![
-                    Span::styled(
-                        hit.title.clone(),
-                        Style::default().add_modifier(Modifier::BOLD),
-                    ),
-                    Span::raw("  "),
-                    Span::styled(hit.kind.as_str(), Style::default()),
-                    Span::raw("  "),
-                    Span::styled(format!("{:.2}", hit.score), Style::default()),
-                ]),
-                Line::from(Span::styled(hit.snippet.clone(), Style::default())),
+            Row::new(vec![
+                Cell::from(format!("{:.2}", hit.score)).style(theme.muted_style()),
+                Cell::from(hit.kind.as_str()).style(theme.kind_style(hit.kind)),
+                Cell::from(hit.title.clone())
+                    .style(theme.text_style().add_modifier(Modifier::BOLD)),
+                Cell::from(hit.snippet.clone()).style(theme.faint_style()),
             ])
         })
         .collect::<Vec<_>>();
-    let title = format!("Resultados · {}", app.search_results.len());
-    let list = List::new(results)
-        .block(panel(&title, focused, theme))
-        .highlight_style(theme.selected_style())
-        .highlight_symbol("▍ ");
-    let mut state = ListState::default();
-    if !app.search_results.is_empty() {
-        state.select(Some(app.search_index.min(app.search_results.len() - 1)));
+    let header = Row::new(vec!["Score", "Tipo", "Título", "Fragmento"]).style(
+        Style::default()
+            .fg(theme.muted)
+            .add_modifier(Modifier::BOLD),
+    );
+    let title = format!(
+        "Resultados · {} · {} · {}",
+        app.search_query.trim(),
+        app.search_results.len(),
+        app.filter.summary()
+    );
+    let table = Table::new(
+        rows,
+        [
+            Constraint::Length(7),
+            Constraint::Length(12),
+            Constraint::Fill(2),
+            Constraint::Fill(3),
+        ],
+    )
+    .header(header)
+    .block(panel(&title, focused, theme))
+    .row_highlight_style(theme.selected_style())
+    .highlight_symbol("▍ ")
+    .column_spacing(1);
+    let mut state = TableState::default();
+    state.select(Some(
+        app.search_index
+            .min(app.search_results.len().saturating_sub(1)),
+    ));
+    frame.render_stateful_widget(table, area, &mut state);
+
+    let selected_id = app
+        .search_results
+        .get(app.search_index)
+        .map(|hit| hit.id.clone());
+    let matches_selection = match (&selected_id, &app.detail) {
+        (Some(id), Some(detail)) => detail.item.id == *id,
+        _ => false,
+    };
+    if app.focus == Focus::Detail && matches_selection {
+        let popup_area = centered(area, 88, 86);
+        frame.render_widget(Clear, popup_area);
+        render_detail(app, frame, popup_area, theme);
     }
-    frame.render_stateful_widget(list, body[0], &mut state);
-    render_detail(app, frame, body[1], theme);
+}
+
+fn centered(area: Rect, percent_x: u16, percent_y: u16) -> Rect {
+    let vertical = Layout::vertical([
+        Constraint::Percentage((100 - percent_y) / 2),
+        Constraint::Percentage(percent_y),
+        Constraint::Percentage((100 - percent_y) / 2),
+    ])
+    .split(area);
+    let horizontal = Layout::horizontal([
+        Constraint::Percentage((100 - percent_x) / 2),
+        Constraint::Percentage(percent_x),
+        Constraint::Percentage((100 - percent_x) / 2),
+    ])
+    .split(vertical[1]);
+    horizontal[1]
 }
 
 fn render_sessions(app: &mut App, frame: &mut Frame, area: Rect, theme: &Theme) {
@@ -655,7 +829,7 @@ fn render_footer(app: &App, frame: &mut Frame, area: Rect, theme: &Theme) {
         (Section::Search, _) if app.search_input => {
             "escribe · Enter buscar · Esc salir · F filtro · A archivados"
         }
-        (Section::Search, _) => "j/k mover · Enter abrir · / editar consulta · R repetir",
+        (Section::Search, _) => "j/k mover · Enter abrir · / o Esc editar · n nueva · q salir",
         (Section::Sessions, _) => "j/k mover · Enter abrir · R recargar · 1 conocimiento",
         (Section::Health, _) => "D ejecutar doctor · R recargar · 1 conocimiento",
     };
@@ -895,6 +1069,8 @@ mod tests {
     #[test]
     fn renders_version_schema_and_sections() {
         let mut app = app();
+        app.section = Section::Items;
+        app.search_input = false;
         let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
         terminal.draw(|frame| render(&mut app, frame)).unwrap();
         let text = buffer_text(&terminal);
@@ -903,6 +1079,17 @@ mod tests {
         assert!(text.contains("Conocimiento"));
         assert!(text.contains("Buscar"));
         assert!(text.contains("Salud"));
+    }
+
+    #[test]
+    fn renders_search_prompt_first() {
+        let mut app = app();
+        let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+        terminal.draw(|frame| render(&mut app, frame)).unwrap();
+        let text = buffer_text(&terminal);
+        assert!(text.contains("Busca conocimiento"));
+        assert!(text.contains(env!("CARGO_PKG_VERSION")));
+        assert!(text.contains("Enter"));
     }
 
     #[test]

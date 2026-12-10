@@ -1,7 +1,6 @@
 //! Estado y reducer de la TUI.
 
 use std::sync::mpsc::{Receiver, Sender};
-use std::time::{Duration, Instant};
 
 use brain_core::{
     Brain, DoctorReport, ItemStatus, KnowledgeItem, KnowledgeRelation, KnowledgeRevision,
@@ -315,8 +314,6 @@ pub struct App {
     detail_generation: u64,
     sessions_generation: u64,
     doctor_generation: u64,
-    last_edit: Option<Instant>,
-    searched_query: Option<String>,
 }
 
 impl App {
@@ -340,12 +337,12 @@ impl App {
             active_brain: None,
             items: Vec::new(),
             item_index: 0,
-            section: Section::Items,
+            section: Section::Search,
             focus: Focus::List,
             overlay: Overlay::None,
             detail: None,
             search_query: String::new(),
-            search_input: false,
+            search_input: true,
             search_results: Vec::new(),
             search_index: 0,
             filter: ItemFilter::default(),
@@ -363,8 +360,6 @@ impl App {
             detail_generation: 0,
             sessions_generation: 0,
             doctor_generation: 0,
-            last_edit: None,
-            searched_query: None,
         };
         app.send(Cmd::Bootstrap { default_brain });
         app
@@ -379,14 +374,7 @@ impl App {
         self.dirty = true;
     }
 
-    pub fn tick(&mut self) {
-        if let Some(last) = self.last_edit
-            && last.elapsed() >= Duration::from_millis(180)
-            && self.searched_query.as_deref() != Some(self.search_query.trim())
-        {
-            self.run_search();
-        }
-    }
+    pub fn tick(&mut self) {}
 
     pub fn update(&mut self, event: AppEvent) {
         match event {
@@ -450,7 +438,6 @@ impl App {
                 self.busy = false;
                 self.search_results = hits;
                 self.search_index = 0;
-                self.searched_query = Some(self.search_query.trim().to_string());
                 self.toast(
                     format!("{} resultados", self.search_results.len()),
                     ToastKind::Info,
@@ -652,7 +639,11 @@ impl App {
         if self.search_input {
             match key.code {
                 KeyCode::Esc => {
-                    self.search_input = false;
+                    if self.search_query.trim().is_empty() && self.search_results.is_empty() {
+                        self.should_quit = true;
+                    } else {
+                        self.search_input = false;
+                    }
                 }
                 KeyCode::Enter => {
                     self.search_input = false;
@@ -660,11 +651,18 @@ impl App {
                 }
                 KeyCode::Backspace => {
                     self.search_query.pop();
-                    self.last_edit = Some(Instant::now());
+                }
+                KeyCode::Char('k') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.overlay = Overlay::Palette(PaletteState {
+                        query: String::new(),
+                        index: 0,
+                    });
+                }
+                KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                    self.should_quit = true;
                 }
                 KeyCode::Char(ch) if !key.modifiers.contains(KeyModifiers::CONTROL) => {
                     self.search_query.push(ch);
-                    self.last_edit = Some(Instant::now());
                 }
                 _ => {}
             }
@@ -708,7 +706,11 @@ impl App {
             KeyCode::Tab => self.cycle_focus(false),
             KeyCode::BackTab => self.cycle_focus(true),
             KeyCode::Esc => {
-                if self.focus != Focus::List {
+                if self.focus == Focus::Detail {
+                    self.focus = Focus::List;
+                } else if self.section == Section::Search {
+                    self.search_input = true;
+                } else if self.focus != Focus::List {
                     self.focus = Focus::List;
                 }
             }
@@ -732,6 +734,12 @@ impl App {
             }
             KeyCode::Char('[') => self.change_tab(false),
             KeyCode::Char(']') => self.change_tab(true),
+            KeyCode::Char('n') if self.section == Section::Search => {
+                self.search_query.clear();
+                self.search_results.clear();
+                self.search_index = 0;
+                self.search_input = true;
+            }
             KeyCode::Char('n') => self.move_selection(1),
             KeyCode::Char('N') => self.move_selection(-1),
             KeyCode::Enter => self.on_enter(),
@@ -773,6 +781,7 @@ impl App {
     fn switch_section(&mut self, section: Section) {
         self.section = section;
         self.focus = Focus::List;
+        self.search_input = section == Section::Search;
         match section {
             Section::Sessions if self.sessions.is_empty() => self.load_sessions(),
             Section::Health if self.health.is_none() => self.load_doctor(),
@@ -1058,7 +1067,8 @@ impl App {
         let query = self.search_query.trim().to_string();
         if query.is_empty() {
             self.search_results.clear();
-            self.searched_query = None;
+            self.search_input = true;
+            self.toast("Escribe una consulta y pulsa Enter", ToastKind::Warning);
             return;
         }
         self.search_generation = self.search_generation.wrapping_add(1);
@@ -1446,9 +1456,10 @@ mod tests {
     }
 
     #[test]
-    fn starts_in_items_with_bootstrap_pending() {
+    fn starts_in_search_prompt() {
         let app = app();
-        assert_eq!(app.section, Section::Items);
+        assert_eq!(app.section, Section::Search);
+        assert!(app.search_input);
         assert_eq!(app.focus, Focus::List);
         assert_eq!(app.app_version, env!("CARGO_PKG_VERSION"));
         assert_eq!(app.schema_version, brain_core::SCHEMA_VERSION);
@@ -1458,6 +1469,8 @@ mod tests {
     fn read_only_blocks_capture_until_cleared() {
         let (tx, rx) = channels();
         let mut app = App::new(tx, rx, Theme::resolve(ThemePreference::Dark), true, None);
+        app.section = Section::Items;
+        app.search_input = false;
         app.on_key(KeyEvent::from(KeyCode::Char('c')));
         assert!(matches!(app.overlay, Overlay::None));
         assert!(app.toast.0.contains("solo lectura"));
@@ -1466,9 +1479,39 @@ mod tests {
     #[test]
     fn theme_toggle_changes_theme() {
         let mut app = app();
+        app.search_input = false;
         let before = app.theme.dark;
         app.on_key(KeyEvent::from(KeyCode::Char('t')));
         assert_ne!(before, app.theme.dark);
+    }
+
+    #[test]
+    fn search_prompt_accepts_typing_and_enter() {
+        let (cmd_tx, cmd_rx) = channel::<Cmd>();
+        let (_event_tx, event_rx) = channel::<AppEvent>();
+        let mut app = App::new(
+            cmd_tx,
+            event_rx,
+            Theme::resolve(ThemePreference::Dark),
+            false,
+            Some("demo".into()),
+        );
+        app.active_brain = Some("demo".into());
+        for ch in "rust".chars() {
+            app.on_key(KeyEvent::from(KeyCode::Char(ch)));
+        }
+        assert_eq!(app.search_query, "rust");
+        assert!(app.search_input);
+        app.on_key(KeyEvent::from(KeyCode::Enter));
+        assert!(!app.search_input);
+        let mut searched = false;
+        while let Ok(cmd) = cmd_rx.try_recv() {
+            if let Cmd::Search { query, .. } = cmd {
+                assert_eq!(query, "rust");
+                searched = true;
+            }
+        }
+        assert!(searched);
     }
 
     #[test]
@@ -1524,6 +1567,8 @@ mod tests {
         let detail = app.detail.as_ref().expect("detalle cargado");
         assert_eq!(detail.item.title, "Guía de prueba");
 
+        app.search_input = false;
+        app.section = Section::Items;
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
         terminal.draw(|frame| app.render(frame)).unwrap();
