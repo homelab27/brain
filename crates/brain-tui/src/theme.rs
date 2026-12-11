@@ -64,6 +64,7 @@ pub struct Theme {
     pub faint: Color,
     pub accent: Color,
     pub accent_bg: Color,
+    pub frame: Color,
     pub success: Color,
     pub warning: Color,
     pub danger: Color,
@@ -124,6 +125,7 @@ impl Theme {
             faint: p(0x8e8e93),
             accent: p(0x0a84ff),
             accent_bg: p(0x123456),
+            frame: p(0xffd60a),
             success: p(0x32d74b),
             warning: p(0xffb340),
             danger: p(0xff6961),
@@ -155,6 +157,7 @@ impl Theme {
             faint: p(0x8e8e93),
             accent: p(0x0a84ff),
             accent_bg: p(0xd6e9ff),
+            frame: p(0x8a6d00),
             success: p(0x248a3d),
             warning: p(0xa35200),
             danger: p(0xd70015),
@@ -190,6 +193,19 @@ impl Theme {
 
     pub fn border_style(&self) -> Style {
         Style::default().fg(self.border)
+    }
+
+    pub fn frame_style(&self) -> Style {
+        Style::default().fg(self.frame)
+    }
+
+    pub fn frame_title_style(&self, focused: bool) -> Style {
+        let style = Style::default().fg(self.frame);
+        if focused {
+            style.add_modifier(Modifier::BOLD)
+        } else {
+            style
+        }
     }
 
     pub fn panel_style(&self) -> Style {

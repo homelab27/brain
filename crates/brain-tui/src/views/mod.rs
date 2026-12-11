@@ -124,10 +124,7 @@ fn render_search_prompt(app: &App, frame: &mut Frame, area: Rect, theme: &Theme)
             .map(|line| {
                 let trimmed = line.trim_end();
                 let padded = format!("{trimmed:<logo_width$}");
-                Line::from(Span::styled(
-                    padded,
-                    theme.accent_style().add_modifier(Modifier::BOLD),
-                ))
+                Line::from(Span::styled(padded, theme.frame_title_style(true)))
             })
             .collect::<Vec<_>>();
         lines.push(Line::default());
@@ -186,8 +183,8 @@ fn render_search_prompt(app: &App, frame: &mut Frame, area: Rect, theme: &Theme)
         Block::default()
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
-            .border_style(Style::default().fg(theme.accent))
-            .title(Span::styled(" Buscar ", theme.accent_style())),
+            .border_style(theme.frame_style())
+            .title(Span::styled(" Buscar ", theme.frame_title_style(true))),
     );
     frame.render_widget(input, input_area);
     let cursor_x = input_area.x + 2 + app.search_query.chars().count() as u16;
@@ -232,7 +229,7 @@ fn render_header(app: &App, frame: &mut Frame, area: Rect, theme: &Theme) {
     let brain = app.active_brain.as_deref().unwrap_or("sin brain");
     let db = app.db_path.as_deref().unwrap_or("—");
     let mut line1 = vec![
-        Span::styled("Brain", theme.accent_style()),
+        Span::styled("Brain", theme.frame_title_style(true)),
         Span::styled(
             format!("  v{}  ", app.app_version),
             Style::default().fg(theme.muted).bg(theme.surface_alt),
@@ -1068,21 +1065,12 @@ fn empty_state(_app: &App, frame: &mut Frame, area: Rect, title: &str, hint: &st
 }
 
 fn panel(title: &str, focused: bool, theme: &Theme) -> Block<'static> {
-    let border_style = if focused {
-        Style::default().fg(theme.accent)
-    } else {
-        theme.border_style()
-    };
     Block::default()
         .borders(Borders::ALL)
-        .border_style(border_style)
+        .border_style(theme.frame_style())
         .title(Span::styled(
             format!(" {title} "),
-            if focused {
-                theme.accent_style()
-            } else {
-                theme.muted_style()
-            },
+            theme.frame_title_style(focused),
         ))
         .style(Style::default().bg(theme.surface).fg(theme.text))
 }
