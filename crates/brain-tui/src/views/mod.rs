@@ -64,44 +64,92 @@ pub fn render(app: &mut App, frame: &mut Frame) {
     render_overlay(app, frame, area, &theme);
 }
 
+const BRAIN_LOGO: &[&str] = &[
+    "░████████                       ░██           ",
+    "░██    ░██                                    ",
+    "░██    ░██  ░██░████  ░██████   ░██░████████  ",
+    "░████████   ░███           ░██  ░██░██    ░██ ",
+    "░██     ░██ ░██       ░███████  ░██░██    ░██ ",
+    "░██     ░██ ░██      ░██   ░██  ░██░██    ░██ ",
+    "░█████████  ░██       ░█████░██ ░██░██    ░██ ",
+];
+
 fn render_search_prompt(app: &App, frame: &mut Frame, area: Rect, theme: &Theme) {
+    let logo_width = BRAIN_LOGO
+        .iter()
+        .map(|line| line.trim_end().chars().count())
+        .max()
+        .unwrap_or(0);
+    let horizontal = Layout::horizontal([
+        Constraint::Percentage(10),
+        Constraint::Min(44),
+        Constraint::Percentage(10),
+    ])
+    .split(area);
+    let box_width = horizontal[1].width as usize;
+    let show_logo = box_width >= logo_width + 2 && area.height >= 22;
+
+    let content_height = 7 + if show_logo { 8 } else { 0 };
     let vertical = Layout::vertical([
-        Constraint::Percentage(28),
-        Constraint::Min(9),
-        Constraint::Percentage(28),
+        Constraint::Fill(1),
+        Constraint::Length(content_height),
+        Constraint::Fill(1),
     ])
     .split(area);
     let horizontal = Layout::horizontal([
-        Constraint::Percentage(12),
-        Constraint::Min(40),
-        Constraint::Percentage(12),
+        Constraint::Percentage(10),
+        Constraint::Min(44),
+        Constraint::Percentage(10),
     ])
     .split(vertical[1]);
     let box_area = horizontal[1];
 
-    let chunks = Layout::vertical([
-        Constraint::Length(2),
+    let mut constraints = Vec::new();
+    if show_logo {
+        constraints.push(Constraint::Length(8));
+    }
+    constraints.extend([
+        Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Length(3),
         Constraint::Length(1),
         Constraint::Length(1),
-        Constraint::Length(1),
-    ])
-    .split(box_area);
+    ]);
+    let chunks = Layout::vertical(constraints).split(box_area);
+    let mut index = 0;
+
+    if show_logo {
+        let mut lines = BRAIN_LOGO
+            .iter()
+            .map(|line| {
+                let trimmed = line.trim_end();
+                let padded = format!("{trimmed:<logo_width$}");
+                Line::from(Span::styled(
+                    padded,
+                    theme.accent_style().add_modifier(Modifier::BOLD),
+                ))
+            })
+            .collect::<Vec<_>>();
+        lines.push(Line::default());
+        let logo = Paragraph::new(lines).alignment(Alignment::Center);
+        frame.render_widget(logo, chunks[index]);
+        index += 1;
+    }
 
     let title = Paragraph::new(Line::from(vec![
-        Span::styled("Brain", theme.accent_style()),
         Span::styled(
-            format!("  v{}  ", app.app_version),
+            format!("v{}", app.app_version),
             Style::default().fg(theme.muted),
         ),
+        Span::styled("  ·  ", theme.border_style()),
         Span::styled(
             format!("schema {}", app.schema_version),
             Style::default().fg(theme.faint),
         ),
     ]))
     .alignment(Alignment::Center);
-    frame.render_widget(title, chunks[0]);
+    frame.render_widget(title, chunks[index]);
+    index += 1;
 
     let brain = app.active_brain.as_deref().unwrap_or("sin brain");
     let subtitle = if app.brains.is_empty() {
@@ -118,7 +166,8 @@ fn render_search_prompt(app: &App, frame: &mut Frame, area: Rect, theme: &Theme)
         },
     ))
     .alignment(Alignment::Center);
-    frame.render_widget(subtitle, chunks[1]);
+    frame.render_widget(subtitle, chunks[index]);
+    index += 1;
 
     let empty = app.search_query.is_empty();
     let text = if empty {
@@ -132,6 +181,7 @@ fn render_search_prompt(app: &App, frame: &mut Frame, area: Rect, theme: &Theme)
             theme.text_style(),
         ))
     };
+    let input_area = chunks[index];
     let input = Paragraph::new(text).block(
         Block::default()
             .borders(Borders::ALL)
@@ -139,17 +189,19 @@ fn render_search_prompt(app: &App, frame: &mut Frame, area: Rect, theme: &Theme)
             .border_style(Style::default().fg(theme.accent))
             .title(Span::styled(" Buscar ", theme.accent_style())),
     );
-    frame.render_widget(input, chunks[2]);
-    let cursor_x = chunks[2].x + 2 + app.search_query.chars().count() as u16;
-    let cursor_x = cursor_x.min(chunks[2].x + chunks[2].width.saturating_sub(2));
-    frame.set_cursor_position((cursor_x, chunks[2].y + 1));
+    frame.render_widget(input, input_area);
+    let cursor_x = input_area.x + 2 + app.search_query.chars().count() as u16;
+    let cursor_x = cursor_x.min(input_area.x + input_area.width.saturating_sub(2));
+    frame.set_cursor_position((cursor_x, input_area.y + 1));
+    index += 1;
 
     let filter = Paragraph::new(Line::from(vec![
         Span::styled("filtros  ", theme.faint_style()),
         Span::styled(app.filter.summary(), theme.muted_style()),
     ]))
     .alignment(Alignment::Center);
-    frame.render_widget(filter, chunks[3]);
+    frame.render_widget(filter, chunks[index]);
+    index += 1;
 
     let hints = Paragraph::new(Line::from(vec![
         key_span("Enter", theme),
@@ -160,7 +212,7 @@ fn render_search_prompt(app: &App, frame: &mut Frame, area: Rect, theme: &Theme)
         label_span(" comandos", theme),
     ]))
     .alignment(Alignment::Center);
-    frame.render_widget(hints, chunks[4]);
+    frame.render_widget(hints, chunks[index]);
 }
 
 fn key_span(text: &'static str, theme: &Theme) -> Span<'static> {
@@ -1088,6 +1140,7 @@ mod tests {
         terminal.draw(|frame| render(&mut app, frame)).unwrap();
         let text = buffer_text(&terminal);
         assert!(text.contains("Busca conocimiento"));
+        assert!(text.contains("████"));
         assert!(text.contains(env!("CARGO_PKG_VERSION")));
         assert!(text.contains("Enter"));
     }
@@ -1098,7 +1151,7 @@ mod tests {
         let mut terminal = Terminal::new(TestBackend::new(40, 10)).unwrap();
         terminal.draw(|frame| render(&mut app, frame)).unwrap();
         let text = buffer_text(&terminal);
-        assert!(text.contains("Brain"));
+        assert!(text.contains(env!("CARGO_PKG_VERSION")));
     }
 
     #[test]
