@@ -9,6 +9,11 @@ This file provides guidance to the AI agent when working with code in this repos
 - El workspace usa Rust 1.88 (edition 2024), pero Tauri 2 exige ≥1.92. Si `rustc` es el de Homebrew: `export PATH="$(dirname "$(rustup which cargo)"):$PATH"` antes de `npm run tauri build`.
 - Bundle de escritorio: `cd apps/desktop && npm run tauri build` genera `Brain.app` y el DMG.
 
+## Ramas y commits
+
+- Nunca se trabaja en `main`: crea siempre una rama para el cambio (`feat/...`, `fix/...`) antes de editar.
+- Commits en Conventional Commits y español (`feat(desktop): ...`, `fix(context): ...`) tras pasar fmt/clippy/tests.
+
 ## Versionado y releases
 
 - Cada cambio sube la versión semver en `Cargo.toml`, `Cargo.lock`, `apps/desktop/src-tauri/Cargo.toml`, `tauri.conf.json`, `package.json` y `package-lock.json`: MINOR para funcionalidad, PATCH para correcciones, MAJOR para rupturas.
@@ -17,7 +22,7 @@ This file provides guidance to the AI agent when working with code in this repos
 ## Gotchas
 
 - Las migraciones se incrustan con `include_str!` y deben registrarse en `MIGRATIONS` (`crates/brain-storage/src/lib.rs`) con la siguiente versión; un `.sql` suelto no se aplica.
-- Commits en Conventional Commits y español (`feat(desktop): ...`, `fix(context): ...`), directamente sobre `main` tras pasar fmt/clippy/tests.
+- No commitees nunca en `main`; trabaja en la rama del cambio.
 - Las API keys solo se leen de variables de entorno; el token de la API vive en `~/.brain/api.token` (0600). Pruebas y desarrollo no deben escribir en el `~/.brain` real: usa directorios temporales.
 - El bloque Brain de este archivo es generado por `brain agents install ... --instructions`; para cambiarlo edita la plantilla en `crates/brain-agent/src/install.rs`, no aquí.
 
