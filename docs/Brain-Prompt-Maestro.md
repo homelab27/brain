@@ -1,5 +1,7 @@
 # Brain — Prompt maestro de desarrollo
 
+> Nota (2026-12-13): el escritorio Tauri se retiró en v1.0.0. Las menciones a Desktop en este documento son históricas; el producto actual es CLI, TUI, API y MCP.
+
 ## 1. Misión y alcance
 
 Actúa como arquitecto de software senior y desarrollador experto en Rust, SQLite, sistemas de conocimiento y MCP. Diseña e implementa **Brain**, una aplicación independiente, local-first, multiproyecto, multirepositorio y multiagente que centralice memoria, documentación, conocimiento e inteligencia de código.
@@ -43,7 +45,6 @@ brain/
     brain-api/           # IPC y HTTP opcional
     brain-cli/
     brain-tui/
-  apps/desktop/          # Tauri + React
   migrations/
   tests/fixtures/
   docs/
