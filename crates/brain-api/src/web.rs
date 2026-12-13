@@ -98,6 +98,15 @@ fn router(state: WebState, host: String) -> Router {
                 Json(state.command_help.as_ref()).into_response()
             }),
         )
+        .route(
+            "/favicon.svg",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "image/svg+xml; charset=utf-8")],
+                    include_str!("../web/favicon.svg"),
+                )
+            }),
+        )
         .route("/fonts/{name}", get(font))
         .route(
             "/fonts/licenses",
