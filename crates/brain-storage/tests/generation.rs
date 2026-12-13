@@ -1,4 +1,4 @@
-use brain_core::{GeneratedItem, ItemStatus, KnowledgeType};
+use brain_core::{BrainError, GeneratedItem, ItemStatus, KnowledgeType};
 use brain_storage::{NewBrain, NewItem, Storage};
 
 fn setup() -> Storage {
@@ -79,4 +79,29 @@ fn prepares_submits_and_cancels_generation_jobs() {
         .unwrap();
     let cancelled = storage.cancel_generation("demo", &pending.id).unwrap();
     assert_eq!(cancelled.status, "cancelled");
+}
+
+#[test]
+fn failed_submit_rolls_back_created_items() {
+    let storage = setup();
+    let (job, _) = storage
+        .prepare_generation("demo", "wiki", "documentar", 3000, false)
+        .unwrap();
+    let mut invalid = generated("wiki", "Inválida", "contenido");
+    invalid.priority = Some("urgente".into());
+    let items = vec![generated("wiki", "Válida", "primera"), invalid];
+
+    let error = storage.submit_generation("demo", &job.id, &items);
+    assert!(matches!(error, Err(BrainError::Invalid(_))));
+
+    assert!(
+        storage
+            .list_items("demo", None, None, false, 10)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        storage.get_generation_job("demo", &job.id).unwrap().status,
+        "awaiting_agent"
+    );
 }

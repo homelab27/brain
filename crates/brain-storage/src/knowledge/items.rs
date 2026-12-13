@@ -98,6 +98,21 @@ impl Storage {
         input: NewItem<'_>,
     ) -> Result<KnowledgeItem, BrainError> {
         let brain_id = self.resolve_brain_id(brain_key)?;
+        let tx = self
+            .connection()
+            .unchecked_transaction()
+            .map_err(storage_err)?;
+        let id = self.create_item_in(&tx, &brain_id, input)?;
+        tx.commit().map_err(storage_err)?;
+        self.get_item(brain_key, &id)
+    }
+
+    pub(crate) fn create_item_in(
+        &self,
+        tx: &Transaction<'_>,
+        brain_id: &str,
+        input: NewItem<'_>,
+    ) -> Result<String, BrainError> {
         let title = input.title.trim();
         if title.is_empty() {
             return Err(BrainError::Invalid("el título no puede estar vacío".into()));
@@ -122,10 +137,6 @@ impl Storage {
         let hash = content_hash(title, input.content);
         let metadata = serde_json::to_string(&input.metadata)
             .map_err(|error| BrainError::Invalid(error.to_string()))?;
-        let tx = self
-            .connection()
-            .unchecked_transaction()
-            .map_err(storage_err)?;
 
         let slug_taken: bool = tx
             .query_row(
@@ -204,7 +215,7 @@ impl Storage {
             ],
         )
         .map_err(storage_err)?;
-        upsert_graph_node(&tx, &brain_id, &id, input.kind, title)?;
+        upsert_graph_node(tx, brain_id, &id, input.kind, title)?;
         tx.execute(
             "INSERT INTO knowledge_revisions
              (id, item_id, revision, title, summary, content, metadata, author)
@@ -221,16 +232,15 @@ impl Storage {
         )
         .map_err(storage_err)?;
         for tag in &input.tags {
-            let tag_id = ensure_tag(&tx, &brain_id, tag)?;
+            let tag_id = ensure_tag(tx, brain_id, tag)?;
             tx.execute(
                 "INSERT OR IGNORE INTO item_tags (item_id, tag_id) VALUES (?1, ?2)",
                 params![id, tag_id],
             )
             .map_err(storage_err)?;
         }
-        insert_details(&tx, &id, &input.details)?;
-        tx.commit().map_err(storage_err)?;
-        self.get_item(brain_key, &id)
+        insert_details(tx, &id, &input.details)?;
+        Ok(id)
     }
 
     pub fn get_item(&self, brain_key: &str, key: &str) -> Result<KnowledgeItem, BrainError> {
