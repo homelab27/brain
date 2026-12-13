@@ -1,4 +1,4 @@
-use brain_core::{ItemStatus, KnowledgeType};
+use brain_core::{BrainError, ItemStatus, KnowledgeType};
 use brain_storage::{ItemDetails, NewBrain, NewItem, Storage, UpdateDetails, UpdateItem};
 
 fn setup() -> Storage {
@@ -50,18 +50,15 @@ fn updates_with_expected_revision_and_keeps_details() {
     let stored: Vec<String> = serde_json::from_str(&stored_alternatives).unwrap();
     assert_eq!(stored, alternatives);
 
-    assert!(
-        storage
-            .update_item(
-                "demo",
-                &decision.id,
-                UpdateItem {
-                    expected_revision: Some(decision.revision),
-                    ..UpdateItem::default()
-                },
-            )
-            .is_err()
+    let stale = storage.update_item(
+        "demo",
+        &decision.id,
+        UpdateItem {
+            expected_revision: Some(decision.revision),
+            ..UpdateItem::default()
+        },
     );
+    assert!(matches!(stale, Err(BrainError::Conflict(_))));
     assert_eq!(
         storage.get_item("demo", &decision.id).unwrap().revision,
         updated.revision
