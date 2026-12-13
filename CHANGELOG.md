@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+- Corrige el plugin: `.gitignore` excluía `plugins/brain/.mcp.json`, así que no se registraba el servidor MCP. Se añade la negación y se publica la 1.4.1.
+
 ## 1.4.0
 
 - Marketplace de Claude en el propio repo y plugin `brain` con MCP, hooks de sesión y skills.
