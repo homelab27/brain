@@ -14,7 +14,7 @@ use axum::{
 };
 use brain_core::{
     BrainError, ContextRequest, GeneratedItem, ItemSource, ItemStatus, KnowledgeType, Priority,
-    RelationOrigin, RelationType, SessionStatus, SessionSummaryInput,
+    RelationOrigin, RelationType, SessionStatus, SessionSummaryInput, constant_time_eq,
 };
 use brain_storage::{ItemDetails, NewItem, SearchOptions, Storage, UpdateDetails, UpdateItem};
 use rmcp::{
@@ -1175,16 +1175,6 @@ fn bearer_matches(headers: &HeaderMap, expected: &str) -> bool {
         return false;
     };
     constant_time_eq(token.as_bytes(), expected.as_bytes())
-}
-
-fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
-    if left.len() != right.len() {
-        return false;
-    }
-    left.iter()
-        .zip(right)
-        .fold(0u8, |acc, (left, right)| acc | (left ^ right))
-        == 0
 }
 
 fn allowed_hosts(addr: SocketAddr) -> Vec<String> {
