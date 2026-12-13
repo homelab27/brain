@@ -30,7 +30,7 @@ This file provides guidance to the AI agent when working with code in this repos
 **BRAIN_USE:** local
 **BRAIN_SLUG:** brain
 
-Protocolo de lectura, escritura, código y sesión: `/Users/destroyer/.claude/CLAUDE.md`, sección «Brain, documentación, wiki y memoria».
+Protocolo de lectura, escritura, código y sesión: `~/.claude/CLAUDE.md`, sección «Brain, documentación, wiki y memoria».
 <!-- brain:end -->
 
 ## Versionado y control de código
