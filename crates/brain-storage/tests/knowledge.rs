@@ -280,3 +280,47 @@ fn brains_are_isolated() {
         1
     );
 }
+
+#[test]
+fn concurrent_duplicate_creation_keeps_one_item() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("brain.db");
+    {
+        let storage = Storage::open(&path).unwrap();
+        storage.create_brain(NewBrain::new("Demo")).unwrap();
+    }
+
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+    let handles: Vec<_> = ["Uno", "Dos"]
+        .into_iter()
+        .map(|title| {
+            let path = path.clone();
+            let barrier = barrier.clone();
+            std::thread::spawn(move || {
+                let storage = Storage::open(&path).unwrap();
+                barrier.wait();
+                storage
+                    .create_item(
+                        "demo",
+                        NewItem::new(KnowledgeType::Memory, title, "mismo contenido"),
+                    )
+                    .map(|_| ())
+                    .map_err(|error| error.to_string())
+            })
+        })
+        .collect();
+
+    let results: Vec<_> = handles
+        .into_iter()
+        .map(|handle| handle.join().unwrap())
+        .collect();
+    assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
+    let storage = Storage::open(&path).unwrap();
+    assert_eq!(
+        storage
+            .list_items("demo", Some(KnowledgeType::Memory), None, false, 10)
+            .unwrap()
+            .len(),
+        1
+    );
+}

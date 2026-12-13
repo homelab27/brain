@@ -7,7 +7,7 @@ pub use relations::NewSource;
 pub use search::{SearchHit, SearchOptions};
 
 use brain_core::{BrainError, KnowledgeItem, new_id};
-use rusqlite::{OptionalExtension, Row, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use sha2::{Digest, Sha256};
 
 use crate::{Storage, storage_err};
@@ -71,7 +71,7 @@ pub(crate) fn row_to_item(row: &Row<'_>) -> Result<KnowledgeItem, BrainError> {
 }
 
 pub(crate) fn ensure_tag(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     brain_id: &str,
     name: &str,
 ) -> Result<String, BrainError> {
@@ -117,7 +117,7 @@ pub(crate) fn normalize_card_type(value: &str) -> Result<String, BrainError> {
 }
 
 pub(crate) fn upsert_graph_node(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     brain_id: &str,
     item_id: &str,
     kind: brain_core::KnowledgeType,

@@ -3,7 +3,7 @@ use brain_core::{
     KnowledgeItem, KnowledgeRevision, KnowledgeType, Priority, Scope, new_id, slugify,
     validate_slug,
 };
-use rusqlite::{OptionalExtension, Transaction, params, params_from_iter, types::Value};
+use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
 
 use super::{
     ITEM_COLS, content_hash, ensure_tag, normalize_card_type, row_to_item, upsert_graph_node,
@@ -98,18 +98,35 @@ impl Storage {
         input: NewItem<'_>,
     ) -> Result<KnowledgeItem, BrainError> {
         let brain_id = self.resolve_brain_id(brain_key)?;
-        let tx = self
-            .connection()
-            .unchecked_transaction()
-            .map_err(storage_err)?;
-        let id = self.create_item_in(&tx, &brain_id, input)?;
-        tx.commit().map_err(storage_err)?;
+        let id =
+            self.with_immediate_transaction(|conn| self.create_item_in(conn, &brain_id, input))?;
         self.get_item(brain_key, &id)
+    }
+
+    fn with_immediate_transaction<T>(
+        &self,
+        f: impl FnOnce(&Connection) -> Result<T, BrainError>,
+    ) -> Result<T, BrainError> {
+        self.connection()
+            .execute_batch("BEGIN IMMEDIATE")
+            .map_err(storage_err)?;
+        match f(self.connection()) {
+            Ok(value) => {
+                self.connection()
+                    .execute_batch("COMMIT")
+                    .map_err(storage_err)?;
+                Ok(value)
+            }
+            Err(error) => {
+                let _ = self.connection().execute_batch("ROLLBACK");
+                Err(error)
+            }
+        }
     }
 
     pub(crate) fn create_item_in(
         &self,
-        tx: &Transaction<'_>,
+        tx: &Connection,
         brain_id: &str,
         input: NewItem<'_>,
     ) -> Result<String, BrainError> {
@@ -623,7 +640,7 @@ impl Storage {
 }
 
 fn insert_details(
-    tx: &Transaction<'_>,
+    tx: &Connection,
     item_id: &str,
     details: &ItemDetails<'_>,
 ) -> Result<(), BrainError> {
