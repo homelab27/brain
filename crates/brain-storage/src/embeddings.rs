@@ -1,19 +1,27 @@
 use std::collections::HashMap;
-use std::sync::Once;
+use std::sync::OnceLock;
 
 use brain_core::{BrainError, EmbeddingProfileInfo, EmbeddingStats, HybridHit, new_id};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::{SearchOptions, Storage, storage_err};
 
-static VEC_EXTENSION: Once = Once::new();
+static VEC_EXTENSION: OnceLock<Result<(), String>> = OnceLock::new();
 
 /// Registra sqlite-vec como auto-extensión antes de abrir conexiones.
-/// Si el registro falla, el índice ANN se desactiva y queda el escaneo completo.
-pub(crate) fn ensure_vec_extension() {
-    VEC_EXTENSION.call_once(|| unsafe {
-        let _ = rusqlite::auto_extension::register_auto_extension(sqlite3_vec_init);
+/// Si el registro falla, se guarda el motivo y se informa al indexar.
+pub(crate) fn ensure_vec_extension() -> Result<(), BrainError> {
+    VEC_EXTENSION.get_or_init(|| unsafe {
+        rusqlite::auto_extension::register_auto_extension(sqlite3_vec_init)
+            .map_err(|error| error.to_string())
     });
+    match VEC_EXTENSION.get() {
+        Some(Ok(())) => Ok(()),
+        Some(Err(error)) => Err(BrainError::Storage(format!(
+            "no se pudo registrar sqlite-vec: {error}"
+        ))),
+        None => unreachable!("la extensión se inicializa en get_or_init"),
+    }
 }
 
 #[link(name = "sqlite_vec0")]
@@ -142,6 +150,7 @@ impl Storage {
         entries: &[(String, String, Vec<f32>)],
         total_items: i64,
     ) -> Result<usize, BrainError> {
+        ensure_vec_extension()?;
         let brain_id = self.resolve_brain_id(brain_key)?;
         let profile = self.embedding_profile_by_id(profile_id)?;
         let dimensions = profile.dimensions;

@@ -86,7 +86,7 @@ impl Storage {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        embeddings::ensure_vec_extension();
+        let _ = embeddings::ensure_vec_extension();
         let conn = Connection::open(path).map_err(storage_err)?;
         let storage = Self::from_conn(conn, Some(path.to_path_buf()))?;
         restrict_database_files(path);
@@ -94,7 +94,7 @@ impl Storage {
     }
 
     pub fn open_in_memory() -> Result<Self, BrainError> {
-        embeddings::ensure_vec_extension();
+        let _ = embeddings::ensure_vec_extension();
         let conn = Connection::open_in_memory().map_err(storage_err)?;
         Self::from_conn(conn, None)
     }
