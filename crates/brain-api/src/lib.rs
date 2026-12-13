@@ -23,7 +23,7 @@ use serde_json::{Value, json};
 
 mod web;
 
-pub use web::serve_web;
+pub use web::{CommandHelp, serve_web, serve_web_with_help};
 
 type ApiError = (StatusCode, Json<Value>);
 type ApiResult<T> = Result<Json<T>, ApiError>;

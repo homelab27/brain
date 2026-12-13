@@ -13,44 +13,12 @@ const backToCatalog = byId("back-to-catalog");
 const count = byId("count");
 const status = byId("status");
 const detail = byId("detail");
-const theme = byId("theme");
 const kinds = new Map(Array.from(kind.options, ({ value, text }) => [value, text]));
 const groupLabels = new Map(Array.from(kind.options, ({ value, dataset }) => [value, dataset.group]));
 
 let listRequest;
 let detailRequest;
 let currentQuery = "";
-
-byId("footer-year").textContent = String(new Date().getFullYear());
-
-function setTheme(dark) {
-  document.documentElement.dataset.theme = dark ? "dark" : "light";
-  theme.textContent = dark ? "Modo claro" : "Modo oscuro";
-  theme.setAttribute("aria-pressed", String(dark));
-}
-
-const preferredTheme = matchMedia("(prefers-color-scheme: dark)");
-function savedTheme() {
-  try {
-    return localStorage.getItem("brain-theme");
-  } catch {
-    return null;
-  }
-}
-const initialTheme = savedTheme();
-setTheme(initialTheme === "dark" || (!initialTheme && preferredTheme.matches));
-preferredTheme.addEventListener("change", ({ matches }) => {
-  if (!savedTheme()) setTheme(matches);
-});
-theme.addEventListener("click", () => {
-  const dark = document.documentElement.dataset.theme !== "dark";
-  setTheme(dark);
-  try {
-    localStorage.setItem("brain-theme", dark ? "dark" : "light");
-  } catch {
-    // El tema sigue activo en la página actual.
-  }
-});
 
 function showStatus(message) {
   status.textContent = message;

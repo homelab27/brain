@@ -67,7 +67,21 @@ button, select { cursor: pointer; }
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  flex-wrap: wrap;
+  padding-block: 10px;
 }
+
+.topbar-actions, .topbar-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.topbar-nav a {
+  padding: 7px 10px;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-size: .87rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.topbar-nav a:hover { color: var(--ink); text-decoration: underline; }
+.topbar-nav a[aria-current="page"] { color: var(--ink); background: var(--paper); }
 
 .brand {
   display: inline-flex;
@@ -98,7 +112,7 @@ main { padding-block: clamp(32px, 6vw, 75px) 65px; }
   align-items: stretch;
 }
 
-.search-panel, .filters, .result, dialog {
+.search-panel, .filters, .result, .help-card, dialog {
   background: var(--sheet);
   border: var(--border);
   border-radius: var(--radius-panel);

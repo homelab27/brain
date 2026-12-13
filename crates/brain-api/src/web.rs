@@ -1,4 +1,4 @@
-use std::{net::SocketAddr, path::PathBuf};
+use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
 use axum::{
     Json, Router,
@@ -13,16 +13,30 @@ use serde::{Deserialize, Serialize};
 
 use super::{ApiError, ApiResult, SearchQuery, Storage, Value, api_error, json, search_items};
 
+mod help;
+
+pub use help::CommandHelp;
+
 #[derive(Clone)]
 struct WebState {
     db_path: PathBuf,
     default_brain: Option<String>,
+    command_help: Arc<[CommandHelp]>,
 }
 
 pub async fn serve_web(
     db_path: PathBuf,
     default_brain: Option<String>,
     addr: SocketAddr,
+) -> anyhow::Result<()> {
+    serve_web_with_help(db_path, default_brain, addr, Vec::new()).await
+}
+
+pub async fn serve_web_with_help(
+    db_path: PathBuf,
+    default_brain: Option<String>,
+    addr: SocketAddr,
+    command_help: Vec<CommandHelp>,
 ) -> anyhow::Result<()> {
     if !addr.ip().is_loopback() {
         anyhow::bail!("la web solo puede escuchar en loopback: {addr}");
@@ -36,6 +50,7 @@ pub async fn serve_web(
             WebState {
                 db_path,
                 default_brain,
+                command_help: command_help.into(),
             },
             host,
         ),
@@ -71,6 +86,16 @@ fn router(state: WebState, host: String) -> Router {
                     [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
                     include_str!("../web/app.js"),
                 )
+            }),
+        )
+        .route("/ayuda", get(help::page))
+        .route("/help.css", get(help::css))
+        .route("/help.js", get(help::script))
+        .route("/shell.js", get(help::shell_script))
+        .route(
+            "/data/help/commands",
+            get(|State(state): State<WebState>| async move {
+                Json(state.command_help.as_ref()).into_response()
             }),
         )
         .route("/fonts/{name}", get(font))
@@ -260,6 +285,11 @@ mod tests {
         let state = WebState {
             db_path: state.db_path,
             default_brain: state.default_brain,
+            command_help: vec![CommandHelp {
+                command: "brain web".into(),
+                help: "Usage: brain web [OPTIONS]".into(),
+            }]
+            .into(),
         };
         (router(state, HOST.into()), dir)
     }
@@ -304,6 +334,34 @@ mod tests {
         assert_eq!(item["content"], "contenido BM25");
         let filtered = get_json(&app, "/data/brains/demo/search?q=BM25&kind=wiki").await;
         assert_eq!(filtered, json!([]));
+    }
+
+    #[tokio::test]
+    async fn help_serves_the_guide_and_the_cli_reference_without_a_token() {
+        let (app, _dir) = setup();
+        let response = app
+            .clone()
+            .oneshot(request("/ayuda").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(
+            response
+                .headers()
+                .contains_key(header::CONTENT_SECURITY_POLICY)
+        );
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        let html = std::str::from_utf8(&body).unwrap();
+        assert!(html.contains("href=\"#guia-15\""));
+        assert!(html.contains("id=\"guia-15\""));
+        assert!(html.contains("<h3>API de integraciones</h3>"));
+        assert!(html.contains("<table>"));
+        assert!(html.contains("brain --brain homelab-27 search"));
+        assert!(!html.contains("{{guide"));
+
+        let commands = get_json(&app, "/data/help/commands").await;
+        assert_eq!(commands[0]["command"], "brain web");
+        assert_eq!(commands[0]["help"], "Usage: brain web [OPTIONS]");
     }
 
     #[tokio::test]

@@ -6,13 +6,20 @@
   <meta name="color-scheme" content="light dark">
   <title>Buscar en Brain</title>
   <link rel="stylesheet" href="/app.css">
+  <script src="/shell.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
     <div class="shell topbar-inner">
       <a class="brand" href="/" aria-label="Brain, inicio"><span class="brand-mark" aria-hidden="true">B</span>Brain</a>
-      <button id="theme" class="button theme" type="button" aria-pressed="false">Modo oscuro</button>
+      <div class="topbar-actions">
+        <nav class="topbar-nav" aria-label="Navegación principal">
+          <a href="/" aria-current="page">Buscador</a>
+          <a href="/ayuda">Ayuda</a>
+        </nav>
+        <button id="theme" class="button theme" type="button" aria-pressed="false">Modo oscuro</button>
+      </div>
     </div>
   </header>
 

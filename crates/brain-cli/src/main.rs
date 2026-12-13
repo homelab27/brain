@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use anyhow::bail;
 use brain_core::BrainKind;
 use brain_storage::{NewBrain, Storage};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use config::Config;
 
 #[derive(Parser)]
@@ -318,12 +318,12 @@ enum Command {
         #[arg(long)]
         allow_duplicate: bool,
     },
-    /// Crea un backup verificado de la base de datos
     /// Estado y reversión de migraciones
     Migrate {
         #[command(subcommand)]
         command: commands::MigrateCommand,
     },
+    /// Crea un backup verificado de la base de datos
     Backup {
         #[arg(long)]
         out: Option<PathBuf>,
@@ -670,10 +670,11 @@ fn main() -> anyhow::Result<()> {
             tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
                 .build()?
-                .block_on(brain_api::serve_web(
+                .block_on(brain_api::serve_web_with_help(
                     config.database_path(),
                     brain_key,
                     addr,
+                    web_command_help(),
                 ))?;
         }
         Command::Export { out, zip } => {
@@ -746,6 +747,33 @@ fn main() -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+fn web_command_help() -> Vec<brain_api::CommandHelp> {
+    fn prepare(command: clap::Command) -> clap::Command {
+        command
+            .color(clap::ColorChoice::Never)
+            .mut_args(|arg| arg.hide_env_values(true))
+            .mut_subcommands(prepare)
+    }
+
+    fn collect(command: &mut clap::Command, reference: &mut Vec<brain_api::CommandHelp>) {
+        reference.push(brain_api::CommandHelp {
+            command: command.get_bin_name().unwrap_or(command.get_name()).into(),
+            help: command.render_long_help().to_string(),
+        });
+        for child in command.get_subcommands_mut() {
+            if child.get_name() != "help" && !child.is_hide_set() {
+                collect(child, reference);
+            }
+        }
+    }
+
+    let mut command = prepare(Cli::command());
+    command.build();
+    let mut reference = Vec::new();
+    collect(&mut command, &mut reference);
+    reference
 }
 
 fn require_brain(value: &Option<String>) -> anyhow::Result<String> {

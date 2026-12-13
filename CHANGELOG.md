@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+
+- Ayuda integrada en Brain Web con índice, inicio rápido, guía de uso y ejemplos copiables.
+- Referencia del CLI generada por el binario, con filtro de comandos y subcomandos.
+
 ## 1.2.1
 
 - Esquinas redondeadas en las tarjetas, paneles, controles y detalle de Brain Web.
