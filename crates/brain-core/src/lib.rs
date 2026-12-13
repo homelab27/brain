@@ -38,6 +38,17 @@ pub use sync::{JobInfo, ScanSnapshotInfo, SyncReport};
 /// Versión del esquema que espera esta compilación.
 pub const SCHEMA_VERSION: u32 = 6;
 
+/// Compara dos secretos sin filtrar su contenido por el tiempo de ejecución.
+pub fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    left.iter()
+        .zip(right)
+        .fold(0u8, |acc, (left, right)| acc | (left ^ right))
+        == 0
+}
+
 /// Identificador ordenable (UUIDv7) para entidades y eventos.
 pub fn new_id() -> String {
     Uuid::now_v7().to_string()

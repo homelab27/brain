@@ -15,11 +15,11 @@ use axum::{
 use brain_core::{
     Brain, BrainError, ContextPack, ContextPackInfo, ContextRequest, ItemStatus, KnowledgeType,
     Priority, RelationOrigin, RelationType, Session, SessionStatus, SessionSummaryInput,
+    constant_time_eq,
 };
 use brain_storage::{ItemDetails, NewItem, SearchOptions, Storage, UpdateDetails, UpdateItem};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tower_http::cors::CorsLayer;
 
 type ApiError = (StatusCode, Json<Value>);
 type ApiResult<T> = Result<Json<T>, ApiError>;
@@ -91,7 +91,6 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/v1/health", get(health))
         .merge(protected)
-        .layer(CorsLayer::permissive())
         .with_state(state)
 }
 
@@ -110,7 +109,7 @@ async fn authorize(State(state): State<AppState>, request: Request, next: Next) 
         .get(AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "))
-        .is_some_and(|token| token == state.token);
+        .is_some_and(|token| constant_time_eq(token.as_bytes(), state.token.as_bytes()));
     if authorized {
         next.run(request).await
     } else {
@@ -808,6 +807,16 @@ mod tests {
         assert_eq!(body["ok"], true);
 
         let (status, _) = call(app.clone(), "GET", "/api/v1/brains", None, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+        let (status, _) = call(
+            app.clone(),
+            "GET",
+            "/api/v1/brains",
+            Some("incorrecto"),
+            None,
+        )
+        .await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
 
         let (status, body) = call(app, "GET", "/api/v1/brains", Some("secret"), None).await;
