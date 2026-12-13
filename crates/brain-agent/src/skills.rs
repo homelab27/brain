@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 
+use crate::config::write_atomic;
+
 pub const NAMES: &[(&str, &str)] = &[
     (
         "brain-retomar",
@@ -39,7 +41,7 @@ pub fn write(planned: &PlannedSkill, body: &str) -> Result<()> {
     if let Some(parent) = planned.path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(&planned.path, body)?;
+    write_atomic(&planned.path, body)?;
     Ok(())
 }
 

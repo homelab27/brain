@@ -764,7 +764,7 @@ fn add_instructions(path: &Path, brain: &str) -> Result<bool> {
     }
     updated.push('\n');
     updated.push_str(&instructions(brain));
-    fs::write(path, updated)?;
+    config::write_atomic(path, updated)?;
     Ok(true)
 }
 
@@ -784,7 +784,7 @@ fn remove_instructions(path: &Path) -> Result<()> {
         updated.push_str("\n\n");
     }
     updated.push_str(tail);
-    fs::write(path, updated)?;
+    config::write_atomic(path, updated)?;
     Ok(())
 }
 
@@ -809,7 +809,7 @@ fn restore(snapshots: &[(PathBuf, Vec<u8>)]) {
         if let Some(parent) = path.parent() {
             let _ = fs::create_dir_all(parent);
         }
-        let _ = fs::write(path, bytes);
+        let _ = config::write_atomic(path, bytes);
     }
 }
 
@@ -895,8 +895,8 @@ fn load_manifest(data_dir: &Path) -> Result<Manifest> {
 
 fn save_manifest(data_dir: &Path, manifest: &Manifest) -> Result<()> {
     fs::create_dir_all(data_dir)?;
-    fs::write(
-        manifest_path(data_dir),
+    config::write_atomic(
+        &manifest_path(data_dir),
         serde_json::to_string_pretty(manifest)?,
     )?;
     Ok(())
