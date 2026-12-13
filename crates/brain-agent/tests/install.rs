@@ -74,6 +74,8 @@ fn installs_and_uninstalls_json_with_backup() {
     assert!(agents.contains("**BRAIN_SLUG:** demo"));
     assert!(!agents.contains("<slug del proyecto>"));
     assert!(!agents.contains("/Users/"));
+    assert!(agents.contains("brain_session_start"));
+    assert!(agents.contains("brain_session_summary"));
     assert!(agents.contains("Instrucciones previas"));
     assert!(
         detect(&root, &env_for(&root), &data)

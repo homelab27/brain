@@ -31,6 +31,9 @@ This file provides guidance to the AI agent when working with code in this repos
 **BRAIN_SLUG:** brain
 
 Protocolo de lectura, escritura, código y sesión: `~/.claude/CLAUDE.md`, sección «Brain, documentación, wiki y memoria».
+
+Al empezar: `brain_session_start` con el objetivo.
+Al cerrar: `brain_session_summary` con hecho y pendiente; `close: true` si termina.
 <!-- brain:end -->
 
 ## Versionado y control de código
