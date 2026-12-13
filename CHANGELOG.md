@@ -1,0 +1,21 @@
+# Changelog
+
+## 1.3.0
+
+- Ayuda integrada en Brain Web con índice, inicio rápido, guía de uso y ejemplos copiables.
+- Referencia del CLI generada por el binario, con filtro de comandos y subcomandos.
+
+## 1.2.1
+
+- Esquinas redondeadas en las tarjetas, paneles, controles y detalle de Brain Web.
+
+## 1.2.0
+
+- Catálogo completo por brain, agrupado por tipo, con filtro y acceso al detalle de cada registro.
+- Pie de página con Destroyer, el año actual y la versión de Brain.
+
+## 1.1.0
+
+- Buscador web local de solo lectura con `brain web`. Permite seleccionar un brain activo, buscar por texto, filtrar por tipo y abrir el contenido de cada resultado.
+- Tema neobrutalista inspirado en GitManual, con modo claro y oscuro y fuentes integradas.
+- La web funciona sin token. La API de integraciones conserva la autenticación Bearer.

@@ -28,6 +28,15 @@ pub enum ItemDetails<'a> {
     },
 }
 
+pub struct ItemSummary {
+    pub id: String,
+    pub kind: String,
+    pub slug: String,
+    pub title: String,
+    pub summary: String,
+    pub status: String,
+}
+
 pub struct NewItem<'a> {
     pub id: Option<&'a str>,
     pub kind: KnowledgeType,
@@ -318,6 +327,36 @@ impl Storage {
             items.push(row_to_item(row)?);
         }
         Ok(items)
+    }
+
+    pub fn list_item_summaries(
+        &self,
+        brain_key: &str,
+        kind: Option<KnowledgeType>,
+    ) -> Result<Vec<ItemSummary>, BrainError> {
+        let brain_id = self.resolve_brain_id(brain_key)?;
+        let mut stmt = self
+            .connection()
+            .prepare(
+                "SELECT id, type, slug, title, summary, status
+             FROM knowledge_items
+             WHERE brain_id = ?1 AND deleted_at IS NULL AND (?2 IS NULL OR type = ?2)
+             ORDER BY title COLLATE NOCASE, id",
+            )
+            .map_err(storage_err)?;
+        let rows = stmt
+            .query_map(params![brain_id, kind.map(KnowledgeType::as_str)], |row| {
+                Ok(ItemSummary {
+                    id: row.get(0)?,
+                    kind: row.get(1)?,
+                    slug: row.get(2)?,
+                    title: row.get(3)?,
+                    summary: row.get(4)?,
+                    status: row.get(5)?,
+                })
+            })
+            .map_err(storage_err)?;
+        rows.collect::<Result<_, _>>().map_err(storage_err)
     }
 
     pub fn update_item(

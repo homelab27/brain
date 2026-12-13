@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Ayuda de Brain</title>
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/help.css">
+  <script src="/shell.js" defer></script>
+  <script src="/help.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="/" aria-label="Brain, inicio"><span class="brand-mark" aria-hidden="true">B</span>Brain</a>
+      <div class="topbar-actions">
+        <nav class="topbar-nav" aria-label="Navegación principal">
+          <a href="/">Buscador</a>
+          <a href="/ayuda" aria-current="page">Ayuda</a>
+        </nav>
+        <button id="theme" class="button theme" type="button" aria-pressed="false">Modo oscuro</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell help-page">
+    <div class="help-layout">
+      <aside class="help-sidebar">
+        <nav aria-label="Índice de la ayuda">
+          <details id="help-index" open>
+            <summary>En esta guía</summary>
+            <ul>
+              <li><a href="#inicio-rapido">Inicio rápido</a></li>
+              <li><a href="#referencia-cli">Referencia del CLI</a></li>
+            </ul>
+            <p>Guía de uso</p>
+            <ul>{{guide-index}}</ul>
+          </details>
+        </nav>
+      </aside>
+
+      <div class="help-content">
+        <header class="help-heading">
+          <h1>Ayuda de Brain<span>.</span></h1>
+          <p>Aprende a consultar y guardar conocimiento, trabajar desde la terminal y conectar tus agentes.</p>
+        </header>
+
+        <section id="inicio-rapido" class="help-card help-start">
+          <div>
+            <h2>Inicio rápido</h2>
+            <ol>
+              <li><strong>Crea un brain.</strong> Cada brain agrupa el conocimiento de un proyecto o ámbito. Usa su identificador, como <code>pruebas-brain</code>, para seleccionarlo con <code>--brain</code>.</li>
+              <li><strong>Guarda y busca.</strong> Usa una memoria para un apunte, una página wiki para documentación o una decisión para registrar qué se eligió y por qué.</li>
+              <li><strong>Abre la web.</strong> Ejecuta <code>brain web</code> si el servidor está parado. En el <a href="/">buscador</a>, elige un brain, navega por sus tipos y pulsa un registro para leerlo.</li>
+            </ol>
+          </div>
+          <div>
+            <pre><code class="language-bash">brain --version
+brain create "Pruebas Brain"
+brain --brain pruebas-brain remember "SQLite permite buscar texto" --title "Primera memoria"
+brain --brain pruebas-brain search "SQLite"
+brain --brain pruebas-brain wiki create "Guía del proyecto" --content "Primeros pasos"
+brain --brain pruebas-brain item list --kind wiki</code></pre>
+            <p class="help-note">Ejecuta los ejemplos línea por línea en una terminal. Sustituye los nombres de ejemplo y los marcadores entre <code>&lt; &gt;</code> por los tuyos.</p>
+          </div>
+        </section>
+
+        <section id="referencia-cli" class="help-card">
+          <h2>Referencia del CLI</h2>
+          <p>Elige un comando para ver su sintaxis, subcomandos y opciones. La referencia se genera a partir del binario que sirve esta web. Puedes consultar la misma ayuda en la terminal con <code>brain &lt;comando&gt; --help</code>.</p>
+          <div class="command-picker">
+            <div>
+              <label for="command-filter">Filtrar comandos</label>
+              <input id="command-filter" type="search" placeholder="Ej. wiki create" disabled>
+            </div>
+            <div>
+              <label for="command-select">Comando</label>
+              <select id="command-select" disabled><option>Cargando…</option></select>
+            </div>
+          </div>
+          <p id="command-status" class="help-note" role="status"></p>
+          <pre><code id="command-help">brain --help</code></pre>
+        </section>
+
+        {{guide}}
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell">Destroyer <span id="footer-year"></span> - {{version}}</div>
+  </footer>
+</body>
+</html>

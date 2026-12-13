@@ -306,7 +306,7 @@ dependencies = [
 
 [[package]]
 name = "brain-agent"
-version = "1.0.1"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -318,13 +318,14 @@ dependencies = [
 
 [[package]]
 name = "brain-api"
-version = "1.0.1"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "axum",
  "brain-core",
  "brain-storage",
  "http-body-util",
+ "pulldown-cmark",
  "serde",
  "serde_json",
  "tempfile",
@@ -334,7 +335,7 @@ dependencies = [
 
 [[package]]
 name = "brain-cli"
-version = "1.0.1"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -364,7 +365,7 @@ dependencies = [
 
 [[package]]
 name = "brain-core"
-version = "1.0.1"
+version = "1.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -374,7 +375,7 @@ dependencies = [
 
 [[package]]
 name = "brain-embeddings"
-version = "1.0.1"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -385,7 +386,7 @@ dependencies = [
 
 [[package]]
 name = "brain-git"
-version = "1.0.1"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "brain-core",
@@ -394,7 +395,7 @@ dependencies = [
 
 [[package]]
 name = "brain-llm"
-version = "1.0.1"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -406,7 +407,7 @@ dependencies = [
 
 [[package]]
 name = "brain-mcp"
-version = "1.0.1"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -423,7 +424,7 @@ dependencies = [
 
 [[package]]
 name = "brain-scanner"
-version = "1.0.1"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "brain-core",
@@ -440,7 +441,7 @@ dependencies = [
 
 [[package]]
 name = "brain-storage"
-version = "1.0.1"
+version = "1.3.0"
 dependencies = [
  "brain-core",
  "brain-embeddings",
@@ -453,7 +454,7 @@ dependencies = [
 
 [[package]]
 name = "brain-tui"
-version = "1.0.1"
+version = "1.3.0"
 dependencies = [
  "anyhow",
  "brain-core",
@@ -2314,8 +2315,15 @@ checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
 dependencies = [
  "bitflags 2.13.2",
  "memchr",
+ "pulldown-cmark-escape",
  "unicase",
 ]
+
+[[package]]
+name = "pulldown-cmark-escape"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "007d8adb5ddab6f8e3f491ac63566a7d5002cc7ed73901f72057943fa71ae1ae"
 
 [[package]]
 name = "quick-xml"

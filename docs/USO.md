@@ -32,12 +32,11 @@ brain init
 brain create "Homelab 27" --kind infrastructure
 brain list [--all] [--json]
 brain show homelab-27 [--json]
-brain rename homelab-27 "Homelab Principal"
-brain archive homelab-27
-brain delete homelab-27 --yes
 ```
 
 `--brain <slug>` (global) o `BRAIN_DEFAULT` eligen el brain para el resto de comandos. También puedes fijar `default_brain` en `config.toml`.
+
+Usa `brain rename homelab-27 "Homelab Principal"` para cambiar el nombre visible. `brain archive homelab-27` lo oculta del listado activo y conserva sus datos. Para eliminar el brain y su contenido, `brain delete <brain>` requiere la confirmación explícita `--yes`.
 
 ## 4. Configuración
 
@@ -98,7 +97,6 @@ brain --brain homelab-27 item show <id-o-slug> [--json]
 brain --brain homelab-27 item edit <item> --content-file nota.md --status verified
 brain --brain homelab-27 item revisions <item>
 brain --brain homelab-27 item archive <item>
-brain --brain homelab-27 item delete <item> --yes
 brain --brain homelab-27 tag add <item> rust
 brain --brain homelab-27 source add <item> --kind file --path src/lib.rs --start-line 1
 brain --brain homelab-27 relate <item-a> <item-b> --relation documents
@@ -163,7 +161,6 @@ brain --brain homelab-27 context build "migración de producción" --budget 6k
 brain --brain homelab-27 context build "revisar API" --budget 15k --no-code
 brain --brain homelab-27 context list
 brain --brain homelab-27 context show <id>
-brain --brain homelab-27 context delete <id> --yes
 ```
 
 Presupuestos: `1k`, `3k`, `6k`, `15k`, `30k` o un número. Las restricciones críticas nunca se truncan en silencio; si no caben, el pack se marca `over_budget`.
@@ -219,7 +216,6 @@ brain --brain homelab-27 embeddings build --batch 32
 brain --brain homelab-27 embeddings status
 brain --brain homelab-27 search "SQLite" --mode vector
 brain --brain homelab-27 search "SQLite" --mode hybrid
-brain --brain homelab-27 embeddings clear --yes
 ```
 
 Sin vectores, `hybrid` degrada a BM25+grafo y lo indica. Cambiar de modelo exige reconstruir el índice.
@@ -234,9 +230,9 @@ El MCP acepta el mismo `mode` en `brain_search` (`lexical`, `vector` o `hybrid`)
 brain agents list
 brain agents detect .
 brain agents install claude-code . --brain homelab-27 --instructions --hooks --skills --scope workspace --dry-run
-brain agents install claude-code . --brain homelab-27 --instructions --hooks --skills --scope workspace
-brain agents uninstall claude-code .
 ```
+
+Revisa el resultado y quita `--dry-run` para aplicar la instalación. Usa `brain agents uninstall claude-code .` para retirar la integración de ese proyecto.
 
 MCP sobre HTTP, apagado por defecto:
 
@@ -282,13 +278,39 @@ Teclas principales:
 
 El contenido Markdown se renderiza con headings, listas, citas, tablas, enlaces y bloques de código con resaltado de sintaxis. El borrado de items o brains no está disponible en la TUI; usa el CLI.
 
-## 15. API local
+## 15. Web y API local
+
+### Buscador web
+
+```bash
+brain web
+brain --brain homelab-27 web --addr 127.0.0.1:8790
+```
+
+Abre la URL que imprime el comando. Por defecto es [http://127.0.0.1:8788](http://127.0.0.1:8788). Selecciona un brain activo para ver su catálogo agrupado por tipo. Los registros archivados aparecen marcados. Puedes filtrar por tipo y abrir cualquier registro para leerlo. Para buscar por texto, escribe una consulta y pulsa **Buscar**. **Volver al catálogo** recupera el listado completo.
+
+El tema sigue al sistema y se puede alternar desde la cabecera. El pie de página muestra el año actual y la versión del binario.
+
+En la cabecera, **Ayuda** abre la guía, el inicio rápido y la referencia de comandos del binario en `/ayuda`.
+
+La web solo escucha en loopback y consulta SQLite en modo de solo lectura. Usa la dirección impresa para acceder desde el equipo local. El navegador no necesita un token. El tema visual se inspira en [GitManual](https://github.com/zainnoori/gitmanual/blob/main/DESIGN.md) y las fuentes se sirven localmente.
+
+### API de integraciones
 
 ```bash
 brain serve --addr 127.0.0.1:8787
 ```
 
 El token se lee de `--token`, `BRAIN_API_TOKEN` o `~/.brain/api.token` (0600; se genera si falta). Solo escucha en loopback.
+
+| Método y ruta | Resultado |
+|---|---|
+| `GET /api/v1/health` | Estado y versión del servidor. Este endpoint es público. |
+| `GET /api/v1/brains` | Lista de brains disponibles para el cliente autenticado. |
+| `GET /api/v1/brains/{brain}/items` | Registros de un brain. Puedes enviar `kind`, `status`, `limit` e `include_archived`. |
+| `GET /api/v1/brains/{brain}/items/{item}` | Detalle de un registro por ID o slug. |
+| `GET /api/v1/brains/{brain}/search?q=SQLite` | Búsqueda textual. Admite filtros `kind`, `status`, `tags` y `limit`. |
+| `POST /api/v1/brains/{brain}/context` | Construye un Context Pack para una tarea descrita en JSON. |
 
 Escritura autenticada bajo `/api/v1/brains/{brain}`: `POST/PATCH /items` (con `expected_revision`), `POST /items/{key}/archive`, `POST/DELETE /items/{key}/tags`, `GET/POST/DELETE /relations`, `POST /sessions`, `POST /sessions/{id}/events`, `POST /sessions/{id}/summary` y `/close`. Los errores usan 400 validación, 401 sin token, 404 inexistente y 409 conflicto de revisión.
 
@@ -309,20 +331,18 @@ brain --brain homelab-27 export ./export
 brain --brain homelab-27 export ./brain.zip --zip
 brain import ./export --brain homelab-27
 brain backup
-brain restore <backup> --yes
 ```
 
-La restauración verifica integridad y crea una copia previa `pre-restore-*.db`.
+Para restaurar, revisa qué base vas a reemplazar. `brain restore <backup>` requiere `--yes`, verifica la integridad y crea una copia previa `pre-restore-*.db`.
 
 Migraciones:
 
 ```bash
 brain migrate status
 brain migrate status --json
-brain migrate down --to 5 --yes
 ```
 
-`down` crea antes un backup verificado y revierte en una transacción. El siguiente arranque reaplica las migraciones pendientes; la reversión sirve para mantenimiento e inspección.
+`brain migrate down --to <versión>` requiere `--yes`, crea antes un backup verificado y revierte en una transacción. El siguiente arranque reaplica las migraciones pendientes; la reversión sirve para mantenimiento e inspección.
 
 ## 17. Verificación
 

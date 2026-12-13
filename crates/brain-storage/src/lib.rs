@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use brain_core::{BrainError, SCHEMA_VERSION};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OpenFlags, params};
 
 mod backup;
 mod brains;
@@ -27,7 +27,8 @@ pub use brains::NewBrain;
 pub use code::ScanContext;
 pub use embeddings::EmbeddingSource;
 pub use knowledge::{
-    ItemDetails, NewItem, NewSource, SearchHit, SearchOptions, UpdateDetails, UpdateItem,
+    ItemDetails, ItemSummary, NewItem, NewSource, SearchHit, SearchOptions, UpdateDetails,
+    UpdateItem,
 };
 
 const MIN_SCHEMA_VERSION: u32 = 1;
@@ -97,6 +98,18 @@ impl Storage {
         let _ = embeddings::ensure_vec_extension();
         let conn = Connection::open_in_memory().map_err(storage_err)?;
         Self::from_conn(conn, None)
+    }
+
+    pub fn open_read_only(path: &Path) -> Result<Self, BrainError> {
+        let _ = embeddings::ensure_vec_extension();
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(storage_err)?;
+        conn.busy_timeout(Duration::from_secs(5))
+            .map_err(storage_err)?;
+        Ok(Self {
+            conn,
+            path: Some(path.to_path_buf()),
+        })
     }
 
     fn from_conn(conn: Connection, path: Option<PathBuf>) -> Result<Self, BrainError> {
