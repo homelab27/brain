@@ -5,6 +5,12 @@ cd "$(dirname "$0")/.."
 
 VERSION="$(awk '/^\[workspace\.package\]/{found=1; next} found && /^version = /{gsub(/"/, "", $3); print $3; exit}' Cargo.toml)"
 TAG="v$VERSION"
+PLUGIN_MANIFEST="plugins/brain/.claude-plugin/plugin.json"
+PLUGIN_VERSION="$(grep -o '"version"[[:space:]]*:[[:space:]]*"[^"]*"' "$PLUGIN_MANIFEST" | head -1 | sed 's/.*"\([^"]*\)"$/\1/')"
+if [[ "$PLUGIN_VERSION" != "$VERSION" ]]; then
+  echo "La versión del plugin ($PLUGIN_VERSION) no coincide con Cargo.toml ($VERSION); actualiza $PLUGIN_MANIFEST." >&2
+  exit 1
+fi
 TARGETS=(aarch64-apple-darwin x86_64-apple-darwin)
 DIST="dist"
 SKIP_CHECKS=0
@@ -64,6 +70,10 @@ if [[ "$SKIP_CHECKS" -eq 0 ]]; then
   cargo fmt --all --check
   cargo clippy --workspace --all-targets -- -D warnings
   cargo test --workspace
+  if command -v claude >/dev/null 2>&1; then
+    echo "== Validación del plugin"
+    claude plugin validate .
+  fi
 fi
 
 rm -rf "$DIST"

@@ -61,6 +61,17 @@ Servidor MCP por STDIO:
 {"mcpServers":{"brain":{"command":"/ruta/a/brain","args":["--brain","homelab-27","mcp"]}}}
 ```
 
+## Plugin de Claude
+
+Brain se instala como plugin (MCP, hooks de sesión y skills) desde el marketplace del propio repo:
+
+```bash
+claude plugin marketplace add homelab27/brain
+claude plugin install brain@homelab27 --scope user
+```
+
+En Claude Desktop: `Customize > Plugins > Add > Add marketplace` con `homelab27/brain`. La versión del plugin sigue la de Brain; al publicar una release, los clientes se actualizan con `/plugin marketplace update homelab27`. Detalles en [`plugins/brain/README.md`](plugins/brain/README.md). La vía manual `brain agents install claude ...` sigue disponible.
+
 Datos en `~/.brain/` (o `--home`/`BRAIN_HOME`): `brain.db`, `config.toml`, adjuntos, backups, exports, logs, cache, índices y plantillas.
 
 ## Verificación

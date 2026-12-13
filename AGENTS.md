@@ -19,6 +19,7 @@ This file provides guidance to the AI agent when working with code in this repos
 
 ## Gotchas
 
+- El plugin de Claude vive en `plugins/brain/` y su `version` (`.claude-plugin/plugin.json`) debe coincidir con la de `Cargo.toml`; `scripts/release-local.sh` lo verifica y valida con `claude plugin validate`.
 - Las migraciones se incrustan con `include_str!` y deben registrarse en `MIGRATIONS` (`crates/brain-storage/src/lib.rs`) con la siguiente versión; un `.sql` suelto no se aplica.
 - No commitees nunca en `main`; trabaja en la rama del cambio.
 - Las API keys solo se leen de variables de entorno; el token de la API vive en `~/.brain/api.token` (0600). Pruebas y desarrollo no deben escribir en el `~/.brain` real: usa directorios temporales.
