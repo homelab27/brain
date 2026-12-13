@@ -39,6 +39,16 @@ if [[ -n "$(git status --porcelain)" ]]; then
   exit 1
 fi
 if [[ "$PUBLISH" -ne 0 ]]; then
+  branch="$(git rev-parse --abbrev-ref HEAD)"
+  if [[ "$branch" != "main" ]]; then
+    echo "Publica solo desde main; rama actual: $branch." >&2
+    exit 1
+  fi
+  git fetch origin main --quiet
+  if [[ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]]; then
+    echo "main no coincide con origin/main; actualiza antes de publicar." >&2
+    exit 1
+  fi
   if git rev-parse "$TAG" >/dev/null 2>&1; then
     echo "El tag $TAG ya existe localmente." >&2
     exit 1
