@@ -2,7 +2,7 @@ mod items;
 mod relations;
 mod search;
 
-pub use items::{ItemDetails, NewItem, UpdateDetails, UpdateItem};
+pub use items::{ItemDetails, ItemSummary, NewItem, UpdateDetails, UpdateItem};
 pub use relations::NewSource;
 pub use search::{SearchHit, SearchOptions};
 

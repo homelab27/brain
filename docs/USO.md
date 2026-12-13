@@ -291,7 +291,9 @@ brain web
 brain --brain homelab-27 web --addr 127.0.0.1:8790
 ```
 
-Abre la URL que imprime el comando. Por defecto es [http://127.0.0.1:8788](http://127.0.0.1:8788). Selecciona un brain activo, escribe una consulta y filtra por tipo de contenido. Los resultados usan la búsqueda textual de Brain. Pulsa un resultado para leer el contenido. El tema sigue al sistema y se puede alternar desde la cabecera.
+Abre la URL que imprime el comando. Por defecto es [http://127.0.0.1:8788](http://127.0.0.1:8788). Selecciona un brain activo para ver su catálogo agrupado por tipo. Los registros archivados aparecen marcados. Puedes filtrar por tipo y abrir cualquier registro para leerlo. Para buscar por texto, escribe una consulta y pulsa **Buscar**. **Volver al catálogo** recupera el listado completo.
+
+El tema sigue al sistema y se puede alternar desde la cabecera. El pie de página muestra el año actual y la versión del binario.
 
 La web solo escucha en loopback y consulta SQLite en modo de solo lectura. Usa la dirección impresa para acceder desde el equipo local. El navegador no necesita un token. El tema visual se inspira en [GitManual](https://github.com/zainnoori/gitmanual/blob/main/DESIGN.md) y las fuentes se sirven localmente.
 

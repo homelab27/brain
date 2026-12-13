@@ -40,27 +40,33 @@
         <label for="kind">Tipo de contenido</label>
         <select id="kind" disabled>
           <option value="">Todos los tipos</option>
-          <option value="wiki">Wiki</option>
-          <option value="memory">Memoria</option>
-          <option value="decision">Decisión</option>
-          <option value="card">Ficha</option>
-          <option value="specification">Especificación</option>
-          <option value="discovery">Hallazgo</option>
-          <option value="correction">Corrección</option>
-          <option value="rule">Regla</option>
+          <option value="wiki" data-group="Wiki">Wiki</option>
+          <option value="memory" data-group="Memorias">Memoria</option>
+          <option value="decision" data-group="Decisiones">Decisión</option>
+          <option value="card" data-group="Fichas">Ficha</option>
+          <option value="specification" data-group="Especificaciones">Especificación</option>
+          <option value="discovery" data-group="Hallazgos">Hallazgo</option>
+          <option value="correction" data-group="Correcciones">Corrección</option>
+          <option value="rule" data-group="Reglas">Regla</option>
         </select>
       </aside>
     </section>
 
     <section class="results" aria-labelledby="results-heading">
       <div class="results-header">
-        <h2 id="results-heading">Resultados</h2>
+        <h2 id="results-heading" tabindex="-1">Catálogo</h2>
         <span id="count" class="count" aria-live="polite"></span>
+        <button id="back-to-catalog" class="button" type="button" hidden>Volver al catálogo</button>
       </div>
       <p id="status" class="notice" role="status">Cargando brains…</p>
       <ul id="results" class="result-list"></ul>
+      <div id="catalog"></div>
     </section>
   </main>
+
+  <footer class="site-footer">
+    <div class="shell">Destroyer <span id="footer-year"></span> - {{version}}</div>
+  </footer>
 
   <dialog id="detail" aria-labelledby="detail-title">
     <div class="detail-header">

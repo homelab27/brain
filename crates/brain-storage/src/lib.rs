@@ -27,7 +27,8 @@ pub use brains::NewBrain;
 pub use code::ScanContext;
 pub use embeddings::EmbeddingSource;
 pub use knowledge::{
-    ItemDetails, NewItem, NewSource, SearchHit, SearchOptions, UpdateDetails, UpdateItem,
+    ItemDetails, ItemSummary, NewItem, NewSource, SearchHit, SearchOptions, UpdateDetails,
+    UpdateItem,
 };
 
 const MIN_SCHEMA_VERSION: u32 = 1;

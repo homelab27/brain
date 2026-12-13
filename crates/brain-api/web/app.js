@@ -7,15 +7,21 @@ const brain = byId("brain");
 const kind = byId("kind");
 const submit = byId("submit");
 const results = byId("results");
+const catalog = byId("catalog");
+const heading = byId("results-heading");
+const backToCatalog = byId("back-to-catalog");
 const count = byId("count");
 const status = byId("status");
 const detail = byId("detail");
 const theme = byId("theme");
 const kinds = new Map(Array.from(kind.options, ({ value, text }) => [value, text]));
+const groupLabels = new Map(Array.from(kind.options, ({ value, dataset }) => [value, dataset.group]));
 
-let searchRequest;
+let listRequest;
 let detailRequest;
-let hasSearched = false;
+let currentQuery = "";
+
+byId("footer-year").textContent = String(new Date().getFullYear());
 
 function setTheme(dark) {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
@@ -74,6 +80,9 @@ function resultCard(hit, base) {
   button.setAttribute("aria-haspopup", "dialog");
   const top = element("span", "result-top", "");
   top.append(element("span", "chip", kinds.get(hit.kind) || hit.kind));
+  if (hit.status === "archived") {
+    top.append(element("span", "chip archived", "Archivado"));
+  }
   top.append(element("span", "slug", hit.slug));
   button.append(top, element("span", "result-title", hit.title));
   if (hit.snippet) {
@@ -117,30 +126,59 @@ async function openDetail(base, id) {
 
 detail.addEventListener("close", () => detailRequest?.abort());
 
-async function search() {
-  searchRequest?.abort();
+function renderCatalog(entries, base) {
+  const groups = new Map();
+  for (const entry of entries) {
+    if (!groups.has(entry.kind)) groups.set(entry.kind, []);
+    groups.get(entry.kind).push(entry);
+  }
+
+  const cards = document.createDocumentFragment();
+  for (const key of new Set([...groupLabels.keys(), ...groups.keys()])) {
+    const items = groups.get(key);
+    if (!items) continue;
+    const group = element("section", "catalog-group", "");
+    const label = element("h3", "", groupLabels.get(key) || key);
+    label.id = `catalog-group-${key}`;
+    label.append(element("span", "count", String(items.length)));
+    group.setAttribute("aria-labelledby", label.id);
+    const list = element("ul", "result-list catalog-list", "");
+    for (const entry of items) list.append(resultCard(entry, base));
+    group.append(label, list);
+    cards.append(group);
+  }
+  catalog.replaceChildren(cards);
+}
+
+async function loadEntries() {
+  listRequest?.abort();
   results.replaceChildren();
+  catalog.replaceChildren();
   count.textContent = "";
   count.removeAttribute("aria-label");
-  const term = query.value.trim();
-  if (!term) {
-    showStatus("Escribe una consulta para empezar.");
-    return;
-  }
-  hasSearched = true;
+  const searching = Boolean(currentQuery);
+  heading.textContent = searching ? "Resultados" : "Catálogo";
+  backToCatalog.hidden = !searching;
   const request = new AbortController();
-  searchRequest = request;
+  listRequest = request;
   const base = `/data/brains/${encodeURIComponent(brain.value)}`;
-  const parameters = new URLSearchParams({ q: term });
+  const parameters = new URLSearchParams();
+  if (searching) parameters.set("q", currentQuery);
   if (kind.value) parameters.set("kind", kind.value);
-  showStatus("Buscando…");
+  showStatus(searching ? "Buscando…" : "Cargando catálogo…");
   try {
-    const hits = await get(`${base}/search?${parameters}`, request.signal);
+    const path = searching ? "search" : "items";
+    const hits = await get(`${base}/${path}?${parameters}`, request.signal);
     if (request.signal.aborted) return;
-    results.replaceChildren(...hits.map((hit) => resultCard(hit, base)));
-    count.textContent = hits.length === 50 ? "50 mostrados" : String(hits.length);
-    count.setAttribute("aria-label", `${hits.length} resultados mostrados`);
-    showStatus(hits.length ? "" : "Sin resultados para esta búsqueda.");
+    if (searching) {
+      results.replaceChildren(...hits.map((hit) => resultCard(hit, base)));
+    } else {
+      renderCatalog(hits, base);
+    }
+    count.textContent = searching && hits.length === 50 ? "50 mostrados" : String(hits.length);
+    count.setAttribute("aria-label", `${hits.length} registros mostrados`);
+    const emptyMessage = searching ? "Sin resultados para esta búsqueda." : "No hay registros para mostrar.";
+    showStatus(hits.length ? "" : emptyMessage);
   } catch (error) {
     if (!request.signal.aborted) showStatus(error.message);
   }
@@ -148,13 +186,23 @@ async function search() {
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  search();
+  currentQuery = query.value.trim();
+  loadEntries();
 });
-for (const filter of [brain, kind]) {
-  filter.addEventListener("change", () => {
-    if (hasSearched) search();
-  });
-}
+backToCatalog.addEventListener("click", () => {
+  currentQuery = "";
+  query.value = "";
+  kind.value = "";
+  loadEntries();
+  heading.focus();
+});
+brain.addEventListener("change", () => {
+  currentQuery = "";
+  query.value = "";
+  kind.value = "";
+  loadEntries();
+});
+kind.addEventListener("change", loadEntries);
 
 async function initialize() {
   try {
@@ -167,7 +215,7 @@ async function initialize() {
     }
     if (data.selected) brain.value = data.selected;
     for (const control of [brain, kind, query, submit]) control.disabled = false;
-    showStatus("Escribe una consulta para empezar.");
+    loadEntries();
   } catch (error) {
     brain.replaceChildren(new Option("No disponible"));
     showStatus(error.message);

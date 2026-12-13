@@ -50,7 +50,7 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--paper); color: var(--ink); }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); }
 a { color: inherit; }
 button, select, input { font: inherit; color: inherit; }
 button, select { cursor: pointer; }
@@ -164,14 +164,19 @@ select { width: 100%; padding: 8px; }
 .filters select + label { margin-top: 17px; }
 
 .results { margin-top: 44px; }
-.results-header { display: flex; align-items: center; gap: 14px; padding-bottom: 11px; border-bottom: var(--border); }
+.results-header { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding-bottom: 11px; border-bottom: var(--border); }
 .results-header h2 { font-size: 29px; letter-spacing: -.045em; }
+#back-to-catalog { margin-inline-start: auto; }
 .count, .chip { font: 600 .73rem/1.2 var(--mono); display: inline-block; }
 .count { padding: 4px 7px; border: var(--border); }
 .count:empty { padding: 0; border: 0; }
 .result-snippet mark { background: var(--blue); color: var(--chip-ink); padding-inline: 1px; }
 .notice { padding: 18px; margin: 17px 0 0; border: 1.5px dashed var(--line); color: var(--muted); }
 .result-list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 13px; }
+.catalog-group { margin-top: 25px; }
+.catalog-group h3 { display: flex; align-items: center; gap: 10px; font-size: 24px; }
+.catalog-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.catalog-list .result { height: 100%; }
 
 .result {
   display: block;
@@ -189,9 +194,18 @@ select { width: 100%; padding: 8px; }
 
 .result-top, .detail-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .chip { background: var(--blue); color: var(--chip-ink); padding: 4px 7px; border: 1.5px solid #15161a; }
+.chip.archived { background: #ffc53d; }
 .slug { color: var(--muted); font: .74rem/1.35 var(--mono); overflow-wrap: anywhere; }
 .result-title { display: block; font: 750 23px/1.1 var(--title); margin-top: 8px; }
 .result-snippet { display: block; color: var(--muted); font-size: .91rem; line-height: 1.5; margin-top: 6px; }
+
+.site-footer {
+  margin-top: auto;
+  padding-block: 18px;
+  border-top: var(--border);
+  color: var(--muted);
+  font: .78rem/1.5 var(--mono);
+}
 
 dialog {
   width: min(740px, calc(100% - 34px));
@@ -222,6 +236,7 @@ dialog::backdrop { background: rgb(15 17 23 / 68%); }
   .filters { padding: 16px 20px; }
   .filters h2 { margin-bottom: 12px; }
   .results { margin-top: 32px; }
+  .catalog-list { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 340px) {

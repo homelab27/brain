@@ -8,8 +8,8 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::get,
 };
-use brain_core::{BrainError, BrainStatus};
-use serde::Serialize;
+use brain_core::{BrainError, BrainStatus, KnowledgeType};
+use serde::{Deserialize, Serialize};
 
 use super::{ApiError, ApiResult, SearchQuery, Storage, Value, api_error, json, search_items};
 
@@ -48,7 +48,12 @@ fn router(state: WebState, host: String) -> Router {
     Router::new()
         .route(
             "/",
-            get(|| async { Html(include_str!("../web/index.html")) }),
+            get(|| async {
+                Html(
+                    include_str!("../web/index.html")
+                        .replace("{{version}}", env!("CARGO_PKG_VERSION")),
+                )
+            }),
         )
         .route(
             "/app.css",
@@ -83,6 +88,7 @@ fn router(state: WebState, host: String) -> Router {
         )
         .route("/data/brains", get(brains))
         .route("/data/brains/{brain}/search", get(search))
+        .route("/data/brains/{brain}/items", get(catalog))
         .route("/data/brains/{brain}/items/{item}", get(item))
         .layer(middleware::from_fn_with_state(host, local_browser))
         .with_state(state)
@@ -187,6 +193,38 @@ async fn search(
     .await
 }
 
+#[derive(Deserialize)]
+struct CatalogQuery {
+    kind: Option<KnowledgeType>,
+}
+
+async fn catalog(
+    State(state): State<WebState>,
+    Path(brain): Path<String>,
+    Query(query): Query<CatalogQuery>,
+) -> ApiResult<Vec<Value>> {
+    lookup(state.db_path, move |storage| {
+        require_active_brain(&storage, &brain)?;
+        let entries = storage
+            .list_item_summaries(&brain, query.kind)
+            .map_err(api_error)?;
+        Ok(entries
+            .into_iter()
+            .map(|entry| {
+                json!({
+                    "id": entry.id,
+                    "kind": entry.kind,
+                    "slug": entry.slug,
+                    "title": entry.title,
+                    "summary": entry.summary,
+                    "status": entry.status,
+                })
+            })
+            .collect())
+    })
+    .await
+}
+
 async fn item(
     State(state): State<WebState>,
     Path((brain, item)): Path<(String, String)>,
@@ -211,6 +249,7 @@ async fn item(
 mod tests {
     use super::*;
     use axum::{body::Body, http::Request};
+    use brain_storage::{NewBrain, NewItem};
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
@@ -251,6 +290,9 @@ mod tests {
             .unwrap();
         assert_eq!(page.status(), StatusCode::OK);
         assert!(page.headers().contains_key(header::CONTENT_SECURITY_POLICY));
+        let body = page.into_body().collect().await.unwrap().to_bytes();
+        let html = std::str::from_utf8(&body).unwrap();
+        assert!(html.contains(&format!(" - {}</div>", env!("CARGO_PKG_VERSION"))));
 
         let brains = get_json(&app, "/data/brains").await;
         assert_eq!(brains["selected"], "demo");
@@ -262,6 +304,48 @@ mod tests {
         assert_eq!(item["content"], "contenido BM25");
         let filtered = get_json(&app, "/data/brains/demo/search?q=BM25&kind=wiki").await;
         assert_eq!(filtered, json!([]));
+    }
+
+    #[tokio::test]
+    async fn catalog_includes_all_visible_records_and_can_filter_by_type() {
+        let (app, dir) = setup();
+        let storage = Storage::open(&dir.path().join("brain.db")).unwrap();
+        storage.create_brain(NewBrain::new("Otro")).unwrap();
+        storage
+            .create_item(
+                "otro",
+                NewItem::new(KnowledgeType::Wiki, "Otro", "Otro brain"),
+            )
+            .unwrap();
+        for index in 0..50 {
+            storage
+                .create_item(
+                    "demo",
+                    NewItem::new(
+                        KnowledgeType::Wiki,
+                        &format!("Página {index}"),
+                        &format!("Contenido {index}"),
+                    ),
+                )
+                .unwrap();
+        }
+        let decision = storage
+            .create_item(
+                "demo",
+                NewItem::new(KnowledgeType::Decision, "Decisión", "Contenido archivado"),
+            )
+            .unwrap();
+        storage.archive_item("demo", &decision.id).unwrap();
+
+        let catalog = get_json(&app, "/data/brains/demo/items").await;
+        assert_eq!(catalog.as_array().unwrap().len(), 52);
+        assert!(catalog[0].get("content").is_none());
+        let filtered = get_json(&app, "/data/brains/demo/items?kind=decision").await;
+        assert_eq!(filtered[0]["id"], decision.id);
+        assert_eq!(filtered[0]["status"], "archived");
+        assert_eq!(filtered.as_array().unwrap().len(), 1);
+        let detail = get_json(&app, &format!("/data/brains/demo/items/{}", decision.id)).await;
+        assert_eq!(detail["content"], "Contenido archivado");
     }
 
     #[tokio::test]
