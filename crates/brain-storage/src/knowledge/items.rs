@@ -349,22 +349,30 @@ impl Storage {
             .connection()
             .unchecked_transaction()
             .map_err(storage_err)?;
-        tx.execute(
-            "UPDATE knowledge_items SET title = ?1, summary = ?2, content = ?3, status = ?4,
+        let changed = tx
+            .execute(
+                "UPDATE knowledge_items SET title = ?1, summary = ?2, content = ?3, status = ?4,
              priority = ?5, content_hash = ?6, revision = ?7,
-             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?8",
-            params![
-                title,
-                summary,
-                content,
-                status.as_str(),
-                priority.as_str(),
-                hash,
-                revision,
-                item.id
-            ],
-        )
-        .map_err(storage_err)?;
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?8 AND revision = ?9",
+                params![
+                    title,
+                    summary,
+                    content,
+                    status.as_str(),
+                    priority.as_str(),
+                    hash,
+                    revision,
+                    item.id,
+                    item.revision
+                ],
+            )
+            .map_err(storage_err)?;
+        if changed == 0 {
+            return Err(BrainError::Conflict(format!(
+                "revisión desactualizada: la actual ya no es {}",
+                item.revision
+            )));
+        }
         upsert_graph_node(&tx, &item.brain_id, &item.id, item.kind, title)?;
         tx.execute(
             "INSERT INTO knowledge_revisions
