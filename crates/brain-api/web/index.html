@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Buscar en Brain</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="/" aria-label="Brain, inicio"><span class="brand-mark" aria-hidden="true">B</span>Brain</a>
+      <button id="theme" class="button theme" type="button" aria-pressed="false">Modo oscuro</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="workspace" aria-labelledby="heading">
+      <div class="search-panel">
+        <h1 id="heading">Buscar en Brain<span>.</span></h1>
+        <p>Encuentra documentación, memorias y decisiones en tu base de conocimiento.</p>
+        <form id="search-form">
+          <label for="query">Consulta</label>
+          <div class="search-line">
+            <div class="search-input">
+              <span class="magnifier" aria-hidden="true"></span>
+              <input id="query" type="search" placeholder="Palabra clave o frase…" required disabled>
+            </div>
+            <button id="submit" class="button primary" disabled>Buscar</button>
+          </div>
+        </form>
+      </div>
+
+      <aside class="filters" aria-labelledby="filters-heading">
+        <h2 id="filters-heading">Dónde buscar</h2>
+        <label for="brain">Brain</label>
+        <select id="brain" disabled><option>Cargando…</option></select>
+        <label for="kind">Tipo de contenido</label>
+        <select id="kind" disabled>
+          <option value="">Todos los tipos</option>
+          <option value="wiki">Wiki</option>
+          <option value="memory">Memoria</option>
+          <option value="decision">Decisión</option>
+          <option value="card">Ficha</option>
+          <option value="specification">Especificación</option>
+          <option value="discovery">Hallazgo</option>
+          <option value="correction">Corrección</option>
+          <option value="rule">Regla</option>
+        </select>
+      </aside>
+    </section>
+
+    <section class="results" aria-labelledby="results-heading">
+      <div class="results-header">
+        <h2 id="results-heading">Resultados</h2>
+        <span id="count" class="count" aria-live="polite"></span>
+      </div>
+      <p id="status" class="notice" role="status">Cargando brains…</p>
+      <ul id="results" class="result-list"></ul>
+    </section>
+  </main>
+
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="detail-header">
+      <div class="detail-meta">
+        <span id="detail-kind" class="chip"></span>
+        <span id="detail-slug" class="slug"></span>
+      </div>
+      <form method="dialog"><button class="button" autofocus>Cerrar</button></form>
+    </div>
+    <h2 id="detail-title"></h2>
+    <p id="detail-summary"></p>
+    <pre id="detail-content"></pre>
+  </dialog>
+</body>
+</html>

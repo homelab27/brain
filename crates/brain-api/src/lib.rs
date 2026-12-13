@@ -1,4 +1,4 @@
-//! API local de Brain sobre loopback con token.
+//! API autenticada y buscador web de Brain sobre loopback.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -20,6 +20,10 @@ use brain_core::{
 use brain_storage::{ItemDetails, NewItem, SearchOptions, Storage, UpdateDetails, UpdateItem};
 use serde::Deserialize;
 use serde_json::{Value, json};
+
+mod web;
+
+pub use web::serve_web;
 
 type ApiError = (StatusCode, Json<Value>);
 type ApiResult<T> = Result<Json<T>, ApiError>;
@@ -191,6 +195,14 @@ async fn search(
     Query(query): Query<SearchQuery>,
 ) -> ApiResult<Vec<Value>> {
     let storage = storage(&state)?;
+    search_items(&storage, &brain, query).map(Json)
+}
+
+fn search_items(
+    storage: &Storage,
+    brain: &str,
+    query: SearchQuery,
+) -> Result<Vec<Value>, ApiError> {
     let options = SearchOptions {
         kind: query
             .kind
@@ -210,7 +222,7 @@ async fn search(
         limit: query.limit.unwrap_or(20),
     };
     let hits = storage
-        .search_items(&brain, &query.q, options)
+        .search_items(brain, &query.q, options)
         .map_err(api_error)?;
     let values = hits
         .into_iter()
@@ -228,7 +240,7 @@ async fn search(
             })
         })
         .collect();
-    Ok(Json(values))
+    Ok(values)
 }
 
 #[derive(Debug, Deserialize)]
@@ -751,7 +763,7 @@ mod tests {
     use tempfile::tempdir;
     use tower::ServiceExt;
 
-    fn setup() -> (AppState, tempfile::TempDir) {
+    pub(super) fn setup() -> (AppState, tempfile::TempDir) {
         let dir = tempdir().unwrap();
         let db_path = dir.path().join("brain.db");
         let storage = Storage::open(&db_path).unwrap();

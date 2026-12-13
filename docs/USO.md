@@ -282,7 +282,20 @@ Teclas principales:
 
 El contenido Markdown se renderiza con headings, listas, citas, tablas, enlaces y bloques de código con resaltado de sintaxis. El borrado de items o brains no está disponible en la TUI; usa el CLI.
 
-## 15. API local
+## 15. Web y API local
+
+### Buscador web
+
+```bash
+brain web
+brain --brain homelab-27 web --addr 127.0.0.1:8790
+```
+
+Abre la URL que imprime el comando. Por defecto es [http://127.0.0.1:8788](http://127.0.0.1:8788). Selecciona un brain activo, escribe una consulta y filtra por tipo de contenido. Los resultados usan la búsqueda textual de Brain. Pulsa un resultado para leer el contenido. El tema sigue al sistema y se puede alternar desde la cabecera.
+
+La web solo escucha en loopback y consulta SQLite en modo de solo lectura. Usa la dirección impresa para acceder desde el equipo local. El navegador no necesita un token. El tema visual se inspira en [GitManual](https://github.com/zainnoori/gitmanual/blob/main/DESIGN.md) y las fuentes se sirven localmente.
+
+### API de integraciones
 
 ```bash
 brain serve --addr 127.0.0.1:8787

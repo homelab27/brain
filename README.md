@@ -12,7 +12,7 @@ Infraestructura de conocimiento local-first, multiproyecto y multiagente. Centra
 
 ## Estado
 
-Fases 0-14 completadas (2026-12-06): Brain local-first con Rust/SQLite, memoria, BM25, MCP, portabilidad, backups, wiki, cards, grafos, TUI, API, scanner, Git Sync, Context Engine, Doctor, Curator, auditoría, LLM, embeddings híbridos y Agent Bridge. 1.0.0 retira el escritorio Tauri; Brain queda como consola (CLI, TUI, API y MCP).
+Fases 0-14 completadas (2026-12-06): Brain local-first con Rust/SQLite, memoria, BM25, MCP, portabilidad, backups, wiki, cards, grafos, TUI, API, scanner, Git Sync, Context Engine, Doctor, Curator, auditoría, LLM, embeddings híbridos y Agent Bridge. Desde 1.1.0, `brain web` añade un buscador local en el navegador.
 
 ```bash
 brain create "Homelab 27" --kind infrastructure
@@ -47,12 +47,13 @@ brain agents install claude-code . --brain homelab-27 --instructions
 brain agents uninstall claude-code .
 brain --brain homelab-27 files
 brain tui
+brain web
 brain serve --addr 127.0.0.1:8787
 ```
 
 Los binarios precompilados del CLI para Apple Silicon e Intel se publican en [Releases](https://github.com/homelab27/brain/releases) al subir una etiqueta `v*`. También puedes publicarlos desde tu Mac con `scripts/release-local.sh` ([guía](docs/release-local.md)).
 
-La API requiere `Authorization: Bearer <token>`; el token está en `~/.brain/api.token`.
+Para buscar desde el navegador, ejecuta `brain web` y abre [http://127.0.0.1:8788](http://127.0.0.1:8788). La web es de solo lectura y no pide token. La API de integraciones (`brain serve`) requiere `Authorization: Bearer <token>`.
 
 Servidor MCP por STDIO:
 

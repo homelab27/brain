@@ -293,6 +293,12 @@ enum Command {
         #[arg(long)]
         read_only: bool,
     },
+    /// Sirve el buscador web local de solo lectura
+    Web {
+        /// Dirección de escucha en loopback
+        #[arg(long, default_value = "127.0.0.1:8788")]
+        addr: std::net::SocketAddr,
+    },
     /// Sirve la API local en loopback
     Serve {
         #[arg(long, default_value = "127.0.0.1:8787")]
@@ -658,6 +664,17 @@ fn main() -> anyhow::Result<()> {
                 &addr,
                 token,
             )?;
+        }
+        Command::Web { addr } => {
+            drop(storage);
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()?
+                .block_on(brain_api::serve_web(
+                    config.database_path(),
+                    brain_key,
+                    addr,
+                ))?;
         }
         Command::Export { out, zip } => {
             let brain = require_brain(&brain_key)?;
