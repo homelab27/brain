@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- Marketplace de Claude en el propio repo y plugin `brain` con MCP, hooks de sesión y skills.
+- `scripts/brain.sh` resuelve o descarga el binario de la release según plataforma y verifica `SHA256SUMS`.
+- `scripts/release-local.sh` comprueba que la versión del plugin coincide con `Cargo.toml` y valida con `claude plugin validate`.
+
 ## 1.3.1
 
 - Release de cierre de versión sin cambios funcionales: publica el estado de `main` tras la 1.3.0.

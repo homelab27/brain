@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "homelab27",
+  "description": "Plugins de Homelab27. Brain como plugin de Claude con MCP, hooks y skills.",
+  "owner": {
+    "name": "homelab27",
+    "url": "https://github.com/homelab27"
+  },
+  "plugins": [
+    {
+      "name": "brain",
+      "source": "./plugins/brain",
+      "description": "Brain: memoria, conocimiento y contexto de proyecto para Claude Code y Claude Desktop, con MCP, hooks de sesión y skills.",
+      "category": "productivity"
+    }
+  ]
+}

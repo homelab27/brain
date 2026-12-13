@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/brain.sh\" agents hook start",
+            "timeout": 20,
+            "statusMessage": "Cargando contexto de Brain"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/brain.sh\" agents hook end",
+            "timeout": 10,
+            "statusMessage": "Recordatorio de cierre de Brain"
+          }
+        ]
+      }
+    ]
+  }
+}
