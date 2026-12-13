@@ -2,6 +2,10 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git y en `docs/adr/`.
 
+## 1.4.2
+
+- Añade favicon de cerebro a Brain Web, servido en `/favicon.svg` y referenciado en la página de búsqueda y en la ayuda.
+
 ## 1.4.1
 
 - Corrige el plugin: `.gitignore` excluía `plugins/brain/.mcp.json`, así que no se registraba el servidor MCP. Se añade la negación y se publica la 1.4.1.
