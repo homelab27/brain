@@ -1,6 +1,6 @@
 # ADR-017: Interfaz de escritorio macOS nativa y bundle .app
 
-- Estado: aceptado
+- Estado: reemplazado (2026-12-13). El escritorio se retiró en v1.0.0; Brain queda como CLI, TUI, API y MCP (issue #2).
 - Fecha: 2026-12-07
 
 ## Contexto

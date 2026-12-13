@@ -64,7 +64,7 @@ Datos en `~/.brain/` (o `--home`/`BRAIN_HOME`): `brain.db`, `config.toml`, adjun
 
 ## Verificación
 
-105 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS.
+110 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS.
 
 ## Documentación
 
