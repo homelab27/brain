@@ -5,19 +5,17 @@ This file provides guidance to the AI agent when working with code in this repos
 ## Comandos
 
 - Verificación Rust del workspace: `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
-- El escritorio está excluido del workspace Cargo. Verifícalo aparte: `cd apps/desktop && npm ci && npm run build` y `cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml`.
-- El workspace usa Rust 1.88 (edition 2024), pero Tauri 2 exige ≥1.92. Si `rustc` es el de Homebrew: `export PATH="$(dirname "$(rustup which cargo)"):$PATH"` antes de `npm run tauri build`.
-- Bundle de escritorio: `cd apps/desktop && npm run tauri build` genera `Brain.app` y el DMG.
+- El workspace usa Rust 1.88 (edition 2024).
 
 ## Ramas y commits
 
 - Nunca se trabaja en `main`: crea siempre una rama para el cambio (`feat/...`, `fix/...`) antes de editar.
-- Commits en Conventional Commits y español (`feat(desktop): ...`, `fix(context): ...`) tras pasar fmt/clippy/tests.
+- Commits en Conventional Commits y español (`feat(context): ...`, `fix(storage): ...`) tras pasar fmt/clippy/tests.
 
 ## Versionado y releases
 
-- Cada cambio sube la versión semver en `Cargo.toml`, `Cargo.lock`, `apps/desktop/src-tauri/Cargo.toml`, `tauri.conf.json`, `package.json` y `package-lock.json`: MINOR para funcionalidad, PATCH para correcciones, MAJOR para rupturas.
-- Publicar es crear y subir un tag `vX.Y.Z`; el workflow Release compila el CLI y los DMG para arm64/x64. No reutilices una versión ya publicada.
+- Cada cambio sube la versión semver en `Cargo.toml` y `Cargo.lock`: MINOR para funcionalidad, PATCH para correcciones, MAJOR para rupturas.
+- Publicar es crear y subir un tag `vX.Y.Z`; el workflow Release compila el CLI para arm64/x64. No reutilices una versión ya publicada.
 
 ## Gotchas
 

@@ -36,47 +36,9 @@ jobs:
           name: cli-${{ matrix.target }}
           path: dist/*.tar.gz
 
-  app:
-    name: App ${{ matrix.target }}
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [aarch64-apple-darwin, x86_64-apple-darwin]
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/desktop/package-lock.json
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: "apps/desktop/src-tauri -> target"
-          key: app-${{ matrix.target }}
-      - run: npm ci
-        working-directory: apps/desktop
-      - run: npm run tauri build -- --target ${{ matrix.target }}
-        working-directory: apps/desktop
-      - name: Package
-        env:
-          REF_NAME: ${{ github.ref_name }}
-        run: |
-          mkdir -p dist
-          for dmg in "apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/dmg/"*.dmg; do
-            cp "$dmg" "dist/Brain-${REF_NAME}-${{ matrix.target }}.dmg"
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: app-${{ matrix.target }}
-          path: dist/*.dmg
-
   release:
     name: Publish release
-    needs: [cli, app]
+    needs: [cli]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

@@ -5,8 +5,6 @@ Brain es una infraestructura de conocimiento local-first. Todo vive en SQLite ba
 ## 1. Requisitos
 
 - Rust estable ≥ 1.88 para el núcleo y la CLI.
-- Rust ≥ 1.92 para compilar el shell Tauri del escritorio.
-- Node.js ≥ 22 y npm para el escritorio.
 - Git opcional para Commit Graph, Sync y watcher.
 - macOS Apple Silicon como objetivo inicial; Linux y Windows como portabilidad.
 
@@ -19,7 +17,7 @@ cargo build --release -p brain-cli
 
 Opcional: copia `target/release/brain` a un directorio del `PATH`.
 
-Alternativa sin compilar: descarga el CLI y `Brain.app` precompilados para Apple Silicon (`aarch64-apple-darwin`) o Intel (`x86_64-apple-darwin`) desde [Releases](https://github.com/homelab27/brain/releases).
+Alternativa sin compilar: descarga el CLI precompilado para Apple Silicon (`aarch64-apple-darwin`) o Intel (`x86_64-apple-darwin`) desde [Releases](https://github.com/homelab27/brain/releases).
 
 Datos por defecto en `~/.brain/` (configurable con `--home` o `BRAIN_HOME`):
 
@@ -304,28 +302,7 @@ curl -s -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   http://127.0.0.1:8787/api/v1/brains/homelab-27/context
 ```
 
-## 16. Escritorio
-
-```bash
-cd apps/desktop
-npm install
-npm run dev
-```
-
-Abre la URL de Vite, introduce la URL de la API y el token. Incluye vista de conocimiento y Context Playground. El conmutador **Render/Fuente** muestra ambas vistas con resaltado de sintaxis y números de línea.
-
-Compilar la aplicación:
-
-```bash
-# Si rustc es de Homebrew y es < 1.92, usa el toolchain de rustup:
-export PATH="$(dirname "$(rustup which cargo)"):$PATH"
-npm run tauri build
-# app: apps/desktop/src-tauri/target/release/bundle/macos/Brain.app
-```
-
-El bundle está activo. Arrastra `Brain.app` a `/Applications` o cópialo con `ditto` para abrirlo desde Finder/Spotlight sin terminal.
-
-## 17. Importar, exportar y backups
+## 16. Importar, exportar y backups
 
 ```bash
 brain --brain homelab-27 export ./export
@@ -347,7 +324,7 @@ brain migrate down --to 5 --yes
 
 `down` crea antes un backup verificado y revierte en una transacción. El siguiente arranque reaplica las migraciones pendientes; la reversión sirve para mantenimiento e inspección.
 
-## 18. Verificación
+## 17. Verificación
 
 ```bash
 cargo fmt --all --check
@@ -355,12 +332,11 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-CI ejecuta además el build del frontend del escritorio y `cargo check` del shell Tauri en macOS.
+CI ejecuta lo mismo en Linux y macOS.
 
-## 19. Limitaciones conocidas
+## 18. Limitaciones conocidas
 
 - La TUI tiene pruebas de lógica, parser markdown y render con `TestBackend`, pero no una sesión interactiva automatizada.
-- El shell Tauri no se lanzó localmente con Rust 1.91; CI lo compila con stable.
 - Los proveedores LLM/embeddings se probaron con servidores compatibles simulados, no con cuentas reales.
 - Las rutas de configuración de Qoder/Qwen/Codex pueden variar por versión; verifica con `brain agents detect`.
 - No hay benchmarks de carga, fuzzing ni auditoría de seguridad formal.
