@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- Release de cierre de versión sin cambios funcionales: publica el estado de `main` tras la 1.3.0.
+
 ## 1.3.0
 
 - Ayuda integrada en Brain Web con índice, inicio rápido, guía de uso y ejemplos copiables.
