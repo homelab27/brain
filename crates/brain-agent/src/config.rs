@@ -9,6 +9,20 @@ use crate::harness::Format;
 const DSH_BEGIN: &str = "# agent-bridge:begin";
 const DSH_END: &str = "# agent-bridge:end";
 
+/// Escribe con temporal y rename para no dejar el destino a medias.
+pub(crate) fn write_atomic(target: &Path, contents: impl AsRef<[u8]>) -> Result<()> {
+    let temp = target.with_extension(format!("tmp-{}", std::process::id()));
+    fs::write(&temp, contents)?;
+    if let Ok(metadata) = fs::metadata(target) {
+        fs::set_permissions(&temp, metadata.permissions())?;
+    }
+    if let Err(error) = fs::rename(&temp, target) {
+        let _ = fs::remove_file(&temp);
+        return Err(error.into());
+    }
+    Ok(())
+}
+
 pub fn mcp_snippet(brain: &str, binary: &Path) -> Value {
     json!({
         "mcpServers": {
@@ -40,7 +54,7 @@ pub fn write_dsh_profile(target: &Path, brain: &str, binary: &Path) -> Result<()
     current.push_str(&format!(
         "{DSH_BEGIN}\n- insert:\n    - id: mcp-brain\n      name: \"@deepseek-ai/dsh-mcp-client\"\n      config:\n        serverName: brain\n        transport: stdio\n        command: {command}\n        args:\n          - --brain\n          - {brain}\n          - mcp\n{DSH_END}\n"
     ));
-    fs::write(target, current)?;
+    write_atomic(target, current)?;
     Ok(())
 }
 
@@ -66,7 +80,7 @@ pub fn remove_dsh_profile(target: &Path) -> Result<()> {
         if !updated.ends_with('\n') {
             updated.push('\n');
         }
-        fs::write(target, updated)?;
+        write_atomic(target, updated)?;
     }
     Ok(())
 }
@@ -88,7 +102,7 @@ pub fn write_json_mcp_servers(target: &Path, brain: &str, binary: &Path) -> Resu
             "args": ["--brain", brain, "mcp"]
         }),
     );
-    fs::write(target, serde_json::to_string_pretty(&value)?)?;
+    write_atomic(target, serde_json::to_string_pretty(&value)?)?;
     Ok(())
 }
 
@@ -112,7 +126,7 @@ pub fn write_copilot(target: &Path, brain: &str, binary: &Path) -> Result<()> {
             "tools": ["*"]
         }),
     );
-    fs::write(target, serde_json::to_string_pretty(&value)?)?;
+    write_atomic(target, serde_json::to_string_pretty(&value)?)?;
     Ok(())
 }
 
@@ -134,7 +148,7 @@ pub fn write_opencode(target: &Path, brain: &str, binary: &Path) -> Result<()> {
             "enabled": true
         }),
     );
-    fs::write(target, serde_json::to_string_pretty(&value)?)?;
+    write_atomic(target, serde_json::to_string_pretty(&value)?)?;
     Ok(())
 }
 
@@ -168,7 +182,7 @@ pub fn write_toml_mcp_servers(target: &Path, brain: &str, binary: &Path) -> Resu
         ]),
     );
     servers.insert("brain".into(), toml::Value::Table(entry));
-    fs::write(target, toml::to_string_pretty(&value)?)?;
+    write_atomic(target, toml::to_string_pretty(&value)?)?;
     Ok(())
 }
 
@@ -201,7 +215,7 @@ fn remove_json_server(target: &Path, container: &str) -> Result<()> {
     if servers.is_empty() {
         object.remove(container);
     }
-    fs::write(target, serde_json::to_string_pretty(&value)?)?;
+    write_atomic(target, serde_json::to_string_pretty(&value)?)?;
     Ok(())
 }
 
@@ -223,7 +237,7 @@ fn remove_toml_server(target: &Path) -> Result<()> {
     if servers.is_empty() {
         table.remove("mcp_servers");
     }
-    fs::write(target, toml::to_string_pretty(&value)?)?;
+    write_atomic(target, toml::to_string_pretty(&value)?)?;
     Ok(())
 }
 
@@ -233,5 +247,32 @@ fn read_json_object(target: &Path) -> Result<Value> {
             .with_context(|| format!("JSON inválido en {}", target.display()))
     } else {
         Ok(json!({}))
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn write_atomic_replaces_and_keeps_permissions() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        fs::write(&path, "{}").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+
+        write_atomic(&path, r#"{"a":1}"#).unwrap();
+
+        assert_eq!(fs::read_to_string(&path).unwrap(), r#"{"a":1}"#);
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        assert!(!fs::read_dir(dir.path()).unwrap().any(|entry| {
+            entry
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .contains("tmp-")
+        }));
     }
 }

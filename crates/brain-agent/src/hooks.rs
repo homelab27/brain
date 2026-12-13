@@ -4,6 +4,7 @@ use std::path::Path;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
+use crate::config::write_atomic;
 use crate::harness::HookStyle;
 
 pub const START_MARKER: &str = "agents hook start";
@@ -69,7 +70,7 @@ fn remove_claude(target: &Path) -> Result<()> {
     if hooks.is_empty() {
         object.remove("hooks");
     }
-    fs::write(target, serde_json::to_string_pretty(&value)?)?;
+    write_atomic(target, serde_json::to_string_pretty(&value)?)?;
     Ok(())
 }
 
@@ -96,7 +97,7 @@ fn remove_copilot(target: &Path) -> Result<()> {
     if object.len() == 1 && object.get("version").is_some_and(Value::is_number) {
         object.remove("version");
     }
-    fs::write(target, serde_json::to_string_pretty(&value)?)?;
+    write_atomic(target, serde_json::to_string_pretty(&value)?)?;
     Ok(())
 }
 
@@ -107,7 +108,7 @@ fn write_module(target: &Path, source: &str) -> Result<()> {
             target.display()
         );
     }
-    fs::write(target, source)?;
+    write_atomic(target, source)?;
     Ok(())
 }
 
@@ -256,7 +257,7 @@ fn merge_claude(target: &Path, brain: &str, binary: &Path) -> Result<()> {
             list.extend(extra.iter().cloned());
         }
     }
-    fs::write(target, serde_json::to_string_pretty(&value)?)?;
+    write_atomic(target, serde_json::to_string_pretty(&value)?)?;
     Ok(())
 }
 
@@ -279,7 +280,7 @@ fn merge_copilot(target: &Path, brain: &str, binary: &Path) -> Result<()> {
     {
         list.extend(extra.iter().cloned());
     }
-    fs::write(target, serde_json::to_string_pretty(&value)?)?;
+    write_atomic(target, serde_json::to_string_pretty(&value)?)?;
     Ok(())
 }
 
