@@ -14,15 +14,19 @@ use crate::skills;
 
 const INSTRUCTIONS_BEGIN: &str = "<!-- brain:begin -->";
 const INSTRUCTIONS_END: &str = "<!-- brain:end -->";
-const INSTRUCTIONS: &str = r#"<!-- brain:begin -->
+fn instructions(brain: &str) -> String {
+    format!(
+        r#"<!-- brain:begin -->
 ## Brain
 
 **BRAIN_USE:** local
-**BRAIN_SLUG:** <slug del proyecto>
+**BRAIN_SLUG:** {brain}
 
-Protocolo de lectura, escritura, código y sesión: `/Users/destroyer/.claude/CLAUDE.md`, sección «Brain, documentación, wiki y memoria».
+Protocolo de lectura, escritura, código y sesión: `~/.claude/CLAUDE.md`, sección «Brain, documentación, wiki y memoria».
 <!-- brain:end -->
-"#;
+"#
+    )
+}
 
 #[derive(Debug, Clone)]
 pub struct EnvPaths {
@@ -402,7 +406,7 @@ pub fn install(
         skills::write(planned, skills::body(planned.name))?;
     }
     let instructions_added = if options.instructions {
-        add_instructions(&agents_path)?
+        add_instructions(&agents_path, &options.brain)?
     } else {
         false
     };
@@ -568,7 +572,7 @@ fn extend_install(
             .push(planned.path.to_string_lossy().to_string());
     }
     if instructions_requested {
-        add_instructions(&root.join("AGENTS.md"))?;
+        add_instructions(&root.join("AGENTS.md"), &options.brain)?;
         entry.instructions = true;
     }
     save_manifest(data_dir, manifest)?;
@@ -749,7 +753,7 @@ pub fn installed(data_dir: &Path) -> Result<Vec<InstalledState>> {
     Ok(states.into_values().collect())
 }
 
-fn add_instructions(path: &Path) -> Result<bool> {
+fn add_instructions(path: &Path, brain: &str) -> Result<bool> {
     let current = fs::read_to_string(path).unwrap_or_default();
     if current.contains(INSTRUCTIONS_BEGIN) {
         return Ok(false);
@@ -759,7 +763,7 @@ fn add_instructions(path: &Path) -> Result<bool> {
         updated.push('\n');
     }
     updated.push('\n');
-    updated.push_str(INSTRUCTIONS);
+    updated.push_str(&instructions(brain));
     fs::write(path, updated)?;
     Ok(true)
 }

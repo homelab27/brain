@@ -6,14 +6,13 @@ Infraestructura de conocimiento local-first, multiproyecto y multiagente. Centra
 
 - Motor: Rust (workspace Cargo)
 - Almacenamiento: SQLite + FTS5 (BM25)
-- Escritorio: Tauri + React + TypeScript
 - CLI/TUI: Clap + Ratatui
 - MCP: rmcp (STDIO; Streamable HTTP opcional en loopback)
 - Sin dependencia de servidor externo, Docker ni proveedor de IA
 
 ## Estado
 
-Fases 0-14 completadas (2026-12-06): Brain local-first con Rust/SQLite, memoria, BM25, MCP, portabilidad, backups, wiki, cards, grafos, TUI, API, escritorio, scanner, Git Sync, Context Engine, Doctor, Curator, auditoría, LLM, embeddings híbridos y Agent Bridge.
+Fases 0-14 completadas (2026-12-06): Brain local-first con Rust/SQLite, memoria, BM25, MCP, portabilidad, backups, wiki, cards, grafos, TUI, API, scanner, Git Sync, Context Engine, Doctor, Curator, auditoría, LLM, embeddings híbridos y Agent Bridge. 1.0.0 retira el escritorio Tauri; Brain queda como consola (CLI, TUI, API y MCP).
 
 ```bash
 brain create "Homelab 27" --kind infrastructure
@@ -51,18 +50,7 @@ brain tui
 brain serve --addr 127.0.0.1:8787
 ```
 
-Escritorio (Tauri + React):
-
-```bash
-cd apps/desktop
-npm install
-npm run dev                  # desarrollo
-npm run tauri build          # genera Brain.app (Rust >= 1.92)
-```
-
-La `.app` queda en `apps/desktop/src-tauri/target/release/bundle/macos/Brain.app`. El detalle de conocimiento renderiza Markdown con resaltado, números de línea y vista fuente.
-
-Los binarios precompilados (CLI y `Brain.app` para Apple Silicon e Intel) se publican en [Releases](https://github.com/homelab27/brain/releases) al subir una etiqueta `v*`. También puedes publicarlos desde tu Mac con `scripts/release-local.sh` ([guía](docs/release-local.md)).
+Los binarios precompilados del CLI para Apple Silicon e Intel se publican en [Releases](https://github.com/homelab27/brain/releases) al subir una etiqueta `v*`. También puedes publicarlos desde tu Mac con `scripts/release-local.sh` ([guía](docs/release-local.md)).
 
 La API requiere `Authorization: Bearer <token>`; el token está en `~/.brain/api.token`.
 
@@ -76,7 +64,7 @@ Datos en `~/.brain/` (o `--home`/`BRAIN_HOME`): `brain.db`, `config.toml`, adjun
 
 ## Verificación
 
-88 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS, frontend del escritorio y shell Tauri.
+105 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS.
 
 ## Documentación
 

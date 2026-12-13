@@ -25,7 +25,6 @@ for arg in "$@"; do
 done
 
 command -v cargo >/dev/null || { echo "falta cargo" >&2; exit 1; }
-command -v npm >/dev/null || { echo "falta npm" >&2; exit 1; }
 command -v gh >/dev/null || { echo "falta gh" >&2; exit 1; }
 command -v rustup >/dev/null || { echo "falta rustup" >&2; exit 1; }
 
@@ -57,9 +56,6 @@ if [[ "$SKIP_CHECKS" -eq 0 ]]; then
   cargo test --workspace
 fi
 
-echo "== Frontend"
-(cd apps/desktop && npm ci --no-fund --no-audit)
-
 rm -rf "$DIST"
 mkdir -p "$DIST"
 
@@ -67,18 +63,6 @@ for target in "${TARGETS[@]}"; do
   echo "== CLI $target"
   cargo build --release -p brain-cli --target "$target"
   tar -czf "$DIST/brain-$TAG-$target.tar.gz" -C "target/$target/release" brain
-
-  echo "== App $target"
-  (cd apps/desktop && npm run tauri build -- --target "$target")
-  dmg=""
-  for candidate in "apps/desktop/src-tauri/target/$target/release/bundle/dmg/"*.dmg; do
-    if [[ -e "$candidate" ]]; then
-      dmg="$candidate"
-      break
-    fi
-  done
-  [[ -n "$dmg" ]] || { echo "No se generó DMG para $target" >&2; exit 1; }
-  cp "$dmg" "$DIST/Brain-$TAG-$target.dmg"
 done
 
 (cd "$DIST" && shasum -a 256 ./* > SHA256SUMS.txt)

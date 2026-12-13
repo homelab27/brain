@@ -71,6 +71,9 @@ fn installs_and_uninstalls_json_with_backup() {
     assert_eq!(value["mcpServers"]["brain"]["args"][0], "--brain");
     let agents = fs::read_to_string(root.join("AGENTS.md")).unwrap();
     assert!(agents.contains("brain:begin"));
+    assert!(agents.contains("**BRAIN_SLUG:** demo"));
+    assert!(!agents.contains("<slug del proyecto>"));
+    assert!(!agents.contains("/Users/"));
     assert!(agents.contains("Instrucciones previas"));
     assert!(
         detect(&root, &env_for(&root), &data)
