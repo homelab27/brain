@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "brain": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/scripts/brain.sh",
+      "args": ["mcp"]
+    }
+  }
+}

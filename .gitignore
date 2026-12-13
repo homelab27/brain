@@ -29,6 +29,7 @@ dist/
 .opencode/
 .qwen/
 .mcp.json
+!plugins/brain/.mcp.json
 opencode.json
 .github/mcp.json
 .github/hooks/
