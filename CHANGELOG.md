@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1
+
+- Esquinas redondeadas en las tarjetas, paneles, controles y detalle de Brain Web.
+
 ## 1.2.0
 
 - Catálogo completo por brain, agrupado por tipo, con filtro y acceso al detalle de cada registro.

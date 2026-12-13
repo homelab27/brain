@@ -32,6 +32,8 @@
   --chip-ink: #15161a;
   --code: #e8ebf0;
   --border: 1.5px solid var(--line);
+  --radius-panel: 18px;
+  --radius-control: 10px;
   --title: "Bricolage Grotesque", system-ui, sans-serif;
   --mono: "Geist Mono", ui-monospace, monospace;
   font-family: Geist, system-ui, sans-serif;
@@ -83,6 +85,7 @@ button, select { cursor: pointer; }
   background: var(--orange);
   color: var(--chip-ink);
   border: 1.5px solid #15161a;
+  border-radius: 8px;
   box-shadow: 2px 2px var(--shadow);
 }
 
@@ -98,6 +101,7 @@ main { padding-block: clamp(32px, 6vw, 75px) 65px; }
 .search-panel, .filters, .result, dialog {
   background: var(--sheet);
   border: var(--border);
+  border-radius: var(--radius-panel);
   box-shadow: 5px 5px var(--shadow);
 }
 
@@ -123,7 +127,7 @@ label { display: block; font-size: .85rem; font-weight: 700; margin-bottom: 7px;
 input, select, .button {
   background: var(--sheet);
   border: var(--border);
-  border-radius: 0;
+  border-radius: var(--radius-control);
   min-height: 44px;
 }
 
@@ -167,11 +171,11 @@ select { width: 100%; padding: 8px; }
 .results-header { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding-bottom: 11px; border-bottom: var(--border); }
 .results-header h2 { font-size: 29px; letter-spacing: -.045em; }
 #back-to-catalog { margin-inline-start: auto; }
-.count, .chip { font: 600 .73rem/1.2 var(--mono); display: inline-block; }
+.count, .chip { font: 600 .73rem/1.2 var(--mono); display: inline-block; border-radius: 999px; }
 .count { padding: 4px 7px; border: var(--border); }
 .count:empty { padding: 0; border: 0; }
 .result-snippet mark { background: var(--blue); color: var(--chip-ink); padding-inline: 1px; }
-.notice { padding: 18px; margin: 17px 0 0; border: 1.5px dashed var(--line); color: var(--muted); }
+.notice { padding: 18px; margin: 17px 0 0; border: 1.5px dashed var(--line); border-radius: var(--radius-panel); color: var(--muted); }
 .result-list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 13px; }
 .catalog-group { margin-top: 25px; }
 .catalog-group h3 { display: flex; align-items: center; gap: 10px; font-size: 24px; }
@@ -184,12 +188,11 @@ select { width: 100%; padding: 8px; }
   color: inherit;
   text-align: left;
   padding: 16px 20px;
-  border-radius: 0;
-  box-shadow: 3px 3px var(--shadow);
+  box-shadow: 4px 4px var(--shadow);
   overflow-wrap: anywhere;
 }
 
-.result:hover { box-shadow: 5px 5px var(--shadow); }
+.result:hover { box-shadow: 6px 6px var(--shadow); }
 .result:hover .result-title { text-decoration: underline; text-underline-offset: .15em; }
 
 .result-top, .detail-meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -228,6 +231,7 @@ dialog::backdrop { background: rgb(15 17 23 / 68%); }
   margin-bottom: 0;
   background: var(--code);
   border: var(--border);
+  border-radius: var(--radius-control);
 }
 
 @media (max-width: 690px) {
