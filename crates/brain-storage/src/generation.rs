@@ -125,6 +125,10 @@ impl Storage {
             .and_then(Value::as_str)
             .unwrap_or_default();
         let brain_id = self.resolve_brain_id(brain_key)?;
+        let tx = self
+            .connection()
+            .unchecked_transaction()
+            .map_err(storage_err)?;
         let mut created = Vec::new();
         for item in items {
             let kind = KnowledgeType::from_str(item.kind.trim())
@@ -169,11 +173,12 @@ impl Storage {
                 "generation_kind": expected_kind,
                 "task": task
             });
-            let created_item = self.create_item(brain_key, input)?;
-            created.push(created_item.id);
+            let created_item = self.create_item_in(&tx, &brain_id, input)?;
+            created.push(created_item);
         }
         let result = json!({"items": created, "count": created.len()});
         self.finish_job(job_id, true, Some(&result), None)?;
+        tx.commit().map_err(storage_err)?;
         self.get_generation_job(brain_key, job_id)
     }
 
