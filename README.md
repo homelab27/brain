@@ -12,7 +12,7 @@ Infraestructura de conocimiento local-first, multiproyecto y multiagente. Centra
 
 ## Estado
 
-Fases 0-14 completadas (2026-12-06): Brain local-first con Rust/SQLite, memoria, BM25, MCP, portabilidad, backups, wiki, cards, grafos, TUI, API, scanner, Git Sync, Context Engine, Doctor, Curator, auditoría, LLM, embeddings híbridos y Agent Bridge. Desde 1.1.0, `brain web` añade un buscador local en el navegador.
+Fases 0-14 completadas (2026-12-06): Brain local-first con Rust/SQLite, memoria, BM25, MCP, portabilidad, backups, wiki, cards, grafos, TUI, API, scanner, Git Sync, Context Engine, Doctor, Curator, auditoría, LLM, embeddings híbridos y Agent Bridge. `brain web` añade un buscador local en el navegador con ayuda integrada. Versión actual: 1.4.1; el historial completo está en el [CHANGELOG](CHANGELOG.md).
 
 ```bash
 brain create "Homelab 27" --kind infrastructure
@@ -76,12 +76,16 @@ Datos en `~/.brain/` (o `--home`/`BRAIN_HOME`): `brain.db`, `config.toml`, adjun
 
 ## Verificación
 
-110 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS.
+115 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS.
 
 ## Documentación
 
-- [Guía de uso](docs/USO.md)
-- [Prompt maestro](docs/Brain-Prompt-Maestro.md)
+- [Guía de uso](docs/USO.md) — CLI, TUI, web, API, MCP, backups y migraciones.
+- [Prompt maestro](docs/Brain-Prompt-Maestro.md) — visión de producto y principios.
+- [ADRs](docs/adr/) — 19 decisiones de arquitectura con contexto y alternativas.
+- [Agent Bridge](docs/agent-bridge.md) — integración por harness y limitaciones.
+- [Release local](docs/release-local.md) — publicación de binarios desde tu Mac.
+- [CHANGELOG](CHANGELOG.md) — historial de versiones.
 - Proyecto en Manager 2.0: https://manager.destroyer.me
 
 El LLM es intercambiable; el harness es intercambiable; el conocimiento permanece bajo control del usuario.

@@ -293,7 +293,7 @@ El tema sigue al sistema y se puede alternar desde la cabecera. El pie de págin
 
 En la cabecera, **Ayuda** abre la guía, el inicio rápido y la referencia de comandos del binario en `/ayuda`.
 
-La web solo escucha en loopback y consulta SQLite en modo de solo lectura. Usa la dirección impresa para acceder desde el equipo local. El navegador no necesita un token. El tema visual se inspira en [GitManual](https://github.com/zainnoori/gitmanual/blob/main/DESIGN.md) y las fuentes se sirven localmente.
+La web solo escucha en loopback y consulta SQLite en modo de solo lectura. Usa la dirección impresa para acceder desde el equipo local. El navegador no necesita un token. Las fuentes (Bricolage Grotesque, Geist y Geist Mono) se sirven localmente.
 
 ### API de integraciones
 
