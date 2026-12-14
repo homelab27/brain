@@ -73,8 +73,7 @@ button, select { cursor: pointer; }
 
 .topbar-actions, .topbar-nav { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.icon-button { display: inline-grid; place-items: center; min-width: 36px; min-height: 36px; padding: 7px; text-decoration: none; }
-.topbar-nav a[aria-current="page"] { color: var(--ink); background: var(--paper); }
+.button.icon-button { display: inline-grid; place-items: center; min-width: 36px; min-height: 36px; padding: 7px; text-decoration: none; }
 .theme .icon-moon { display: none; }
 :root[data-theme="dark"] .theme .icon-sun { display: none; }
 :root[data-theme="dark"] .theme .icon-moon { display: block; }
@@ -171,7 +170,6 @@ select { width: 100%; padding: 8px; }
 .button:hover:not(:disabled) { box-shadow: 4px 4px var(--shadow); }
 .button:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: none; }
 .primary { padding-inline: 19px; background: var(--orange); color: var(--chip-ink); }
-.theme { min-height: 36px; }
 
 .filters { padding: 23px; border-top: 6px solid var(--orange); }
 .filters h2 { font-size: 24px; letter-spacing: -.045em; margin-bottom: 19px; }
