@@ -6,7 +6,9 @@ const theme = document.getElementById("theme");
 
 function setTheme(dark) {
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  theme.textContent = dark ? "Modo claro" : "Modo oscuro";
+  const label = dark ? "Activar modo claro" : "Activar modo oscuro";
+  theme.setAttribute("aria-label", label);
+  theme.setAttribute("title", label);
   theme.setAttribute("aria-pressed", String(dark));
 }
 
