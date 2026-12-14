@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/brain-core", "crates/brain-storage", "crates/brain-cli", "crates/brain-mcp", "crates/brain-tui", "crates/brain-api", "crates/brain-scanner", "crates/brain-git", "crates/brain-llm", "crates/brain-embeddings", "crates/brain-agent"]
 
 [workspace.package]
-version = "1.4.3"
+version = "1.5.0"
 edition = "2024"
 rust-version = "1.88"
 

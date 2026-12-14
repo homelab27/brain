@@ -13,8 +13,27 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [aarch64-apple-darwin, x86_64-apple-darwin]
-    runs-on: macos-latest
+        include:
+          - target: aarch64-apple-darwin
+            os: macos-latest
+            archive: tar.gz
+            binary: brain
+          - target: x86_64-apple-darwin
+            os: macos-latest
+            archive: tar.gz
+            binary: brain
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+            archive: tar.gz
+            binary: brain
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            archive: zip
+            binary: brain.exe
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -29,12 +48,17 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: |
           mkdir -p dist
-          tar -czf "dist/brain-${REF_NAME}-${{ matrix.target }}.tar.gz" \
-            -C "target/${{ matrix.target }}/release" brain
+          artifact="brain-${REF_NAME}-${{ matrix.target }}"
+          if [[ "${{ matrix.archive }}" == "zip" ]]; then
+            powershell -NoProfile -Command "Compress-Archive -Path 'target/${{ matrix.target }}/release/${{ matrix.binary }}' -DestinationPath 'dist/${artifact}.zip'"
+          else
+            tar -czf "dist/${artifact}.tar.gz" \
+              -C "target/${{ matrix.target }}/release" "${{ matrix.binary }}"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: cli-${{ matrix.target }}
-          path: dist/*.tar.gz
+          path: dist/brain-*
 
   release:
     name: Publish release
@@ -46,7 +70,10 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Checksums
-        run: cd dist && sha256sum ./* > SHA256SUMS.txt
+        run: |
+          cd dist
+          sha256sum ./* > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
