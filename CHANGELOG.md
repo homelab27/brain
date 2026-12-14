@@ -2,6 +2,10 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git y en `docs/adr/`.
 
+## 1.4.3
+
+- Brain Web: cabecera con botones de icono (buscador, ayuda y tema con luna/sol según el estado), cierre de modales con icono «X» y modal más ancho en escritorio.
+
 ## 1.4.2
 
 - Añade favicon de cerebro a Brain Web, servido en `/favicon.svg` y referenciado en la página de búsqueda y en la ayuda.

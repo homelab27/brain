@@ -1,6 +1,6 @@
 {
   "name": "brain",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "description": "Brain: memoria, conocimiento y contexto de proyecto. MCP, hooks de sesión y skills para trabajar con el mismo conocimiento entre agentes.",
   "author": {
     "name": "homelab27",
