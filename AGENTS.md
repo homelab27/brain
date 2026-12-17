@@ -34,6 +34,7 @@ This file provides guidance to the AI agent when working with code in this repos
 Protocolo de lectura, escritura, código y sesión: `~/.claude/CLAUDE.md`, sección «Brain, documentación, wiki y memoria».
 
 Al empezar: `brain_session_start` con el objetivo.
+Tras guardar (`brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`) busca relacionados y, si aplica, crea la relación con `brain_relate` usando el tipo semántico correcto (`related_to`, `supersedes`, `contradicts`, `derived_from`, `governed_by`, `documented_by`, `solves`, `documents`, `supports`).
 Al cerrar: `brain_session_summary` con hecho y pendiente; `close: true` si termina.
 <!-- brain:end -->
 

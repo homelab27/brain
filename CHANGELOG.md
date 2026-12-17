@@ -2,6 +2,13 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git y en `docs/adr/`.
 
+## 1.6.0
+
+- Auto-relación best-effort al guardar (`remember`, `decision`, `discovery`, `correction`) en MCP, API y CLI: guarda el embedding del item nuevo, crea relación `related_to` (`origin=curator`) por similitud alta o etiqueta compartida y propuesta Curator para similitud intermedia. Config `[auto_relate]` opt-in (`enabled = false` por defecto); sin embeddings configurados, sin perfil o con el proveedor caído la relación se crea por etiquetas compartidas.
+- Backfill `brain auto-relate backfill` para relacionar items ya guardados: usa embeddings actualizados si existen y, si no, etiquetas compartidas; idempotente y con dedupe de relaciones y propuestas.
+- Instrucciones de agentes: relacionar tras guardar con `brain_relate` usando el tipo semántico correcto.
+- `brain-embeddings`: `embed_texts_with_timeout` para acotar la latencia de la auto-relación.
+
 ## 1.5.0
 
 - Brain Web: cabecera con botones de icono (buscador, ayuda y tema con luna/sol según el estado), cierre de modales con icono «X» y modal más ancho en escritorio.

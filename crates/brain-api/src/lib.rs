@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::str::FromStr;
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{Path, Query, Request, State},
     http::{StatusCode, header::AUTHORIZATION},
     middleware::{self, Next},
@@ -17,7 +17,9 @@ use brain_core::{
     Priority, RelationOrigin, RelationType, Session, SessionStatus, SessionSummaryInput,
     constant_time_eq,
 };
-use brain_storage::{ItemDetails, NewItem, SearchOptions, Storage, UpdateDetails, UpdateItem};
+use brain_storage::{
+    AutoRelateOptions, ItemDetails, NewItem, SearchOptions, Storage, UpdateDetails, UpdateItem,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -35,7 +37,14 @@ pub struct AppState {
     pub token: String,
 }
 
+#[derive(Clone)]
+struct AutoRelateSetting(Option<AutoRelateOptions>);
+
 pub fn router(state: AppState) -> Router {
+    router_with_auto_relate(state, None)
+}
+
+pub fn router_with_auto_relate(state: AppState, auto_relate: Option<AutoRelateOptions>) -> Router {
     let protected = Router::new()
         .route("/api/v1/brains", get(list_brains))
         .route(
@@ -91,6 +100,7 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/brains/{brain}/context/packs/{id}",
             get(get_context_pack),
         )
+        .layer(Extension(AutoRelateSetting(auto_relate)))
         .layer(middleware::from_fn_with_state(state.clone(), authorize));
     Router::new()
         .route("/api/v1/health", get(health))
@@ -99,11 +109,19 @@ pub fn router(state: AppState) -> Router {
 }
 
 pub async fn serve(state: AppState, addr: SocketAddr) -> anyhow::Result<()> {
+    serve_with_auto_relate(state, addr, None).await
+}
+
+pub async fn serve_with_auto_relate(
+    state: AppState,
+    addr: SocketAddr,
+    auto_relate: Option<AutoRelateOptions>,
+) -> anyhow::Result<()> {
     if !addr.ip().is_loopback() {
         anyhow::bail!("la API solo puede escuchar en loopback: {addr}");
     }
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, router(state)).await?;
+    axum::serve(listener, router_with_auto_relate(state, auto_relate)).await?;
     Ok(())
 }
 
@@ -276,15 +294,23 @@ struct RememberBody {
 async fn remember(
     State(state): State<AppState>,
     Path(brain): Path<String>,
+    Extension(auto_relate): Extension<AutoRelateSetting>,
     Json(body): Json<RememberBody>,
 ) -> ApiResult<brain_core::KnowledgeItem> {
-    let storage = storage(&state)?;
-    let title = body.title.unwrap_or_else(|| "Memoria".to_string());
-    let summary: String = body.text.chars().take(200).collect();
-    let mut input = NewItem::new(KnowledgeType::Memory, &title, &body.text);
-    input.summary = &summary;
-    input.tags = body.tags.unwrap_or_default();
-    let item = storage.create_item(&brain, input).map_err(api_error)?;
+    let item = save_with_auto_relate(
+        state.db_path.clone(),
+        brain.clone(),
+        auto_relate.0,
+        move |storage| {
+            let title = body.title.unwrap_or_else(|| "Memoria".to_string());
+            let summary: String = body.text.chars().take(200).collect();
+            let mut input = NewItem::new(KnowledgeType::Memory, &title, &body.text);
+            input.summary = &summary;
+            input.tags = body.tags.unwrap_or_default();
+            storage.create_item(&brain, input).map_err(api_error)
+        },
+    )
+    .await?;
     Ok(Json(item))
 }
 
@@ -394,29 +420,37 @@ fn item_details<'a>(kind: KnowledgeType, body: &'a ItemBody) -> ItemDetails<'a> 
 async fn create_item(
     State(state): State<AppState>,
     Path(brain): Path<String>,
+    Extension(auto_relate): Extension<AutoRelateSetting>,
     Json(body): Json<ItemBody>,
 ) -> ApiResult<brain_core::KnowledgeItem> {
-    let storage = storage(&state)?;
-    let kind = parse_value::<KnowledgeType>(&body.kind)?;
-    let status = body
-        .status
-        .as_deref()
-        .map(parse_value::<ItemStatus>)
-        .transpose()?;
-    let priority = body
-        .priority
-        .as_deref()
-        .map(parse_value::<Priority>)
-        .transpose()?;
-    let mut input = NewItem::new(kind, &body.title, &body.content);
-    input.summary = &body.summary;
-    input.slug = body.slug.as_deref();
-    input.status = status;
-    input.priority = priority;
-    input.tags = body.tags.clone();
-    input.metadata = body.metadata.clone().unwrap_or_else(|| json!({}));
-    input.details = item_details(kind, &body);
-    let item = storage.create_item(&brain, input).map_err(api_error)?;
+    let item = save_with_auto_relate(
+        state.db_path.clone(),
+        brain.clone(),
+        auto_relate.0,
+        move |storage| {
+            let kind = parse_value::<KnowledgeType>(&body.kind)?;
+            let status = body
+                .status
+                .as_deref()
+                .map(parse_value::<ItemStatus>)
+                .transpose()?;
+            let priority = body
+                .priority
+                .as_deref()
+                .map(parse_value::<Priority>)
+                .transpose()?;
+            let mut input = NewItem::new(kind, &body.title, &body.content);
+            input.summary = &body.summary;
+            input.slug = body.slug.as_deref();
+            input.status = status;
+            input.priority = priority;
+            input.tags = body.tags.clone();
+            input.metadata = body.metadata.clone().unwrap_or_else(|| json!({}));
+            input.details = item_details(kind, &body);
+            storage.create_item(&brain, input).map_err(api_error)
+        },
+    )
+    .await?;
     Ok(Json(item))
 }
 
@@ -724,6 +758,37 @@ fn ensure_session_brain(storage: &Storage, brain: &str, session: &str) -> Result
 
 fn storage(state: &AppState) -> Result<Storage, ApiError> {
     Storage::open(&state.db_path).map_err(api_error)
+}
+
+async fn save_with_auto_relate<F>(
+    db_path: PathBuf,
+    brain: String,
+    auto_relate: Option<AutoRelateOptions>,
+    build: F,
+) -> Result<brain_core::KnowledgeItem, ApiError>
+where
+    F: FnOnce(&Storage) -> Result<brain_core::KnowledgeItem, ApiError> + Send + 'static,
+{
+    tokio::task::spawn_blocking(move || {
+        let storage = Storage::open(&db_path).map_err(api_error)?;
+        let item = build(&storage)?;
+        if let Some(options) = auto_relate
+            && let Err(error) = storage.auto_relate_new_item(&brain, &item.id, &options)
+        {
+            eprintln!("auto-relate: {error}");
+        }
+        Ok(item)
+    })
+    .await
+    .map_err(|error| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({
+                "error": "internal",
+                "message": format!("tarea de guardado falló: {error}")
+            })),
+        )
+    })?
 }
 
 fn parse_value<T>(value: &str) -> Result<T, ApiError>

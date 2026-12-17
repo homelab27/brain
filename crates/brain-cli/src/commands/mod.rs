@@ -20,8 +20,8 @@ pub use agents::{AgentsCommand, run_agents};
 pub use api::serve;
 pub use backup::{backup, restore};
 pub use capture::{
-    RememberInput, SearchInput, correction, decision, discovery, relate, relations, remember,
-    search,
+    AutoRelateCommand, RememberInput, SearchInput, correction, decision, discovery, relate,
+    relations, remember, run_auto_relate, search,
 };
 pub use code::{
     CommitsCommand, RepoCommand, run_commits, run_files, run_repo, run_scan, run_symbols,

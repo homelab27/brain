@@ -7,6 +7,7 @@ use std::time::Duration;
 use brain_core::{BrainError, SCHEMA_VERSION};
 use rusqlite::{Connection, OpenFlags, params};
 
+mod auto_relate;
 mod backup;
 mod brains;
 mod code;
@@ -22,6 +23,7 @@ mod review;
 mod sessions;
 mod sync;
 
+pub use auto_relate::{AutoRelateBackfill, AutoRelateOptions, AutoRelateOutcome};
 pub use backup::verify_integrity;
 pub use brains::NewBrain;
 pub use code::ScanContext;

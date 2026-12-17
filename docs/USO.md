@@ -103,6 +103,28 @@ brain --brain homelab-27 relate <item-a> <item-b> --relation documents
 brain --brain homelab-27 relations <item>
 ```
 
+Los agentes deben relacionar tras guardar con el tipo semántico adecuado (`related_to`, `supersedes`, `contradicts`, `derived_from`, `governed_by`, `documented_by`, `solves`, `documents`, `supports`).
+
+Auto-relación al guardar (opt-in, por defecto desactivada). Requiere índice de embeddings (`brain embeddings build`):
+
+```toml
+[auto_relate]
+enabled = true
+direct_threshold = 0.85
+propose_threshold = 0.75
+max_links = 3
+```
+
+Con `enabled = true`, al guardar con `remember`, `decision`, `discovery` o `correction` (CLI, API o MCP) Brain crea una relación `related_to` con origen `curator` si la similitud semántica alcanza `direct_threshold` o comparte etiqueta (hasta `max_links`), y una propuesta de Curator si queda entre `propose_threshold` y `direct_threshold`. Sin embeddings configurados, sin perfil o con el proveedor caído el guardado sigue funcionando y la relación se crea por etiquetas compartidas (`conf=0.60`).
+
+Para relacionar items ya guardados:
+
+```bash
+brain --brain homelab-27 auto-relate backfill
+```
+
+Usa los embeddings indexados si están disponibles y actualizados; si no hay perfil o faltan embeddings, sigue creando relaciones por etiquetas compartidas. No llama al proveedor de embeddings y es idempotente. Las propuestas generadas se revisan con `curator list --status proposed` y `curator apply <id>`.
+
 Sesiones:
 
 ```bash

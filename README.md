@@ -12,7 +12,7 @@ Infraestructura de conocimiento local-first, multiproyecto y multiagente. Centra
 
 ## Estado
 
-Fases 0-14 completadas (2026-12-06): Brain local-first con Rust/SQLite, memoria, BM25, MCP, portabilidad, backups, wiki, cards, grafos, TUI, API, scanner, Git Sync, Context Engine, Doctor, Curator, auditoría, LLM, embeddings híbridos y Agent Bridge. `brain web` añade un buscador local en el navegador con ayuda integrada. Versión actual: 1.4.1; el historial completo está en el [CHANGELOG](CHANGELOG.md).
+Fases 0-14 completadas (2026-12-06): Brain local-first con Rust/SQLite, memoria, BM25, MCP, portabilidad, backups, wiki, cards, grafos, TUI, API, scanner, Git Sync, Context Engine, Doctor, Curator, auditoría, LLM, embeddings híbridos y Agent Bridge. `brain web` añade un buscador local en el navegador con ayuda integrada. Versión actual: 1.6.0; el historial completo está en el [CHANGELOG](CHANGELOG.md).
 
 ```bash
 brain create "Homelab 27" --kind infrastructure

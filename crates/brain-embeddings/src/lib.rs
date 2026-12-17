@@ -45,6 +45,14 @@ impl EmbeddingConfig {
 }
 
 pub fn embed_texts(config: &EmbeddingConfig, texts: &[String]) -> Result<Vec<Vec<f32>>> {
+    embed_texts_with_timeout(config, texts, Duration::from_secs(120))
+}
+
+pub fn embed_texts_with_timeout(
+    config: &EmbeddingConfig,
+    texts: &[String],
+    timeout: Duration,
+) -> Result<Vec<Vec<f32>>> {
     if texts.is_empty() {
         return Ok(Vec::new());
     }
@@ -54,7 +62,7 @@ pub fn embed_texts(config: &EmbeddingConfig, texts: &[String]) -> Result<Vec<Vec
         "input": texts
     });
     let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(120))
+        .timeout(timeout)
         .build()?;
     let mut request = client.post(&url).json(&payload);
     if let Some(api_key) = &config.api_key {

@@ -4,6 +4,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use brain_api::AppState;
+use brain_storage::AutoRelateOptions;
 
 pub fn serve(
     db_path: std::path::PathBuf,
@@ -11,6 +12,7 @@ pub fn serve(
     default_brain: Option<String>,
     addr: &str,
     token: Option<String>,
+    auto_relate: Option<AutoRelateOptions>,
 ) -> Result<()> {
     let addr: SocketAddr = addr
         .parse()
@@ -27,13 +29,14 @@ pub fn serve(
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    runtime.block_on(brain_api::serve(
+    runtime.block_on(brain_api::serve_with_auto_relate(
         AppState {
             db_path,
             default_brain,
             token,
         },
         addr,
+        auto_relate,
     ))?;
     Ok(())
 }
