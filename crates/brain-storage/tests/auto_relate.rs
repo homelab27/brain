@@ -190,6 +190,79 @@ fn provider_failure_does_not_block_save_or_tag_relations() {
 }
 
 #[test]
+fn backfill_creates_relation_and_proposal_idempotently() {
+    let storage = setup();
+    let a = create(&storage, "A", "contenido a", &[]);
+    let b = create(&storage, "B", "contenido b", &[]);
+    let c = create(&storage, "C", "contenido c", &[]);
+    let profile = storage
+        .ensure_embedding_profile("demo", "mock", "mock", 2, json!({}))
+        .unwrap();
+    index_vectors(
+        &storage,
+        &profile.id,
+        &[
+            (&a, vec![1.0, 0.0]),
+            (&b, vec![0.8, 0.6]),
+            (&c, vec![0.5, 0.866_025_4]),
+        ],
+    );
+
+    let options = options("http://127.0.0.1:1/v1", 0.9, 0.6, 3);
+    let result = storage.backfill_auto_relations("demo", &options).unwrap();
+    assert_eq!(result.items, 3);
+    assert_eq!(result.relations, 1);
+    assert_eq!(result.proposals, 1);
+
+    let relations_b = storage.item_relations("demo", &b).unwrap();
+    assert_eq!(relations_b.len(), 1);
+    assert_eq!(relations_b[0].target_id, c);
+    assert_eq!(relations_b[0].origin, RelationOrigin::Curator);
+    let proposals = storage
+        .list_curator_proposals("demo", Some("proposed"), 20)
+        .unwrap();
+    assert_eq!(proposals.len(), 1);
+    assert_eq!(proposals[0].evidence["source_id"], a);
+    assert_eq!(proposals[0].evidence["target_id"], b);
+
+    let again = storage.backfill_auto_relations("demo", &options).unwrap();
+    assert_eq!(again.items, 3);
+    assert_eq!(again.relations, 0);
+    assert_eq!(again.proposals, 0);
+}
+
+#[test]
+fn backfill_relates_by_shared_tag_without_similarity() {
+    let storage = setup();
+    let a = create(&storage, "A", "contenido a", &["rust"]);
+    let b = create(&storage, "B", "contenido b", &["rust"]);
+    let profile = storage
+        .ensure_embedding_profile("demo", "mock", "mock", 2, json!({}))
+        .unwrap();
+    index_vectors(
+        &storage,
+        &profile.id,
+        &[(&a, vec![1.0, 0.0]), (&b, vec![0.0, 1.0])],
+    );
+
+    let options = options("http://127.0.0.1:1/v1", 0.9, 0.8, 3);
+    let result = storage.backfill_auto_relations("demo", &options).unwrap();
+    assert_eq!(result.relations, 1);
+    assert_eq!(result.proposals, 0);
+    let relations = storage.item_relations("demo", &a).unwrap();
+    assert_eq!(relations.len(), 1);
+    assert!((relations[0].confidence - 0.6).abs() < 1e-4);
+}
+
+#[test]
+fn backfill_requires_embeddings_index() {
+    let storage = setup();
+    let _ = create(&storage, "A", "contenido a", &[]);
+    let options = options("http://127.0.0.1:1/v1", 0.85, 0.75, 3);
+    assert!(storage.backfill_auto_relations("demo", &options).is_err());
+}
+
+#[test]
 fn validates_options() {
     let embeddings =
         EmbeddingConfig::from_settings("local", "mock", "http://127.0.0.1:1/v1", "", 2).unwrap();

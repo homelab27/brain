@@ -154,31 +154,38 @@ impl Config {
         if !self.auto_relate.enabled {
             return None;
         }
-        let embeddings = match brain_embeddings::EmbeddingConfig::from_settings(
-            &self.embeddings.mode,
-            &self.embeddings.model,
-            &self.embeddings.base_url,
-            &self.embeddings.api_key_env,
-            self.embeddings.dimensions,
-        ) {
-            Ok(embeddings) => embeddings,
-            Err(error) => {
-                eprintln!("auto_relate deshabilitado: {error}");
-                return None;
-            }
-        };
-        match brain_storage::AutoRelateOptions::new(
-            embeddings,
-            self.auto_relate.direct_threshold,
-            self.auto_relate.propose_threshold,
-            self.auto_relate.max_links,
-        ) {
+        match self.build_auto_relate_options() {
             Ok(options) => Some(options),
             Err(error) => {
                 eprintln!("auto_relate deshabilitado: {error}");
                 None
             }
         }
+    }
+
+    /// Opciones para el backfill explícito; funciona aunque `enabled = false`.
+    pub fn auto_relate_backfill_options(&self) -> Result<brain_storage::AutoRelateOptions> {
+        self.build_auto_relate_options().map_err(anyhow::Error::msg)
+    }
+
+    fn build_auto_relate_options(
+        &self,
+    ) -> std::result::Result<brain_storage::AutoRelateOptions, String> {
+        let embeddings = brain_embeddings::EmbeddingConfig::from_settings(
+            &self.embeddings.mode,
+            &self.embeddings.model,
+            &self.embeddings.base_url,
+            &self.embeddings.api_key_env,
+            self.embeddings.dimensions,
+        )
+        .map_err(|error| error.to_string())?;
+        brain_storage::AutoRelateOptions::new(
+            embeddings,
+            self.auto_relate.direct_threshold,
+            self.auto_relate.propose_threshold,
+            self.auto_relate.max_links,
+        )
+        .map_err(|error| error.to_string())
     }
 }
 

@@ -121,6 +121,58 @@ fn cli_relates_new_item_when_enabled() {
 }
 
 #[test]
+fn cli_backfill_relates_existing_items() {
+    let (address, _runtime) = start_mock();
+    let dir = tempdir().unwrap();
+    let home = dir.path().join("data");
+    let home_arg = home.to_str().unwrap();
+    cli(home_arg)
+        .args(["create", "Demo", "--kind", "project"])
+        .assert()
+        .success();
+    cli(home_arg)
+        .args([
+            "--brain",
+            "demo",
+            "remember",
+            "Rust SQLite",
+            "--title",
+            "Primera",
+        ])
+        .assert()
+        .success();
+    cli(home_arg)
+        .args([
+            "--brain",
+            "demo",
+            "remember",
+            "Rust SQLite plus",
+            "--title",
+            "Segunda",
+        ])
+        .assert()
+        .success();
+    write_embeddings(home_arg, address);
+    cli(home_arg)
+        .args(["--brain", "demo", "embeddings", "build", "--batch", "2"])
+        .assert()
+        .success()
+        .stdout(contains("Embeddings indexados: 2"));
+    cli(home_arg)
+        .args(["--brain", "demo", "auto-relate", "backfill"])
+        .assert()
+        .success()
+        .stdout(contains(
+            "Backfill completado: 2 items, 1 relaciones, 0 propuestas",
+        ));
+    cli(home_arg)
+        .args(["--brain", "demo", "relations", "segunda"])
+        .assert()
+        .success()
+        .stdout(contains("related_to"));
+}
+
+#[test]
 fn cli_does_not_relate_when_disabled_by_default() {
     let (address, _runtime) = start_mock();
     let dir = tempdir().unwrap();

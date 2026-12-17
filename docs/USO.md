@@ -117,6 +117,14 @@ max_links = 3
 
 Con `enabled = true`, al guardar con `remember`, `decision`, `discovery` o `correction` (CLI, API o MCP) Brain crea una relación `related_to` con origen `curator` si la similitud semántica alcanza `direct_threshold` o comparte etiqueta (hasta `max_links`), y una propuesta de Curator si queda entre `propose_threshold` y `direct_threshold`. Un fallo del proveedor de embeddings o la ausencia de perfil no bloquean el guardado.
 
+Para relacionar items ya guardados (requiere índice actualizado con `brain embeddings build`):
+
+```bash
+brain --brain homelab-27 auto-relate backfill
+```
+
+Usa los umbrales de `[auto_relate]` aunque `enabled = false`, no llama al proveedor de embeddings y es idempotente. Las propuestas generadas se revisan con `curator list --status proposed` y `curator apply <id>`.
+
 Sesiones:
 
 ```bash

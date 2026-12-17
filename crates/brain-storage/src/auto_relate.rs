@@ -2,11 +2,13 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use brain_core::{
-    BrainError, CuratorProposal, KnowledgeRelation, RelationOrigin, RelationType, new_id,
+    BrainError, CuratorProposal, KnowledgeItem, KnowledgeRelation, RelationOrigin, RelationType,
+    new_id,
 };
 use rusqlite::params;
 use serde_json::json;
 
+use crate::embeddings::decode_vector;
 use crate::{Storage, storage_err};
 
 const TAG_RELATION_CONFIDENCE: f64 = 0.6;
@@ -58,6 +60,13 @@ pub struct AutoRelateOutcome {
     pub proposals: Vec<CuratorProposal>,
 }
 
+#[derive(Debug, Default)]
+pub struct AutoRelateBackfill {
+    pub items: usize,
+    pub relations: usize,
+    pub proposals: usize,
+}
+
 impl Storage {
     pub fn auto_relate_new_item(
         &self,
@@ -67,9 +76,6 @@ impl Storage {
     ) -> Result<AutoRelateOutcome, BrainError> {
         let brain_id = self.resolve_brain_id(brain_key)?;
         let item = self.get_item(brain_key, item_key)?;
-        let mut outcome = AutoRelateOutcome::default();
-        let mut linked = self.linked_item_ids(&brain_id, &item.id)?;
-
         let mut similarity_hits = Vec::new();
         if let Ok(Some(profile)) = self.latest_embedding_profile(brain_key) {
             let text: String = format!("{}\n{}\n{}", item.title, item.summary, item.content)
@@ -103,6 +109,107 @@ impl Storage {
                 }
             }
         }
+        self.apply_auto_relate_candidates(brain_key, &brain_id, &item, similarity_hits, options)
+    }
+
+    pub fn backfill_auto_relations(
+        &self,
+        brain_key: &str,
+        options: &AutoRelateOptions,
+    ) -> Result<AutoRelateBackfill, BrainError> {
+        let brain_id = self.resolve_brain_id(brain_key)?;
+        let profile = self.latest_embedding_profile(brain_key)?.ok_or_else(|| {
+            BrainError::Invalid(
+                "no hay índice de embeddings; ejecuta brain embeddings build".into(),
+            )
+        })?;
+        let eligible: i64 = self
+            .connection()
+            .query_row(
+                "SELECT COUNT(*) FROM knowledge_items
+                 WHERE brain_id = ?1 AND deleted_at IS NULL
+                   AND status IN ('active','accepted','verified','pending_review')",
+                params![brain_id],
+                |row| row.get(0),
+            )
+            .map_err(storage_err)?;
+        let vectors = {
+            let mut stmt = self
+                .connection()
+                .prepare(
+                    "SELECT r.item_id, r.vector FROM embedding_records r
+                     JOIN knowledge_items k ON k.id = r.item_id
+                     WHERE r.profile_id = ?1 AND r.item_type = 'knowledge'
+                       AND k.brain_id = ?2 AND k.deleted_at IS NULL
+                       AND k.status IN ('active','accepted','verified','pending_review')
+                       AND r.content_hash = k.content_hash
+                     ORDER BY k.created_at ASC, k.id ASC",
+                )
+                .map_err(storage_err)?;
+            let rows = stmt
+                .query_map(params![profile.id, brain_id], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
+                })
+                .map_err(storage_err)?;
+            let mut vectors = Vec::new();
+            for row in rows {
+                let (id, blob) = row.map_err(storage_err)?;
+                vectors.push((id, decode_vector(&blob)));
+            }
+            vectors
+        };
+        if (vectors.len() as i64) < eligible {
+            let missing = eligible - vectors.len() as i64;
+            return Err(BrainError::Invalid(format!(
+                "faltan embeddings actualizados para {missing} items; ejecuta brain embeddings build"
+            )));
+        }
+        let mut result = AutoRelateBackfill::default();
+        for index in 0..vectors.len() {
+            let (item_id, vector) = &vectors[index];
+            let item = self.get_item(brain_key, item_id)?;
+            let mut similarity_hits: Vec<(String, f64)> = vectors
+                .iter()
+                .enumerate()
+                .filter(|(other_index, _)| *other_index != index)
+                .map(|(_, (other_id, other_vector))| {
+                    (
+                        other_id.clone(),
+                        f64::from(brain_embeddings::cosine(vector, other_vector)),
+                    )
+                })
+                .filter(|(_, score)| *score >= options.propose_threshold)
+                .collect();
+            similarity_hits.sort_by(|left, right| {
+                right
+                    .1
+                    .partial_cmp(&left.1)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            let outcome = self.apply_auto_relate_candidates(
+                brain_key,
+                &brain_id,
+                &item,
+                similarity_hits,
+                options,
+            )?;
+            result.items += 1;
+            result.relations += outcome.relations.len();
+            result.proposals += outcome.proposals.len();
+        }
+        Ok(result)
+    }
+
+    fn apply_auto_relate_candidates(
+        &self,
+        brain_key: &str,
+        brain_id: &str,
+        item: &KnowledgeItem,
+        similarity_hits: Vec<(String, f64)>,
+        options: &AutoRelateOptions,
+    ) -> Result<AutoRelateOutcome, BrainError> {
+        let mut outcome = AutoRelateOutcome::default();
+        let mut linked = self.linked_item_ids(brain_id, &item.id)?;
 
         for (target, score) in &similarity_hits {
             if outcome.relations.len() >= options.max_links {
@@ -124,7 +231,7 @@ impl Storage {
 
         if !item.tags.is_empty() && outcome.relations.len() < options.max_links {
             let tag_candidates =
-                self.tag_related_candidates(&brain_id, &item.id, (options.max_links * 3).max(10))?;
+                self.tag_related_candidates(brain_id, &item.id, (options.max_links * 3).max(10))?;
             for target in tag_candidates {
                 if outcome.relations.len() >= options.max_links {
                     break;
@@ -156,7 +263,7 @@ impl Storage {
             }
             if let Some(proposal) = self.create_auto_relate_proposal(
                 brain_key,
-                &brain_id,
+                brain_id,
                 &item.id,
                 target,
                 *score,
@@ -260,13 +367,15 @@ impl Storage {
         base_revision: u32,
     ) -> Result<Option<CuratorProposal>, BrainError> {
         let target_pattern = format!("%\"target_id\":\"{target}\"%");
+        let source_pattern = format!("%\"target_id\":\"{source}\"%");
         let already: bool = self
             .connection()
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM curator_proposals
                  WHERE brain_id = ?1 AND kind = 'relate' AND status IN ('proposed','approved')
-                   AND item_id = ?2 AND evidence LIKE ?3)",
-                params![brain_id, source, target_pattern],
+                   AND ((item_id = ?2 AND evidence LIKE ?3)
+                     OR (item_id = ?4 AND evidence LIKE ?5)))",
+                params![brain_id, source, target_pattern, target, source_pattern],
                 |row| row.get(0),
             )
             .map_err(storage_err)?;

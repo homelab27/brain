@@ -23,7 +23,7 @@ mod review;
 mod sessions;
 mod sync;
 
-pub use auto_relate::{AutoRelateOptions, AutoRelateOutcome};
+pub use auto_relate::{AutoRelateBackfill, AutoRelateOptions, AutoRelateOutcome};
 pub use backup::verify_integrity;
 pub use brains::NewBrain;
 pub use code::ScanContext;

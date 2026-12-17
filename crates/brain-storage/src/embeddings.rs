@@ -765,7 +765,7 @@ fn encode_vector(vector: &[f32]) -> Vec<u8> {
     bytes
 }
 
-fn decode_vector(bytes: &[u8]) -> Vec<f32> {
+pub(crate) fn decode_vector(bytes: &[u8]) -> Vec<f32> {
     bytes
         .as_chunks::<4>()
         .0

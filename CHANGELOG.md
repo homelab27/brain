@@ -5,6 +5,7 @@ Historial de versiones. Las release publicadas corresponden a las etiquetas `v*`
 ## 1.6.0
 
 - Auto-relación best-effort al guardar (`remember`, `decision`, `discovery`, `correction`) en MCP, API y CLI: guarda el embedding del item nuevo, crea relación `related_to` (`origin=curator`) por similitud alta o etiqueta compartida y propuesta Curator para similitud intermedia. Config `[auto_relate]` opt-in (`enabled = false` por defecto); un fallo de embeddings no bloquea el guardado.
+- Backfill `brain auto-relate backfill` para relacionar items ya guardados usando el índice de embeddings, idempotente y con dedupe de relaciones y propuestas.
 - Instrucciones de agentes: relacionar tras guardar con `brain_relate` usando el tipo semántico correcto.
 - `brain-embeddings`: `embed_texts_with_timeout` para acotar la latencia de la auto-relación.
 

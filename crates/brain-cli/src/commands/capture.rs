@@ -1,10 +1,36 @@
 use anyhow::{Result, bail};
 use brain_core::{ItemSource, KnowledgeType, RelationOrigin, RelationType};
 use brain_storage::{AutoRelateOptions, ItemDetails, NewItem, SearchOptions, Storage};
+use clap::Subcommand;
 
 use super::embeddings::client_config;
 use super::parse_value;
-use crate::config::EmbeddingsConfig;
+use crate::config::{Config, EmbeddingsConfig};
+
+#[derive(Subcommand)]
+pub enum AutoRelateCommand {
+    /// Crea relaciones y propuestas para items ya guardados usando sus embeddings
+    Backfill,
+}
+
+pub fn run_auto_relate(
+    storage: &Storage,
+    brain: &str,
+    command: AutoRelateCommand,
+    config: &Config,
+) -> Result<()> {
+    match command {
+        AutoRelateCommand::Backfill => {
+            let options = config.auto_relate_backfill_options()?;
+            let result = storage.backfill_auto_relations(brain, &options)?;
+            println!(
+                "Backfill completado: {} items, {} relaciones, {} propuestas",
+                result.items, result.relations, result.proposals
+            );
+        }
+    }
+    Ok(())
+}
 
 pub struct RememberInput {
     pub text: String,

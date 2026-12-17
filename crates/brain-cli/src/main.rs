@@ -274,6 +274,11 @@ enum Command {
         #[command(subcommand)]
         command: commands::CuratorCommand,
     },
+    /// Relaciona automáticamente items existentes usando embeddings
+    AutoRelate {
+        #[command(subcommand)]
+        command: commands::AutoRelateCommand,
+    },
     /// Consulta la auditoría
     Audit {
         #[command(subcommand)]
@@ -660,6 +665,10 @@ fn main() -> anyhow::Result<()> {
         Command::Curator { command } => {
             let brain = require_brain(&brain_key)?;
             commands::run_curator(&storage, &brain, command)?;
+        }
+        Command::AutoRelate { command } => {
+            let brain = require_brain(&brain_key)?;
+            commands::run_auto_relate(&storage, &brain, command, &config)?;
         }
         Command::Audit { command } => {
             let brain = require_brain(&brain_key)?;
