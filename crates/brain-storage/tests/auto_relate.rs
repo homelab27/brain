@@ -41,7 +41,11 @@ fn mock_embeddings_server(vector: [f32; 2], responses: usize) -> String {
 
 fn options(base_url: &str, direct: f64, propose: f64, max_links: usize) -> AutoRelateOptions {
     let embeddings = EmbeddingConfig::from_settings("local", "mock", base_url, "", 2).unwrap();
-    AutoRelateOptions::new(embeddings, direct, propose, max_links).unwrap()
+    AutoRelateOptions::new(Some(embeddings), direct, propose, max_links).unwrap()
+}
+
+fn tag_only_options() -> AutoRelateOptions {
+    AutoRelateOptions::new(None, 0.85, 0.75, 3).unwrap()
 }
 
 fn create(storage: &Storage, title: &str, content: &str, tags: &[&str]) -> String {
@@ -157,9 +161,8 @@ fn relates_by_shared_tag_without_embeddings_profile() {
     let storage = setup();
     let existing = create(&storage, "Rust previo", "contenido", &["rust"]);
     let new_item = create(&storage, "Rust nuevo", "contenido nuevo", &["rust"]);
-    let options = options("http://127.0.0.1:1/v1", 0.85, 0.75, 3);
     let outcome = storage
-        .auto_relate_new_item("demo", &new_item, &options)
+        .auto_relate_new_item("demo", &new_item, &tag_only_options())
         .unwrap();
     assert_eq!(outcome.relations.len(), 1);
     assert_eq!(outcome.relations[0].target_id, existing);
@@ -255,18 +258,41 @@ fn backfill_relates_by_shared_tag_without_similarity() {
 }
 
 #[test]
-fn backfill_requires_embeddings_index() {
+fn backfill_without_embeddings_index_relates_by_shared_tag() {
+    let storage = setup();
+    let a = create(&storage, "A", "contenido a", &["rust"]);
+    let b = create(&storage, "B", "contenido b", &["rust"]);
+    let result = storage
+        .backfill_auto_relations("demo", &tag_only_options())
+        .unwrap();
+    assert_eq!(result.items, 2);
+    assert_eq!(result.relations, 1);
+    assert_eq!(result.proposals, 0);
+    let relations = storage.item_relations("demo", &a).unwrap();
+    assert_eq!(relations.len(), 1);
+    assert_eq!(relations[0].target_id, b);
+    assert!((relations[0].confidence - 0.6).abs() < 1e-4);
+}
+
+#[test]
+fn backfill_without_embeddings_or_tags_creates_nothing() {
     let storage = setup();
     let _ = create(&storage, "A", "contenido a", &[]);
-    let options = options("http://127.0.0.1:1/v1", 0.85, 0.75, 3);
-    assert!(storage.backfill_auto_relations("demo", &options).is_err());
+    let _ = create(&storage, "B", "contenido b", &[]);
+    let result = storage
+        .backfill_auto_relations("demo", &tag_only_options())
+        .unwrap();
+    assert_eq!(result.items, 2);
+    assert_eq!(result.relations, 0);
+    assert_eq!(result.proposals, 0);
 }
 
 #[test]
 fn validates_options() {
     let embeddings =
         EmbeddingConfig::from_settings("local", "mock", "http://127.0.0.1:1/v1", "", 2).unwrap();
-    assert!(AutoRelateOptions::new(embeddings.clone(), 1.5, 0.5, 3).is_err());
-    assert!(AutoRelateOptions::new(embeddings.clone(), 0.5, 0.8, 3).is_err());
-    assert!(AutoRelateOptions::new(embeddings, 0.85, 0.75, 0).is_err());
+    assert!(AutoRelateOptions::new(Some(embeddings.clone()), 1.5, 0.5, 3).is_err());
+    assert!(AutoRelateOptions::new(Some(embeddings.clone()), 0.5, 0.8, 3).is_err());
+    assert!(AutoRelateOptions::new(Some(embeddings), 0.85, 0.75, 0).is_err());
+    assert!(AutoRelateOptions::new(None, 0.85, 0.75, 0).is_err());
 }

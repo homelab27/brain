@@ -178,7 +178,7 @@ impl Config {
             &self.embeddings.api_key_env,
             self.embeddings.dimensions,
         )
-        .map_err(|error| error.to_string())?;
+        .ok();
         brain_storage::AutoRelateOptions::new(
             embeddings,
             self.auto_relate.direct_threshold,

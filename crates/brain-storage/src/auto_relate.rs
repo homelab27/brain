@@ -17,7 +17,8 @@ const EMBED_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Clone)]
 pub struct AutoRelateOptions {
-    pub embeddings: brain_embeddings::EmbeddingConfig,
+    /// `None` degrada a relaciones por etiqueta compartida.
+    pub embeddings: Option<brain_embeddings::EmbeddingConfig>,
     pub direct_threshold: f64,
     pub propose_threshold: f64,
     pub max_links: usize,
@@ -25,7 +26,7 @@ pub struct AutoRelateOptions {
 
 impl AutoRelateOptions {
     pub fn new(
-        embeddings: brain_embeddings::EmbeddingConfig,
+        embeddings: Option<brain_embeddings::EmbeddingConfig>,
         direct_threshold: f64,
         propose_threshold: f64,
         max_links: usize,
@@ -77,16 +78,16 @@ impl Storage {
         let brain_id = self.resolve_brain_id(brain_key)?;
         let item = self.get_item(brain_key, item_key)?;
         let mut similarity_hits = Vec::new();
-        if let Ok(Some(profile)) = self.latest_embedding_profile(brain_key) {
+        if let Some(embeddings) = options.embeddings.as_ref()
+            && let Ok(Some(profile)) = self.latest_embedding_profile(brain_key)
+        {
             let text: String = format!("{}\n{}\n{}", item.title, item.summary, item.content)
                 .chars()
                 .take(4000)
                 .collect();
-            if let Ok(mut vectors) = brain_embeddings::embed_texts_with_timeout(
-                &options.embeddings,
-                &[text],
-                EMBED_TIMEOUT,
-            ) && let Some(vector) = vectors.pop()
+            if let Ok(mut vectors) =
+                brain_embeddings::embed_texts_with_timeout(embeddings, &[text], EMBED_TIMEOUT)
+                && let Some(vector) = vectors.pop()
                 && vector.len() as u32 == profile.dimensions
             {
                 // Shortcut: store_embeddings reconstruye el índice ANN en cada save;
@@ -118,74 +119,76 @@ impl Storage {
         options: &AutoRelateOptions,
     ) -> Result<AutoRelateBackfill, BrainError> {
         let brain_id = self.resolve_brain_id(brain_key)?;
-        let profile = self.latest_embedding_profile(brain_key)?.ok_or_else(|| {
-            BrainError::Invalid(
-                "no hay índice de embeddings; ejecuta brain embeddings build".into(),
-            )
-        })?;
-        let eligible: i64 = self
-            .connection()
-            .query_row(
-                "SELECT COUNT(*) FROM knowledge_items
-                 WHERE brain_id = ?1 AND deleted_at IS NULL
-                   AND status IN ('active','accepted','verified','pending_review')",
-                params![brain_id],
-                |row| row.get(0),
-            )
-            .map_err(storage_err)?;
-        let vectors = {
+        let vectors = match self.latest_embedding_profile(brain_key)? {
+            Some(profile) => {
+                let mut stmt = self
+                    .connection()
+                    .prepare(
+                        "SELECT r.item_id, r.vector FROM embedding_records r
+                         JOIN knowledge_items k ON k.id = r.item_id
+                         WHERE r.profile_id = ?1 AND r.item_type = 'knowledge'
+                           AND k.brain_id = ?2 AND k.deleted_at IS NULL
+                           AND k.status IN ('active','accepted','verified','pending_review')
+                           AND r.content_hash = k.content_hash
+                         ORDER BY k.created_at ASC, k.id ASC",
+                    )
+                    .map_err(storage_err)?;
+                let rows = stmt
+                    .query_map(params![profile.id, brain_id], |row| {
+                        Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
+                    })
+                    .map_err(storage_err)?;
+                let mut vectors = Vec::new();
+                for row in rows {
+                    let (id, blob) = row.map_err(storage_err)?;
+                    vectors.push((id, decode_vector(&blob)));
+                }
+                vectors
+            }
+            None => Vec::new(),
+        };
+        let item_ids = {
             let mut stmt = self
                 .connection()
                 .prepare(
-                    "SELECT r.item_id, r.vector FROM embedding_records r
-                     JOIN knowledge_items k ON k.id = r.item_id
-                     WHERE r.profile_id = ?1 AND r.item_type = 'knowledge'
-                       AND k.brain_id = ?2 AND k.deleted_at IS NULL
-                       AND k.status IN ('active','accepted','verified','pending_review')
-                       AND r.content_hash = k.content_hash
-                     ORDER BY k.created_at ASC, k.id ASC",
+                    "SELECT id FROM knowledge_items
+                     WHERE brain_id = ?1 AND deleted_at IS NULL
+                       AND status IN ('active','accepted','verified','pending_review')
+                     ORDER BY created_at ASC, id ASC",
                 )
                 .map_err(storage_err)?;
             let rows = stmt
-                .query_map(params![profile.id, brain_id], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
-                })
+                .query_map(params![brain_id], |row| row.get::<_, String>(0))
                 .map_err(storage_err)?;
-            let mut vectors = Vec::new();
+            let mut ids = Vec::new();
             for row in rows {
-                let (id, blob) = row.map_err(storage_err)?;
-                vectors.push((id, decode_vector(&blob)));
+                ids.push(row.map_err(storage_err)?);
             }
-            vectors
+            ids
         };
-        if (vectors.len() as i64) < eligible {
-            let missing = eligible - vectors.len() as i64;
-            return Err(BrainError::Invalid(format!(
-                "faltan embeddings actualizados para {missing} items; ejecuta brain embeddings build"
-            )));
-        }
         let mut result = AutoRelateBackfill::default();
-        for index in 0..vectors.len() {
-            let (item_id, vector) = &vectors[index];
-            let item = self.get_item(brain_key, item_id)?;
-            let mut similarity_hits: Vec<(String, f64)> = vectors
-                .iter()
-                .enumerate()
-                .filter(|(other_index, _)| *other_index != index)
-                .map(|(_, (other_id, other_vector))| {
-                    (
-                        other_id.clone(),
-                        f64::from(brain_embeddings::cosine(vector, other_vector)),
-                    )
-                })
-                .filter(|(_, score)| *score >= options.propose_threshold)
-                .collect();
-            similarity_hits.sort_by(|left, right| {
-                right
-                    .1
-                    .partial_cmp(&left.1)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
+        for item_id in item_ids {
+            let item = self.get_item(brain_key, &item_id)?;
+            let mut similarity_hits = Vec::new();
+            if let Some((_, vector)) = vectors.iter().find(|(id, _)| id == &item.id) {
+                similarity_hits = vectors
+                    .iter()
+                    .filter(|(other_id, _)| other_id != &item.id)
+                    .map(|(other_id, other_vector)| {
+                        (
+                            other_id.clone(),
+                            f64::from(brain_embeddings::cosine(vector, other_vector)),
+                        )
+                    })
+                    .filter(|(_, score)| *score >= options.propose_threshold)
+                    .collect();
+                similarity_hits.sort_by(|left, right| {
+                    right
+                        .1
+                        .partial_cmp(&left.1)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
+            }
             let outcome = self.apply_auto_relate_candidates(
                 brain_key,
                 &brain_id,

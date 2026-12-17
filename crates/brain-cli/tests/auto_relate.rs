@@ -121,6 +121,55 @@ fn cli_relates_new_item_when_enabled() {
 }
 
 #[test]
+fn cli_relates_by_shared_tag_without_embeddings_config() {
+    let dir = tempdir().unwrap();
+    let home = dir.path().join("data");
+    let home_arg = home.to_str().unwrap();
+    cli(home_arg)
+        .args(["create", "Demo", "--kind", "project"])
+        .assert()
+        .success();
+    cli(home_arg)
+        .args([
+            "--brain",
+            "demo",
+            "remember",
+            "Rust SQLite",
+            "--title",
+            "Primera",
+            "--tag",
+            "rust",
+        ])
+        .assert()
+        .success();
+    update_config(home_arg, |table| {
+        let mut auto_relate = toml::value::Table::new();
+        auto_relate.insert("enabled".into(), toml::Value::Boolean(true));
+        table.insert("auto_relate".into(), toml::Value::Table(auto_relate));
+    });
+    cli(home_arg)
+        .args([
+            "--brain",
+            "demo",
+            "remember",
+            "Rust SQLite plus",
+            "--title",
+            "Segunda",
+            "--tag",
+            "rust",
+        ])
+        .assert()
+        .success()
+        .stdout(contains("Memoria guardada: segunda"));
+    cli(home_arg)
+        .args(["--brain", "demo", "relations", "segunda"])
+        .assert()
+        .success()
+        .stdout(contains("related_to"))
+        .stdout(contains("conf=0.60"));
+}
+
+#[test]
 fn cli_backfill_relates_existing_items() {
     let (address, _runtime) = start_mock();
     let dir = tempdir().unwrap();
