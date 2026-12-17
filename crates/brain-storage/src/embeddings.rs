@@ -24,7 +24,7 @@ pub(crate) fn ensure_vec_extension() -> Result<(), BrainError> {
     }
 }
 
-#[link(name = "sqlite_vec0")]
+#[link(name = "sqlite_vec0", kind = "static")]
 unsafe extern "C" {
     fn sqlite3_vec_init(
         db: *mut rusqlite::ffi::sqlite3,

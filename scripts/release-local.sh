@@ -11,7 +11,12 @@ if [[ "$PLUGIN_VERSION" != "$VERSION" ]]; then
   echo "La versión del plugin ($PLUGIN_VERSION) no coincide con Cargo.toml ($VERSION); actualiza $PLUGIN_MANIFEST." >&2
   exit 1
 fi
-TARGETS=(aarch64-apple-darwin x86_64-apple-darwin)
+TARGETS=(
+  aarch64-apple-darwin
+  x86_64-apple-darwin
+  x86_64-unknown-linux-gnu
+  x86_64-pc-windows-msvc
+)
 DIST="dist"
 SKIP_CHECKS=0
 PUBLISH=1
@@ -33,9 +38,14 @@ done
 command -v cargo >/dev/null || { echo "falta cargo" >&2; exit 1; }
 command -v gh >/dev/null || { echo "falta gh" >&2; exit 1; }
 command -v rustup >/dev/null || { echo "falta rustup" >&2; exit 1; }
-
-export PATH="$(dirname "$(rustup which cargo)"):$PATH"
+if [[ -d /opt/homebrew/opt/llvm/bin ]]; then
+  export PATH="/opt/homebrew/opt/llvm/bin:$PATH"
+fi
+export PATH="$HOME/.cargo/bin:$(dirname "$(rustup which cargo)"):$PATH"
+command -v docker >/dev/null || { echo "falta docker para compilar x86_64-unknown-linux-gnu" >&2; exit 1; }
+command -v cargo-xwin >/dev/null || { echo "falta cargo-xwin para compilar x86_64-pc-windows-msvc: cargo install cargo-xwin" >&2; exit 1; }
 for target in "${TARGETS[@]}"; do
+  [[ "$target" == "x86_64-unknown-linux-gnu" ]] && continue
   rustup target add "$target" >/dev/null
 done
 
@@ -81,11 +91,27 @@ mkdir -p "$DIST"
 
 for target in "${TARGETS[@]}"; do
   echo "== CLI $target"
-  cargo build --release -p brain-cli --target "$target"
-  tar -czf "$DIST/brain-$TAG-$target.tar.gz" -C "target/$target/release" brain
+  case "$target" in
+    x86_64-unknown-linux-gnu)
+      docker run --rm --platform linux/amd64 \
+        -v "$PWD:/src" -w /src \
+        -v brain-cargo-registry:/usr/local/cargo/registry \
+        rust:1.96 cargo build --release -p brain-cli --target "$target"
+      ;;
+    x86_64-pc-windows-msvc)
+      cargo xwin build --release -p brain-cli --target "$target"
+      ;;
+    *)
+      cargo build --release -p brain-cli --target "$target"
+      ;;
+  esac
+  case "$target" in
+    *-windows-*) zip -qj "$DIST/brain-$TAG-$target.zip" "target/$target/release/brain.exe" ;;
+    *) tar -czf "$DIST/brain-$TAG-$target.tar.gz" -C "target/$target/release" brain ;;
+  esac
 done
 
-(cd "$DIST" && shasum -a 256 ./* > SHA256SUMS.txt)
+(cd "$DIST" && shasum -a 256 ./* > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
 
 echo "== Artefactos"
 ls -lh "$DIST"

@@ -2,9 +2,10 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git y en `docs/adr/`.
 
-## 1.4.3
+## 1.5.0
 
 - Brain Web: cabecera con botones de icono (buscador, ayuda y tema con luna/sol según el estado), cierre de modales con icono «X» y modal más ancho en escritorio.
+- Release: el workflow y `scripts/release-local.sh` compilan macOS arm64/x64, Linux x86_64 y Windows x86_64; paquetes `.tar.gz` (`.zip` en Windows) con checksums verificados antes de publicar.
 
 ## 1.4.2
 

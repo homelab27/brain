@@ -4,8 +4,10 @@
 
 ## Requisitos
 
-- macOS con Rust (rustup), `gh` autenticado y `rustup`.
-- Targets `aarch64-apple-darwin` y `x86_64-apple-darwin` (el script los añade).
+- macOS con Rust (rustup) y `gh` autenticado.
+- Targets macOS `aarch64-apple-darwin` y `x86_64-apple-darwin` (los añade rustup).
+- Docker para Linux `x86_64-unknown-linux-gnu` (compila en `rust:1.96` con `--platform linux/amd64`).
+- `cargo-xwin` y LLVM (`brew install llvm`) para Windows `x86_64-pc-windows-msvc`.
 - Versión ya subida en `Cargo.toml` y `Cargo.lock`.
 - Árbol de trabajo limpio y tag `vX.Y.Z` inexistente.
 
@@ -21,7 +23,9 @@ Genera en `dist/` (ignorado por Git):
 
 - `brain-vX.Y.Z-aarch64-apple-darwin.tar.gz`
 - `brain-vX.Y.Z-x86_64-apple-darwin.tar.gz`
-- `SHA256SUMS.txt`
+- `brain-vX.Y.Z-x86_64-unknown-linux-gnu.tar.gz`
+- `brain-vX.Y.Z-x86_64-pc-windows-msvc.zip`
+- `SHA256SUMS.txt` (verificado con `shasum -a 256 -c`)
 
 Después hace `git push origin main`, crea y sube el tag, y publica la release con `gh release create` (o `gh release upload --clobber` si ya existe).
 
