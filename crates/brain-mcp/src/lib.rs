@@ -13,10 +13,13 @@ use axum::{
     routing::any,
 };
 use brain_core::{
-    BrainError, ContextRequest, GeneratedItem, ItemSource, ItemStatus, KnowledgeType, Priority,
-    RelationOrigin, RelationType, SessionStatus, SessionSummaryInput, constant_time_eq,
+    BrainError, ContextRequest, GeneratedItem, ItemSource, ItemStatus, KnowledgeItem,
+    KnowledgeType, Priority, RelationOrigin, RelationType, SessionStatus, SessionSummaryInput,
+    constant_time_eq,
 };
-use brain_storage::{ItemDetails, NewItem, SearchOptions, Storage, UpdateDetails, UpdateItem};
+use brain_storage::{
+    AutoRelateOptions, ItemDetails, NewItem, SearchOptions, Storage, UpdateDetails, UpdateItem,
+};
 use rmcp::{
     ErrorData as McpError, ServerHandler, ServiceExt,
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
@@ -37,6 +40,7 @@ pub struct BrainServer {
     db_path: PathBuf,
     default_brain: Option<String>,
     embeddings: EmbeddingsOptions,
+    auto_relate: Option<AutoRelateOptions>,
 }
 
 #[derive(Clone, Debug)]
@@ -340,7 +344,13 @@ impl BrainServer {
             db_path,
             default_brain,
             embeddings,
+            auto_relate: None,
         }
+    }
+
+    pub fn with_auto_relate(mut self, options: Option<AutoRelateOptions>) -> Self {
+        self.auto_relate = options;
+        self
     }
 
     fn storage(&self) -> Result<Storage, McpError> {
@@ -539,86 +549,139 @@ impl BrainServer {
     }
 
     #[tool(description = "Guarda una memoria en el brain")]
-    fn brain_remember(
+    async fn brain_remember(
         &self,
         Parameters(params): Parameters<RememberParams>,
     ) -> Result<CallToolResult, McpError> {
-        let storage = self.storage()?;
-        let brain = self.brain(params.brain)?;
-        let title = params.title.unwrap_or_else(|| "Memoria".to_string());
-        let summary = params
-            .summary
-            .unwrap_or_else(|| params.text.chars().take(200).collect());
-        let mut input = NewItem::new(KnowledgeType::Memory, &title, &params.text);
-        input.summary = &summary;
-        input.tags = params.tags;
-        input.source = ItemSource::Agent;
-        let item = storage.create_item(&brain, input).map_err(internal)?;
+        let RememberParams {
+            text,
+            title,
+            summary,
+            brain,
+            tags,
+        } = params;
+        let brain = self.brain(brain)?;
+        let item = save_with_auto_relate(
+            self.db_path.clone(),
+            brain.clone(),
+            self.auto_relate.clone(),
+            move |storage| {
+                let title = title.unwrap_or_else(|| "Memoria".to_string());
+                let summary = summary.unwrap_or_else(|| text.chars().take(200).collect());
+                let mut input = NewItem::new(KnowledgeType::Memory, &title, &text);
+                input.summary = &summary;
+                input.tags = tags;
+                input.source = ItemSource::Agent;
+                storage.create_item(&brain, input).map_err(internal)
+            },
+        )
+        .await?;
         success_json(&item)
     }
 
     #[tool(description = "Guarda una decisión técnica con alternativas y consecuencias")]
-    fn brain_decision(
+    async fn brain_decision(
         &self,
         Parameters(params): Parameters<DecisionParams>,
     ) -> Result<CallToolResult, McpError> {
-        let storage = self.storage()?;
-        let brain = self.brain(params.brain)?;
-        let rationale = params.rationale.unwrap_or_default();
-        let consequences = params.consequences.unwrap_or_default();
-        let summary: String = rationale.chars().take(200).collect();
-        let mut input = NewItem::new(KnowledgeType::Decision, &params.title, &rationale);
-        input.summary = &summary;
-        input.source = ItemSource::Agent;
-        input.details = ItemDetails::Decision {
-            rationale: &rationale,
-            alternatives: &params.alternatives,
-            consequences: &consequences,
-        };
-        let item = storage.create_item(&brain, input).map_err(internal)?;
+        let DecisionParams {
+            title,
+            rationale,
+            brain,
+            alternatives,
+            consequences,
+        } = params;
+        let brain = self.brain(brain)?;
+        let item = save_with_auto_relate(
+            self.db_path.clone(),
+            brain.clone(),
+            self.auto_relate.clone(),
+            move |storage| {
+                let rationale = rationale.unwrap_or_default();
+                let consequences = consequences.unwrap_or_default();
+                let summary: String = rationale.chars().take(200).collect();
+                let mut input = NewItem::new(KnowledgeType::Decision, &title, &rationale);
+                input.summary = &summary;
+                input.source = ItemSource::Agent;
+                input.details = ItemDetails::Decision {
+                    rationale: &rationale,
+                    alternatives: &alternatives,
+                    consequences: &consequences,
+                };
+                storage.create_item(&brain, input).map_err(internal)
+            },
+        )
+        .await?;
         success_json(&item)
     }
 
     #[tool(description = "Guarda un descubrimiento con evidencia y confianza")]
-    fn brain_discovery(
+    async fn brain_discovery(
         &self,
         Parameters(params): Parameters<DiscoveryParams>,
     ) -> Result<CallToolResult, McpError> {
-        let storage = self.storage()?;
-        let brain = self.brain(params.brain)?;
-        let evidence = params.evidence.unwrap_or_default();
-        let summary: String = evidence.chars().take(200).collect();
-        let mut input = NewItem::new(KnowledgeType::Discovery, &params.title, &evidence);
-        input.summary = &summary;
-        input.source = ItemSource::Agent;
-        input.details = ItemDetails::Discovery {
-            evidence: &evidence,
-            confidence: params.confidence.unwrap_or(0.5),
-        };
-        let item = storage.create_item(&brain, input).map_err(internal)?;
+        let DiscoveryParams {
+            title,
+            evidence,
+            confidence,
+            brain,
+        } = params;
+        let brain = self.brain(brain)?;
+        let item = save_with_auto_relate(
+            self.db_path.clone(),
+            brain.clone(),
+            self.auto_relate.clone(),
+            move |storage| {
+                let evidence = evidence.unwrap_or_default();
+                let summary: String = evidence.chars().take(200).collect();
+                let mut input = NewItem::new(KnowledgeType::Discovery, &title, &evidence);
+                input.summary = &summary;
+                input.source = ItemSource::Agent;
+                input.details = ItemDetails::Discovery {
+                    evidence: &evidence,
+                    confidence: confidence.unwrap_or(0.5),
+                };
+                storage.create_item(&brain, input).map_err(internal)
+            },
+        )
+        .await?;
         success_json(&item)
     }
 
     #[tool(description = "Guarda una corrección con contexto y solución")]
-    fn brain_correction(
+    async fn brain_correction(
         &self,
         Parameters(params): Parameters<CorrectionParams>,
     ) -> Result<CallToolResult, McpError> {
-        let storage = self.storage()?;
-        let brain = self.brain(params.brain)?;
-        let context = params.context.unwrap_or_default();
-        let solution = params.solution.unwrap_or_default();
-        let prevents = params.prevents.unwrap_or_default();
-        let summary: String = solution.chars().take(200).collect();
-        let mut input = NewItem::new(KnowledgeType::Correction, &params.title, &solution);
-        input.summary = &summary;
-        input.source = ItemSource::Agent;
-        input.details = ItemDetails::Correction {
-            context: &context,
-            solution: &solution,
-            prevents: &prevents,
-        };
-        let item = storage.create_item(&brain, input).map_err(internal)?;
+        let CorrectionParams {
+            title,
+            context,
+            solution,
+            prevents,
+            brain,
+        } = params;
+        let brain = self.brain(brain)?;
+        let item = save_with_auto_relate(
+            self.db_path.clone(),
+            brain.clone(),
+            self.auto_relate.clone(),
+            move |storage| {
+                let context = context.unwrap_or_default();
+                let solution = solution.unwrap_or_default();
+                let prevents = prevents.unwrap_or_default();
+                let summary: String = solution.chars().take(200).collect();
+                let mut input = NewItem::new(KnowledgeType::Correction, &title, &solution);
+                input.summary = &summary;
+                input.source = ItemSource::Agent;
+                input.details = ItemDetails::Correction {
+                    context: &context,
+                    solution: &solution,
+                    prevents: &prevents,
+                };
+                storage.create_item(&brain, input).map_err(internal)
+            },
+        )
+        .await?;
         success_json(&item)
     }
 
@@ -1082,11 +1145,21 @@ pub fn serve(
     default_brain: Option<String>,
     embeddings: EmbeddingsOptions,
 ) -> Result<()> {
+    serve_with_auto_relate(db_path, default_brain, embeddings, None)
+}
+
+pub fn serve_with_auto_relate(
+    db_path: PathBuf,
+    default_brain: Option<String>,
+    embeddings: EmbeddingsOptions,
+    auto_relate: Option<AutoRelateOptions>,
+) -> Result<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
     runtime.block_on(async move {
         let service = BrainServer::new(db_path, default_brain, embeddings)
+            .with_auto_relate(auto_relate)
             .serve(rmcp::transport::stdio())
             .await?;
         service.waiting().await?;
@@ -1110,6 +1183,17 @@ pub fn serve_http(
     addr: SocketAddr,
     token: String,
 ) -> Result<()> {
+    serve_http_with_auto_relate(db_path, default_brain, embeddings, None, addr, token)
+}
+
+pub fn serve_http_with_auto_relate(
+    db_path: PathBuf,
+    default_brain: Option<String>,
+    embeddings: EmbeddingsOptions,
+    auto_relate: Option<AutoRelateOptions>,
+    addr: SocketAddr,
+    token: String,
+) -> Result<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -1119,11 +1203,10 @@ pub fn serve_http(
             .with_allowed_origins(allowed_origins(addr));
         let service = StreamableHttpService::new(
             move || {
-                Ok(BrainServer::new(
-                    db_path.clone(),
-                    default_brain.clone(),
-                    embeddings.clone(),
-                ))
+                Ok(
+                    BrainServer::new(db_path.clone(), default_brain.clone(), embeddings.clone())
+                        .with_auto_relate(auto_relate.clone()),
+                )
             },
             Arc::new(LocalSessionManager::default()),
             config,
@@ -1218,6 +1301,29 @@ fn parse_mode(value: Option<&str>) -> Result<SearchMode, McpError> {
             None,
         )),
     }
+}
+
+async fn save_with_auto_relate<F>(
+    db_path: PathBuf,
+    brain: String,
+    auto_relate: Option<AutoRelateOptions>,
+    build: F,
+) -> Result<KnowledgeItem, McpError>
+where
+    F: FnOnce(&Storage) -> Result<KnowledgeItem, McpError> + Send + 'static,
+{
+    tokio::task::spawn_blocking(move || {
+        let storage = Storage::open(&db_path).map_err(internal)?;
+        let item = build(&storage)?;
+        if let Some(options) = auto_relate
+            && let Err(error) = storage.auto_relate_new_item(&brain, &item.id, &options)
+        {
+            eprintln!("auto-relate: {error}");
+        }
+        Ok(item)
+    })
+    .await
+    .map_err(|error| McpError::internal_error(format!("tarea de guardado falló: {error}"), None))?
 }
 
 async fn embed_query(

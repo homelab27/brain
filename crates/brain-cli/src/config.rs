@@ -23,6 +23,27 @@ pub struct Config {
     pub telemetry: bool,
     pub llm: LlmConfig,
     pub embeddings: EmbeddingsConfig,
+    pub auto_relate: AutoRelateConfig,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AutoRelateConfig {
+    pub enabled: bool,
+    pub direct_threshold: f64,
+    pub propose_threshold: f64,
+    pub max_links: usize,
+}
+
+impl Default for AutoRelateConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            direct_threshold: 0.85,
+            propose_threshold: 0.75,
+            max_links: 3,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -80,6 +101,7 @@ impl Default for Config {
             telemetry: false,
             llm: LlmConfig::default(),
             embeddings: EmbeddingsConfig::default(),
+            auto_relate: AutoRelateConfig::default(),
         }
     }
 }
@@ -125,6 +147,38 @@ impl Config {
 
     pub fn database_path(&self) -> PathBuf {
         self.data_dir.join("brain.db")
+    }
+
+    /// Opciones de auto-relación; `None` si está deshabilitada o mal configurada.
+    pub fn auto_relate_options(&self) -> Option<brain_storage::AutoRelateOptions> {
+        if !self.auto_relate.enabled {
+            return None;
+        }
+        let embeddings = match brain_embeddings::EmbeddingConfig::from_settings(
+            &self.embeddings.mode,
+            &self.embeddings.model,
+            &self.embeddings.base_url,
+            &self.embeddings.api_key_env,
+            self.embeddings.dimensions,
+        ) {
+            Ok(embeddings) => embeddings,
+            Err(error) => {
+                eprintln!("auto_relate deshabilitado: {error}");
+                return None;
+            }
+        };
+        match brain_storage::AutoRelateOptions::new(
+            embeddings,
+            self.auto_relate.direct_threshold,
+            self.auto_relate.propose_threshold,
+            self.auto_relate.max_links,
+        ) {
+            Ok(options) => Some(options),
+            Err(error) => {
+                eprintln!("auto_relate deshabilitado: {error}");
+                None
+            }
+        }
     }
 }
 

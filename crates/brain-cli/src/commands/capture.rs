@@ -1,6 +1,6 @@
 use anyhow::{Result, bail};
 use brain_core::{ItemSource, KnowledgeType, RelationOrigin, RelationType};
-use brain_storage::{ItemDetails, NewItem, SearchOptions, Storage};
+use brain_storage::{AutoRelateOptions, ItemDetails, NewItem, SearchOptions, Storage};
 
 use super::embeddings::client_config;
 use super::parse_value;
@@ -15,7 +15,12 @@ pub struct RememberInput {
     pub allow_duplicate: bool,
 }
 
-pub fn remember(storage: &Storage, brain: &str, input: RememberInput) -> Result<()> {
+pub fn remember(
+    storage: &Storage,
+    brain: &str,
+    input: RememberInput,
+    auto_relate: Option<&AutoRelateOptions>,
+) -> Result<()> {
     let RememberInput {
         text,
         title,
@@ -33,10 +38,12 @@ pub fn remember(storage: &Storage, brain: &str, input: RememberInput) -> Result<
     item_input.source = source;
     item_input.allow_duplicate = allow_duplicate;
     let item = storage.create_item(brain, item_input)?;
+    auto_relate_after_save(storage, brain, &item.id, auto_relate);
     println!("Memoria guardada: {} ({})", item.slug, item.id);
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn decision(
     storage: &Storage,
     brain: &str,
@@ -45,6 +52,7 @@ pub fn decision(
     alternatives: Vec<String>,
     consequences: &str,
     tags: Vec<String>,
+    auto_relate: Option<&AutoRelateOptions>,
 ) -> Result<()> {
     let summary = summarize(rationale, 200);
     let mut input = NewItem::new(KnowledgeType::Decision, title, rationale);
@@ -56,10 +64,12 @@ pub fn decision(
         consequences,
     };
     let item = storage.create_item(brain, input)?;
+    auto_relate_after_save(storage, brain, &item.id, auto_relate);
     println!("Decisión guardada: {} ({})", item.slug, item.id);
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn discovery(
     storage: &Storage,
     brain: &str,
@@ -67,6 +77,7 @@ pub fn discovery(
     evidence: &str,
     confidence: f64,
     tags: Vec<String>,
+    auto_relate: Option<&AutoRelateOptions>,
 ) -> Result<()> {
     let summary = summarize(evidence, 200);
     let mut input = NewItem::new(KnowledgeType::Discovery, title, evidence);
@@ -77,10 +88,12 @@ pub fn discovery(
         confidence,
     };
     let item = storage.create_item(brain, input)?;
+    auto_relate_after_save(storage, brain, &item.id, auto_relate);
     println!("Descubrimiento guardado: {} ({})", item.slug, item.id);
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn correction(
     storage: &Storage,
     brain: &str,
@@ -89,6 +102,7 @@ pub fn correction(
     solution: &str,
     prevents: &str,
     tags: Vec<String>,
+    auto_relate: Option<&AutoRelateOptions>,
 ) -> Result<()> {
     let summary = summarize(solution, 200);
     let mut input = NewItem::new(KnowledgeType::Correction, title, solution);
@@ -100,8 +114,22 @@ pub fn correction(
         prevents,
     };
     let item = storage.create_item(brain, input)?;
+    auto_relate_after_save(storage, brain, &item.id, auto_relate);
     println!("Corrección guardada: {} ({})", item.slug, item.id);
     Ok(())
+}
+
+fn auto_relate_after_save(
+    storage: &Storage,
+    brain: &str,
+    item_id: &str,
+    auto_relate: Option<&AutoRelateOptions>,
+) {
+    if let Some(options) = auto_relate
+        && let Err(error) = storage.auto_relate_new_item(brain, item_id, options)
+    {
+        eprintln!("auto-relate: {error}");
+    }
 }
 
 pub struct SearchInput {

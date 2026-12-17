@@ -449,6 +449,7 @@ fn main() -> anyhow::Result<()> {
             allow_duplicate,
         } => {
             let brain = require_brain(&brain_key)?;
+            let auto_relate = config.auto_relate_options();
             commands::remember(
                 &storage,
                 &brain,
@@ -460,6 +461,7 @@ fn main() -> anyhow::Result<()> {
                     source,
                     allow_duplicate,
                 },
+                auto_relate.as_ref(),
             )?;
         }
         Command::Decision {
@@ -470,6 +472,7 @@ fn main() -> anyhow::Result<()> {
             tag,
         } => {
             let brain = require_brain(&brain_key)?;
+            let auto_relate = config.auto_relate_options();
             commands::decision(
                 &storage,
                 &brain,
@@ -478,6 +481,7 @@ fn main() -> anyhow::Result<()> {
                 alternative,
                 &consequences,
                 tag,
+                auto_relate.as_ref(),
             )?;
         }
         Command::Discovery {
@@ -487,7 +491,16 @@ fn main() -> anyhow::Result<()> {
             tag,
         } => {
             let brain = require_brain(&brain_key)?;
-            commands::discovery(&storage, &brain, &title, &evidence, confidence, tag)?;
+            let auto_relate = config.auto_relate_options();
+            commands::discovery(
+                &storage,
+                &brain,
+                &title,
+                &evidence,
+                confidence,
+                tag,
+                auto_relate.as_ref(),
+            )?;
         }
         Command::Correction {
             title,
@@ -497,8 +510,16 @@ fn main() -> anyhow::Result<()> {
             tag,
         } => {
             let brain = require_brain(&brain_key)?;
+            let auto_relate = config.auto_relate_options();
             commands::correction(
-                &storage, &brain, &title, &context, &solution, &prevents, tag,
+                &storage,
+                &brain,
+                &title,
+                &context,
+                &solution,
+                &prevents,
+                tag,
+                auto_relate.as_ref(),
             )?;
         }
         Command::Search {
@@ -657,12 +678,14 @@ fn main() -> anyhow::Result<()> {
             )?;
         }
         Command::Serve { addr, token } => {
+            let auto_relate = config.auto_relate_options();
             commands::serve(
                 config.database_path(),
                 &config.data_dir,
                 brain_key.clone(),
                 &addr,
                 token,
+                auto_relate,
             )?;
         }
         Command::Web { addr } => {
@@ -723,6 +746,7 @@ fn main() -> anyhow::Result<()> {
                 &config.embeddings.api_key_env,
                 config.embeddings.dimensions,
             );
+            let auto_relate = config.auto_relate_options();
             if http {
                 let env_name = token_env.unwrap_or_else(|| "BRAIN_MCP_TOKEN".to_string());
                 let token = std::env::var(&env_name).map_err(|_| {
@@ -734,15 +758,21 @@ fn main() -> anyhow::Result<()> {
                 let addr: std::net::SocketAddr = bind
                     .parse()
                     .map_err(|_| anyhow::anyhow!("dirección inválida para --bind: {bind}"))?;
-                brain_mcp::serve_http(
+                brain_mcp::serve_http_with_auto_relate(
                     config.database_path(),
                     brain_key.clone(),
                     embeddings,
+                    auto_relate,
                     addr,
                     token,
                 )?;
             } else {
-                brain_mcp::serve(config.database_path(), brain_key.clone(), embeddings)?;
+                brain_mcp::serve_with_auto_relate(
+                    config.database_path(),
+                    brain_key.clone(),
+                    embeddings,
+                    auto_relate,
+                )?;
             }
         }
     }
