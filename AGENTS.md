@@ -31,11 +31,17 @@ This file provides guidance to the AI agent when working with code in this repos
 **BRAIN_USE:** local
 **BRAIN_SLUG:** brain
 
-Protocolo de lectura, escritura y sesión: `~/.claude/CLAUDE.md`, sección «Brain, documentación, wiki y memoria».
+Fuente de verdad: markdown en `~/.brain/brains/brain/` (`AGENTS.md`, `wiki/index.md`, `wiki/pages/`, `wiki/sessions/`, `wiki/log.md`). `.brain/index.sqlite` es un índice FTS derivado. Cualquier agente puede leer y editar el markdown siguiendo el `AGENTS.md` del cerebro; CLI, MCP y hook son capas finas.
 
-La fuente de verdad son los markdown de `~/.brain/brains/<slug>/` (`wiki/index.md`, `wiki/pages/`, `wiki/log.md`). Al empezar: `brain_context` o `brain_session_start` con el objetivo.
-Tras guardar (`brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`) enlaza con `[[slug]]` o `related` en frontmatter si aplica.
-Al cerrar: `brain_session_summary` con hecho y pendiente; `close: true` si termina.
+- Arranque: `brain_context` / `brain --brain brain context --budget 3000` y, si hay continuidad, `brain_session_start` / `brain --brain brain session start "objetivo"`.
+- Buscar antes de crear: `brain_search` / `brain --brain brain search "consulta"`; si existe, actualiza con `brain_update` / `brain update`.
+- Escribir: `brain_remember` (hechos), `brain_decision` (rationale y alternativas), `brain_discovery` (evidencia y confianza), `brain_correction` (error y solución).
+- Relaciones: `[[slug]]` o `related` en frontmatter (`related_to`, `supersedes`, `contradicts`, `derived_from`, `governed_by`, `documented_by`, `solves`, `documents`, `supports`); no hay tools de relaciones en 2.x.
+- Doctor: `brain_doctor` / `brain --brain brain doctor`; comprueba índice, enlaces, frontmatter, fechas, adjuntos, log y almacén.
+- Cierre: `brain_session_summary` / `brain --brain brain session summary --done "…" --pending "…" --close` con hecho y pendiente.
+- Hook Claude Code: `SessionStart` inyecta contexto y `Stop` bloquea una vez si no hubo escritura en Brain; si bloquea, guarda o responde «nada que guardar».
+- En 2.x no hay relations CRUD, scanner, symbols, impact, embeddings, curator, jobs ni daemon. Archivar o borrar exige confirmación explícita.
+- Reglas completas por agente: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.config/opencode/AGENTS.md`, `~/.dsh/AGENTS.md` y `~/.qwen/QWEN.md`.
 <!-- brain:end -->
 
 ## Versionado y control de código
@@ -73,4 +79,4 @@ Toda modificación del código debe estar asociada a una issue y esta a su vez a
 ## Publicacion de version
 
 - Publica siempre los artefactos de las releasee, si se te indica lo contrario ejecutando el script `release-local.sh`.
-- Una vez publicado, pregunta si instalar el binario en el ordenador desde el que se ejecuta.
+- Tras mergear y compilar un cambio, instala siempre el binario en `/Users/destroyer/.local/bin/brain` sin esperar a que se pida; conserva backup de la versión anterior.
