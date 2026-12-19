@@ -168,7 +168,13 @@ impl BrainServer {
     fn repo(&self, requested: Option<String>) -> Result<BrainRepo, McpError> {
         let brain = requested
             .or_else(|| self.default_brain.clone())
-            .ok_or_else(|| McpError::invalid_params("indica brain o configura --brain", None))?;
+            .ok_or_else(|| {
+                McpError::invalid_params(
+                    "indica el cerebro en el argumento brain (slug); si usas un solo cerebro, \
+                     arranca con --brain <slug>",
+                    None,
+                )
+            })?;
         self.store().open(&brain).map_err(tool_error)
     }
 
@@ -490,7 +496,10 @@ impl ServerHandler for BrainServer {
                  brain_get, brain_list, brain_remember, brain_decision, brain_discovery, \
                  brain_correction, brain_update, brain_lint, brain_session_start y \
                  brain_session_summary. La fuente de verdad son los ficheros markdown del repo; \
-                 este servidor es una capa fina sobre ellos."
+                 este servidor es una capa fina sobre ellos. Todas las tools aceptan el argumento \
+                 opcional brain (slug del cerebro). Si el servidor arranca con \
+                 --no-default-brain, pasa brain en cada llamada; en Claude Desktop Projects \
+                 declara BRAIN_SLUG: <slug> en las instrucciones y usa brain: \"<slug>\"."
                     .to_string(),
             )
     }

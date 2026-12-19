@@ -68,12 +68,13 @@ Sin plugin, cualquier agente puede trabajar directamente sobre el repositorio ma
 
 ## Verificación
 
-24 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS. Guía completa en [`docs/USO.md`](docs/USO.md).
+25 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS. Guía completa en [`docs/USO.md`](docs/USO.md).
 
 ## Documentación
 
 - [Guía de uso](docs/USO.md) — cerebros, páginas, búsqueda, contexto, sesiones, MCP, web y exportación.
 - [ADR 0020](docs/adr/0020-markdown-first.md) — decisión markdown-first y sus consecuencias.
+- [Claude Desktop](docs/claude-desktop.md) — un servidor MCP global, un cerebro por Project.
 - [Agent Bridge](docs/agent-bridge.md) — retirada del instalador multi-harness y vía de integración vigente.
 - [Release local](docs/release-local.md) — publicación de binarios desde tu Mac.
 - [CHANGELOG](CHANGELOG.md) — historial de versiones.

@@ -119,3 +119,83 @@ fn mcp_stdio_expone_tools_finas_y_escribe_markdown() {
     let findings: Value = serde_json::from_str(lint_text).unwrap();
     assert_eq!(findings.as_array().unwrap().len(), 0, "{findings}");
 }
+
+#[test]
+fn mcp_sin_default_brain_exige_brain_por_llamada() {
+    let dir = tempdir().unwrap();
+    let home = dir.path().join("home");
+    assert!(
+        brain(&home, &["create", "Demo", "--slug", "demo", "--no-git"])
+            .status
+            .success()
+    );
+    assert!(
+        brain(&home, &["create", "Otro", "--slug", "otro", "--no-git"])
+            .status
+            .success()
+    );
+    assert!(
+        brain(
+            &home,
+            &[
+                "--brain",
+                "demo",
+                "remember",
+                "FTS5 permite BM25",
+                "--title",
+                "FTS5",
+            ],
+        )
+        .status
+        .success()
+    );
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_brain"))
+        .arg("--home")
+        .arg(&home)
+        .args(["mcp", "--no-default-brain"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    {
+        let stdin = child.stdin.as_mut().unwrap();
+        let lines = [
+            json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}).to_string(),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}).to_string(),
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"brain_search","arguments":{"query":"BM25"}}}).to_string(),
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"brain_search","arguments":{"query":"BM25","brain":"demo"}}}).to_string(),
+            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"brain_context","arguments":{"brain":"otro","budget_tokens":500}}}).to_string(),
+        ];
+        for line in lines {
+            stdin.write_all(line.as_bytes()).unwrap();
+            stdin.write_all(b"\n").unwrap();
+        }
+    }
+    drop(child.stdin.take());
+    let output = child.wait_with_output().unwrap();
+    let responses: Vec<Value> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .collect();
+    let by_id = |id: u64| {
+        responses
+            .iter()
+            .find(|value| value["id"].as_u64() == Some(id))
+            .unwrap_or_else(|| panic!("sin respuesta para id {id}: {responses:?}"))
+    };
+
+    let missing = by_id(2);
+    let failed =
+        missing.get("error").is_some() || missing["result"]["isError"].as_bool() == Some(true);
+    assert!(failed, "sin brain debía fallar: {missing}");
+
+    let hits_text = by_id(3)["result"]["content"][0]["text"].as_str().unwrap();
+    let hits: Value = serde_json::from_str(hits_text).unwrap();
+    assert_eq!(hits.as_array().unwrap().len(), 1);
+    assert_eq!(hits[0]["id"], "fts5");
+
+    let context = by_id(4)["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(context.contains("Otro"));
+}

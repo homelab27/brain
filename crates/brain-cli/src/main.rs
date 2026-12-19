@@ -206,7 +206,11 @@ enum Command {
         budget: usize,
     },
     /// Servidor MCP sobre STDIO
-    Mcp,
+    Mcp {
+        /// Ignora --brain y default_brain: cada llamada debe indicar brain
+        #[arg(long)]
+        no_default_brain: bool,
+    },
     /// Buscador web local de solo lectura
     Web {
         #[arg(long, default_value = "127.0.0.1:8788")]
@@ -649,8 +653,12 @@ fn run() -> Result<()> {
                 cli_brain.as_deref(),
             )?;
         }
-        Command::Mcp => {
-            let default_brain = resolve_optional_brain(&config, cli_brain.as_deref());
+        Command::Mcp { no_default_brain } => {
+            let default_brain = if no_default_brain {
+                None
+            } else {
+                resolve_optional_brain(&config, cli_brain.as_deref())
+            };
             brain_mcp::serve(home.join("brains"), default_brain)?;
         }
         Command::Web { addr } => {

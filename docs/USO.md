@@ -87,7 +87,7 @@ El hook `start` imprime JSON con `hookSpecificOutput.additionalContext` (formato
 {"mcpServers":{"brain":{"command":"/ruta/a/brain","args":["--brain","homelab-27","mcp"]}}}
 ```
 
-Tools: `brain_context`, `brain_search`, `brain_get`, `brain_list`, `brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`, `brain_update`, `brain_lint`, `brain_session_start` y `brain_session_summary`. El servidor MCP es una capa fina sobre los mismos ficheros markdown.
+Tools: `brain_context`, `brain_search`, `brain_get`, `brain_list`, `brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`, `brain_update`, `brain_lint`, `brain_session_start` y `brain_session_summary`. Todas aceptan `brain` opcional. Con `brain mcp --no-default-brain` se ignora `--brain`/`default_brain` y `brain` es obligatorio en cada llamada; es el modo para Claude Desktop con un único servidor global y un cerebro por Project. Ver [`claude-desktop.md`](claude-desktop.md).
 
 ## 8. Web de solo lectura
 

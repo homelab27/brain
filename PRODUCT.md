@@ -41,7 +41,7 @@ El LLM y el harness son intercambiables y el conocimiento son ficheros markdown 
 
 ## Evidence on Hand
 
-`docs/adr/0020-markdown-first.md`, `docs/USO.md`, README, `crates/brain-storage/templates/AGENTS.md`, 24 tests en verde y CI en Linux/macOS. No inventar métricas, clientes ni testimonios.
+`docs/adr/0020-markdown-first.md`, `docs/USO.md`, README, `crates/brain-storage/templates/AGENTS.md`, 25 tests en verde y CI en Linux/macOS. No inventar métricas, clientes ni testimonios.
 
 ## Product Principles
 
