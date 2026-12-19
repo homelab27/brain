@@ -1,3 +1,5 @@
+> **Documento histórico (v1.x).** El diseño vigente desde 2.0.0 es markdown-first: ver [`docs/adr/0020-markdown-first.md`](adr/0020-markdown-first.md) y [`docs/USO.md`](USO.md).
+
 # Brain — Prompt maestro de desarrollo
 
 > Nota (2026-12-13): el escritorio Tauri se retiró en v1.0.0. Las menciones a Desktop en este documento son históricas; el producto actual es CLI, TUI, API y MCP.

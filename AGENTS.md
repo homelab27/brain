@@ -20,10 +20,10 @@ This file provides guidance to the AI agent when working with code in this repos
 ## Gotchas
 
 - El plugin de Claude vive en `plugins/brain/` y su `version` (`.claude-plugin/plugin.json`) debe coincidir con la de `Cargo.toml`; `scripts/release-local.sh` lo verifica y valida con `claude plugin validate`.
-- Las migraciones se incrustan con `include_str!` y deben registrarse en `MIGRATIONS` (`crates/brain-storage/src/lib.rs`) con la siguiente versión; un `.sql` suelto no se aplica.
+- Las migraciones SQL de `migrations/` son solo el esquema legado 1.x que lee `brain export`; el conocimiento vive en markdown y no tiene migraciones de esquema.
+- La plantilla `AGENTS.md` que reciben los cerebros está en `crates/brain-storage/templates/AGENTS.md`, no en este archivo.
 - No commitees nunca en `main`; trabaja en la rama del cambio.
-- Las API keys solo se leen de variables de entorno; el token de la API vive en `~/.brain/api.token` (0600). Pruebas y desarrollo no deben escribir en el `~/.brain` real: usa directorios temporales.
-- El bloque Brain de este archivo es generado por `brain agents install ... --instructions`; para cambiarlo edita la plantilla en `crates/brain-agent/src/install.rs`, no aquí.
+- Pruebas y desarrollo no deben escribir en `~/.brain` real: usa directorios temporales (`--home`).
 
 <!-- brain:begin -->
 ## Brain
@@ -31,10 +31,10 @@ This file provides guidance to the AI agent when working with code in this repos
 **BRAIN_USE:** local
 **BRAIN_SLUG:** brain
 
-Protocolo de lectura, escritura, código y sesión: `~/.claude/CLAUDE.md`, sección «Brain, documentación, wiki y memoria».
+Protocolo de lectura, escritura y sesión: `~/.claude/CLAUDE.md`, sección «Brain, documentación, wiki y memoria».
 
-Al empezar: `brain_session_start` con el objetivo.
-Tras guardar (`brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`) busca relacionados y, si aplica, crea la relación con `brain_relate` usando el tipo semántico correcto (`related_to`, `supersedes`, `contradicts`, `derived_from`, `governed_by`, `documented_by`, `solves`, `documents`, `supports`).
+La fuente de verdad son los markdown de `~/.brain/brains/<slug>/` (`wiki/index.md`, `wiki/pages/`, `wiki/log.md`). Al empezar: `brain_context` o `brain_session_start` con el objetivo.
+Tras guardar (`brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`) enlaza con `[[slug]]` o `related` en frontmatter si aplica.
 Al cerrar: `brain_session_summary` con hecho y pendiente; `close: true` si termina.
 <!-- brain:end -->
 

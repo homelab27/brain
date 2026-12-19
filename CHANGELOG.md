@@ -2,6 +2,16 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git y en `docs/adr/`.
 
+## 2.0.0
+
+- **BREAKING CHANGE:** pivote markdown-first. La fuente de verdad son ficheros markdown en un repo git por cerebro (`~/.brain/brains/<slug>/`: `AGENTS.md`, `brain.toml`, `raw/`, `wiki/index.md`, `wiki/log.md`, `wiki/pages/`, `wiki/sessions/`, `wiki/attachments/`). SQLite pasa a índice FTS5 derivado y reconstruible en `.brain/index.sqlite`; sin embeddings ni migraciones de esquema.
+- CLI reescrito: `init`, `create`, `list`, `show`, `rename`, `archive`, `remember`, `decision`, `discovery`, `correction`, `get`, `items`, `update`, `search`, `doctor`, `context`, `session start|summary`, `hook`, `mcp`, `web` y `export`. Se retiran `repo`, `scan`, `symbols`, `graph`, `context build/list`, `doctor`, `curator`, `audit`, `llm`, `generate`, `embeddings`, `jobs`, `daemon`, `watch`, `sync`, `backup`, `migrate`, `tui`, `agents` y `serve`.
+- MCP reducido a capa fina: `brain_context`, `brain_search`, `brain_get`, `brain_list`, `brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`, `brain_update`, `brain_doctor`, `brain_session_start` y `brain_session_summary`. Se retiran relations CRUD, scanner/impacto, curator, doctor, generación, embeddings y backup.
+- Hook `SessionStart` acotado por presupuesto (índice, log reciente y última sesión); hook `Stop` (`brain hook stop`, alias `end`) que inspecciona el transcript y bloquea una vez la salida si la sesión tuvo sustancia y no hubo escritura en Brain. Web de solo lectura sobre markdown; retirada la API REST autenticada.
+- `brain export --db ~/.brain/brain.db --out ~/.brain/brains` migra cerebros, ítems, etiquetas, relaciones, detalles por tipo, fuentes, sesiones y adjuntos desde SQLite 1.x sin tocar `brain.db`; omite borrados y artefactos derivados.
+- `brain doctor` (antes `lint`): amplía el chequeo mecánico con `id` frente a fichero, fechas ISO y orden, `confidence`, enlaces markdown y embeds, adjuntos inexistentes/huérfanos, índice duplicado/secciones y salud del almacén (symlinks, `brain.toml`, `default_brain`). MCP expone `brain_doctor`.
+- Se eliminan los crates `brain-tui`, `brain-embeddings`, `brain-llm`, `brain-scanner`, `brain-agent` y `brain-git`. Nuevo ADR 0020; documentación, plugin y skills actualizados a 2.0.0.
+
 ## 1.6.0
 
 - Auto-relación best-effort al guardar (`remember`, `decision`, `discovery`, `correction`) en MCP, API y CLI: guarda el embedding del item nuevo, crea relación `related_to` (`origin=curator`) por similitud alta o etiqueta compartida y propuesta Curator para similitud intermedia. Config `[auto_relate]` opt-in (`enabled = false` por defecto); sin embeddings configurados, sin perfil o con el proveedor caído la relación se crea por etiquetas compartidas.

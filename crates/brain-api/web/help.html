@@ -65,11 +65,11 @@
           </div>
           <div>
             <pre><code class="language-bash">brain --version
-brain create "Pruebas Brain"
+brain create "Pruebas Brain" --slug pruebas-brain --no-git
 brain --brain pruebas-brain remember "SQLite permite buscar texto" --title "Primera memoria"
 brain --brain pruebas-brain search "SQLite"
-brain --brain pruebas-brain wiki create "Guía del proyecto" --content "Primeros pasos"
-brain --brain pruebas-brain item list --kind wiki</code></pre>
+brain --brain pruebas-brain items --kind memory
+brain --brain pruebas-brain doctor</code></pre>
             <p class="help-note">Ejecuta los ejemplos línea por línea en una terminal. Sustituye los nombres de ejemplo y los marcadores entre <code>&lt; &gt;</code> por los tuyos.</p>
           </div>
         </section>

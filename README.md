@@ -1,91 +1,87 @@
+<p align="center">
+  <img src="crates/brain-api/web/favicon.svg" width="96" height="96" alt="Logo de Brain">
+</p>
+
 # Brain
 
-Infraestructura de conocimiento local-first, multiproyecto y multiagente. Centraliza memoria, documentación, conocimiento e inteligencia de código para que cualquier agente (Claude Code, Qoder, Qwen Code, OpenCode, Codex, Hermes…) trabaje sobre el mismo conocimiento.
+Wiki markdown local-first, multiproyecto y multiagente. Cada cerebro es un repositorio git de ficheros markdown: cualquier agente los lee y escribe sin integración. Brain añade capas finas y opcionales encima: CLI, MCP sobre STDIO, hook de sesión acotado y buscador web de solo lectura.
 
 ## Stack
 
-- Motor: Rust (workspace Cargo)
-- Almacenamiento: SQLite + FTS5 (BM25)
-- CLI/TUI: Clap + Ratatui
-- MCP: rmcp (STDIO; Streamable HTTP opcional en loopback)
-- Sin dependencia de servidor externo, Docker ni proveedor de IA
+- Motor y CLI: Rust (workspace Cargo, 5 crates).
+- Fuente de verdad: markdown + YAML frontmatter en repos git por cerebro.
+- Búsqueda: índice FTS5 derivado y reconstruible (`.brain/index.sqlite`); sin embeddings.
+- MCP: `rmcp` sobre STDIO.
+- Web: Axum en loopback, solo lectura y sin token.
 
 ## Estado
 
-Fases 0-14 completadas (2026-12-06): Brain local-first con Rust/SQLite, memoria, BM25, MCP, portabilidad, backups, wiki, cards, grafos, TUI, API, scanner, Git Sync, Context Engine, Doctor, Curator, auditoría, LLM, embeddings híbridos y Agent Bridge. `brain web` añade un buscador local en el navegador con ayuda integrada. Versión actual: 1.6.0; el historial completo está en el [CHANGELOG](CHANGELOG.md).
+Versión 2.0.0 (2026-12-19): pivote markdown-first sobre el método de Karpathy (`raw/`, wiki markdown, `AGENTS.md`, `index.md`, `log.md`, git). El almacén SQLite 1.x se exporta con `brain export`; el historial completo está en el [CHANGELOG](CHANGELOG.md) y la decisión en el [ADR 0020](docs/adr/0020-markdown-first.md).
 
 ```bash
-brain create "Homelab 27" --kind infrastructure
-brain --brain homelab-27 remember "FTS5 permite BM25" --title FTS5
-brain --brain homelab-27 repo add /ruta/al/repo
-brain --brain homelab-27 scan /ruta/al/repo
-brain --brain homelab-27 symbols scan --limit 10
-brain --brain homelab-27 graph code-build
-brain --brain homelab-27 graph impact hello --depth 3
-brain --brain homelab-27 graph dependencies src/lib.rs
-brain --brain homelab-27 sync /ruta/al/repo
-brain --brain homelab-27 watch /ruta/al/repo --interval-sec 3
-brain --brain homelab-27 daemon
-brain --brain homelab-27 jobs list
-brain --brain homelab-27 context build "migración de producción" --budget 6k
-brain --brain homelab-27 context list
-brain --brain homelab-27 doctor run
-brain --brain homelab-27 curator run
-brain --brain homelab-27 curator list
-brain --brain homelab-27 audit list
-brain llm status
-brain --brain homelab-27 generate wiki "documentar la API"
-brain --brain homelab-27 generate submit <job> --file items.json
-brain --brain homelab-27 generate list
-brain --brain homelab-27 embeddings build
-brain --brain homelab-27 embeddings status
-brain --brain homelab-27 search "SQLite" --mode hybrid
-brain --brain homelab-27 embeddings clear --yes
-brain agents list
-brain agents detect .
-brain agents install claude-code . --brain homelab-27 --instructions
-brain agents uninstall claude-code .
-brain --brain homelab-27 files
-brain tui
-brain web
-brain serve --addr 127.0.0.1:8787
+brain init
+brain create "Homelab 27" --slug homelab-27 --kind infrastructure
+brain --brain homelab-27 remember "FTS5 permite BM25 en local" --title FTS5 --tag sqlite
+brain --brain homelab-27 decision "Wiki markdown como verdad" --rationale "El agente la lee sin integración"
+brain --brain homelab-27 search "BM25"
+brain --brain homelab-27 context --budget 3000
+brain --brain homelab-27 doctor
+brain --brain homelab-27 session start "migrar storage"
+brain --brain homelab-27 session summary --done "pruebas en verde" --pending "release"
+brain --brain homelab-27 web
+brain --brain homelab-27 mcp
+brain export --db ~/.brain/brain.db --out ~/.brain/brains
 ```
 
-Los binarios precompilados del CLI para Apple Silicon e Intel se publican en [Releases](https://github.com/homelab27/brain/releases) al subir una etiqueta `v*`. También puedes publicarlos desde tu Mac con `scripts/release-local.sh` ([guía](docs/release-local.md)).
+## Estructura de un cerebro
 
-Para buscar desde el navegador, ejecuta `brain web` y abre [http://127.0.0.1:8788](http://127.0.0.1:8788). La web es de solo lectura y no pide token. La API de integraciones (`brain serve`) requiere `Authorization: Bearer <token>`.
+Por defecto en `~/.brain/brains/<slug>/`:
 
-Servidor MCP por STDIO:
-
-```json
-{"mcpServers":{"brain":{"command":"/ruta/a/brain","args":["--brain","homelab-27","mcp"]}}}
 ```
+AGENTS.md          esquema y protocolo para agentes
+brain.toml         nombre, slug, tipo, estado
+raw/               fuentes crudas inmutables
+wiki/index.md      catálogo, una línea por página
+wiki/log.md        registro append-only
+wiki/pages/        páginas (memory, decision, discovery, correction, wiki, incidencia, doc)
+wiki/sessions/     traspasos de sesión
+wiki/attachments/  adjuntos
+```
+
+Las páginas son markdown con frontmatter YAML (`id`, `title`, `type`, `status`, `summary`, `tags`, `created`, `updated`, `related`, `sources` y campos por tipo). Las relaciones son enlaces `related` o `[[slug]]`.
 
 ## Plugin de Claude
 
-Brain se instala como plugin (MCP, hooks de sesión y skills) desde el marketplace del propio repo:
+Brain se instala como plugin (MCP, hook `SessionStart`/`Stop` y skills `brain-retomar`/`brain-cerrar`) desde el marketplace del repo:
 
 ```bash
 claude plugin marketplace add homelab27/brain
 claude plugin install brain@homelab27 --scope user
 ```
 
-En Claude Desktop: `Customize > Plugins > Add > Add marketplace` con `homelab27/brain`. La versión del plugin sigue la de Brain; al publicar una release, los clientes se actualizan con `/plugin marketplace update homelab27`. Detalles en [`plugins/brain/README.md`](plugins/brain/README.md). La vía manual `brain agents install claude ...` sigue disponible.
+En Claude Desktop: `Customize > Plugins > Add > Add marketplace` con `homelab27/brain`. El hook de sesión inyecta `index.md`, las últimas entradas de `log.md` y la última sesión dentro de `--budget`. Detalles en [`plugins/brain/README.md`](plugins/brain/README.md).
 
-Datos en `~/.brain/` (o `--home`/`BRAIN_HOME`): `brain.db`, `config.toml`, adjuntos, backups, exports, logs, cache, índices y plantillas.
+Sin plugin, cualquier agente puede trabajar directamente sobre el repositorio markdown leyendo su `AGENTS.md`.
+
+## Datos y respaldo
+
+- `~/.brain/brains/<slug>/` — un repo git por cerebro; el historial y el remoto los gestiona git.
+- `~/.brain/config.toml` — `default_brain`.
+- `~/.brain/brain.db` — almacén SQLite legado 1.x; solo lectura para `brain export`, nunca lo borra la migración.
+- `.brain/index.sqlite` dentro de cada cerebro — índice FTS derivado; borrable y reconstruible.
 
 ## Verificación
 
-115 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS.
+27 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS. Guía completa en [`docs/USO.md`](docs/USO.md).
 
 ## Documentación
 
-- [Guía de uso](docs/USO.md) — CLI, TUI, web, API, MCP, backups y migraciones.
-- [Prompt maestro](docs/Brain-Prompt-Maestro.md) — visión de producto y principios.
-- [ADRs](docs/adr/) — 19 decisiones de arquitectura con contexto y alternativas.
-- [Agent Bridge](docs/agent-bridge.md) — integración por harness y limitaciones.
+- [Guía de uso](docs/USO.md) — cerebros, páginas, búsqueda, contexto, sesiones, MCP, web y exportación.
+- [ADR 0020](docs/adr/0020-markdown-first.md) — decisión markdown-first y sus consecuencias.
+- [Claude Desktop](docs/claude-desktop.md) — un servidor MCP global, un cerebro por Project.
+- [Agent Bridge](docs/agent-bridge.md) — retirada del instalador multi-harness y vía de integración vigente.
 - [Release local](docs/release-local.md) — publicación de binarios desde tu Mac.
 - [CHANGELOG](CHANGELOG.md) — historial de versiones.
 - Proyecto en Manager 2.0: https://manager.destroyer.me
 
-El LLM es intercambiable; el harness es intercambiable; el conocimiento permanece bajo control del usuario.
+El LLM es intercambiable; el harness es intercambiable; el conocimiento son ficheros bajo tu control.

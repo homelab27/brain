@@ -1,296 +1,391 @@
-use assert_cmd::Command;
-use predicates::str::contains;
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+use serde_json::{Value, json};
 use tempfile::tempdir;
 
-fn cli(home: &str) -> Command {
-    let mut command = Command::cargo_bin("brain").unwrap();
-    command.args(["--home", home]);
-    command
+fn brain(home: &std::path::Path, args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_brain"))
+        .arg("--home")
+        .arg(home)
+        .args(args)
+        .output()
+        .expect("ejecutar brain")
 }
 
-#[test]
-fn init_creates_layout_and_permissions() {
-    let dir = tempdir().unwrap();
-    let home = dir.path().join("data");
-    let home_arg = home.to_str().unwrap();
-
-    cli(home_arg)
-        .arg("init")
-        .assert()
-        .success()
-        .stdout(contains("schema v6"));
-
-    for sub in [
-        "attachments",
-        "backups",
-        "exports",
-        "logs",
-        "cache",
-        "indexes",
-        "templates",
-    ] {
-        assert!(home.join(sub).is_dir(), "falta {sub}");
-    }
-    assert!(home.join("config.toml").is_file());
-    assert!(home.join("brain.db").is_file());
-
-    cli(home_arg)
-        .arg("status")
-        .assert()
-        .success()
-        .stdout(contains("Schema: v6"))
-        .stdout(contains("Brains: 0 activos / 0 totales"));
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mode =
-            |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode(&home), 0o700);
-        assert_eq!(mode(&home.join("config.toml")), 0o600);
-        assert_eq!(mode(&home.join("brain.db")), 0o600);
-    }
+fn brain_stdin(home: &std::path::Path, args: &[&str], input: &str) -> std::process::Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_brain"))
+        .arg("--home")
+        .arg(home)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("ejecutar brain");
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    child.wait_with_output().expect("esperar brain")
 }
 
-#[test]
-fn brain_lifecycle_through_cli() {
-    let dir = tempdir().unwrap();
-    let home = dir.path().join("data");
-    let home_arg = home.to_str().unwrap();
+fn assert_ok(output: &std::process::Output) {
+    assert!(
+        output.status.success(),
+        "brain falló:\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
 
-    cli(home_arg)
-        .args([
+fn setup() -> (tempfile::TempDir, std::path::PathBuf) {
+    let dir = tempdir().unwrap();
+    let home = dir.path().join("brain-home");
+    let init = brain(&home, &["init"]);
+    assert_ok(&init);
+    let create = brain(
+        &home,
+        &[
             "create",
-            "Homelab 27",
-            "--description",
-            "Servidor",
+            "Homelab",
+            "--slug",
+            "homelab",
             "--kind",
             "infrastructure",
-        ])
-        .assert()
-        .success()
-        .stdout(contains("homelab-27"));
-
-    cli(home_arg)
-        .args(["list", "--json"])
-        .assert()
-        .success()
-        .stdout(contains("\"slug\": \"homelab-27\""));
-
-    cli(home_arg)
-        .args(["show", "homelab-27"])
-        .assert()
-        .success()
-        .stdout(contains("kind: infrastructure"));
-
-    cli(home_arg)
-        .args(["rename", "homelab-27", "Homelab Principal"])
-        .assert()
-        .success()
-        .stdout(contains("Homelab Principal"));
-
-    cli(home_arg)
-        .args(["archive", "homelab-27"])
-        .assert()
-        .success()
-        .stdout(contains("archived"));
-
-    cli(home_arg)
-        .args(["list"])
-        .assert()
-        .success()
-        .stdout(contains("No hay brains"));
-
-    cli(home_arg)
-        .args(["list", "--all"])
-        .assert()
-        .success()
-        .stdout(contains("homelab-27"));
-
-    cli(home_arg)
-        .args(["delete", "homelab-27"])
-        .assert()
-        .failure()
-        .stderr(contains("--yes"));
-
-    cli(home_arg)
-        .args(["delete", "homelab-27", "--yes"])
-        .assert()
-        .success();
-
-    cli(home_arg)
-        .args(["show", "homelab-27"])
-        .assert()
-        .failure();
+            "--no-git",
+        ],
+    );
+    assert_ok(&create);
+    (dir, home)
 }
 
 #[test]
-fn knowledge_and_sessions_through_cli() {
-    let dir = tempdir().unwrap();
-    let home = dir.path().join("data");
-    let home_arg = home.to_str().unwrap();
-
-    cli(home_arg)
-        .args(["create", "Demo", "--kind", "project"])
-        .assert()
-        .success();
-
-    cli(home_arg)
-        .args([
+fn flujo_basico_markdown() {
+    let (_dir, home) = setup();
+    let remember = brain(
+        &home,
+        &[
             "--brain",
-            "demo",
+            "homelab",
             "remember",
-            "FTS5 ofrece BM25 en SQLite",
+            "FTS5 permite BM25 en local",
             "--title",
             "FTS5",
             "--tag",
             "sqlite",
-        ])
-        .assert()
-        .success()
-        .stdout(contains("Memoria guardada: fts5"));
+        ],
+    );
+    assert_ok(&remember);
+    let id = String::from_utf8_lossy(&remember.stdout).trim().to_string();
+    assert_eq!(id, "fts5");
 
-    cli(home_arg)
-        .args(["--brain", "demo", "search", "BM25", "--json"])
-        .assert()
-        .success()
-        .stdout(contains("\"slug\": \"fts5\""));
-
-    cli(home_arg)
-        .args(["--brain", "demo", "item", "show", "fts5"])
-        .assert()
-        .success()
-        .stdout(contains("tipo: memory"))
-        .stdout(contains("tags: sqlite"));
-
-    cli(home_arg)
-        .args([
+    let decision = brain(
+        &home,
+        &[
             "--brain",
-            "demo",
-            "item",
-            "edit",
-            "fts5",
-            "--content",
-            "Ahora con trigramas",
-        ])
-        .assert()
-        .success()
-        .stdout(contains("revisión 2"));
-
-    cli(home_arg)
-        .args(["--brain", "demo", "item", "revisions", "fts5"])
-        .assert()
-        .success()
-        .stdout(contains("r2"));
-
-    cli(home_arg)
-        .args(["--brain", "demo", "tag", "add", "fts5", "rust"])
-        .assert()
-        .success()
-        .stdout(contains("rust"));
-
-    cli(home_arg)
-        .args([
-            "--brain",
-            "demo",
-            "source",
-            "add",
-            "fts5",
-            "--path",
-            "src/lib.rs",
-            "--start-line",
-            "1",
-        ])
-        .assert()
-        .success()
-        .stdout(contains("Fuente añadida"));
-
-    cli(home_arg)
-        .args([
-            "--brain",
-            "demo",
+            "homelab",
             "decision",
-            "Stack Rust",
+            "Usar markdown como verdad",
             "--rationale",
-            "Rendimiento local",
+            "El agente lo lee sin integración",
             "--alternative",
-            "Go",
-        ])
-        .assert()
-        .success()
-        .stdout(contains("stack-rust"));
+            "SQLite canónico",
+            "--consequences",
+            "Historial con git",
+        ],
+    );
+    assert_ok(&decision);
 
-    cli(home_arg)
-        .args([
+    // Los ficheros son la fuente de verdad.
+    let page = home.join("brains/homelab/wiki/pages/fts5.md");
+    assert!(page.is_file());
+    let text = std::fs::read_to_string(&page).unwrap();
+    assert!(text.contains("type: memory"));
+    assert!(text.contains("sqlite"));
+
+    let get = brain(&home, &["--brain", "homelab", "get", "fts5"]);
+    assert_ok(&get);
+    assert!(String::from_utf8_lossy(&get.stdout).contains("FTS5 permite BM25 en local"));
+
+    let search = brain(&home, &["--brain", "homelab", "search", "BM25", "--json"]);
+    assert_ok(&search);
+    let hits: Value = serde_json::from_slice(&search.stdout).unwrap();
+    assert_eq!(hits.as_array().unwrap().len(), 1);
+    assert_eq!(hits[0]["id"], "fts5");
+
+    // El índice derivado se borra y se reconstruye.
+    let _ = std::fs::remove_dir_all(home.join("brains/homelab/.brain"));
+    let search = brain(
+        &home,
+        &["--brain", "homelab", "search", "integración", "--json"],
+    );
+    assert_ok(&search);
+    let hits: Value = serde_json::from_slice(&search.stdout).unwrap();
+    assert_eq!(hits.as_array().unwrap().len(), 1);
+    let search = brain(
+        &home,
+        &[
             "--brain",
-            "demo",
-            "relate",
-            "fts5",
-            "stack-rust",
-            "--relation",
-            "documents",
-        ])
-        .assert()
-        .success()
-        .stdout(contains("Relación creada"));
+            "homelab",
+            "search",
+            "integración",
+            "--kind",
+            "memory",
+            "--json",
+        ],
+    );
+    assert_ok(&search);
+    let hits: Value = serde_json::from_slice(&search.stdout).unwrap();
+    assert_eq!(hits.as_array().unwrap().len(), 0);
 
-    cli(home_arg)
-        .args(["--brain", "demo", "relations", "fts5"])
-        .assert()
-        .success()
-        .stdout(contains("documents"));
+    let items = brain(&home, &["--brain", "homelab", "items", "--json"]);
+    assert_ok(&items);
+    let pages: Value = serde_json::from_slice(&items.stdout).unwrap();
+    assert_eq!(pages.as_array().unwrap().len(), 2);
 
-    let output = cli(home_arg)
-        .args([
+    let doctor = brain(&home, &["--brain", "homelab", "doctor"]);
+    assert_ok(&doctor);
+
+    let context = brain(&home, &["--brain", "homelab", "context", "--budget", "500"]);
+    assert_ok(&context);
+    let text = String::from_utf8_lossy(&context.stdout);
+    assert!(text.chars().count() <= 2200);
+    assert!(text.contains("Índice"));
+}
+
+#[test]
+fn sesiones_y_hook() {
+    let (_dir, home) = setup();
+    let start = brain(
+        &home,
+        &["--brain", "homelab", "session", "start", "migrar storage"],
+    );
+    assert_ok(&start);
+    let id = String::from_utf8_lossy(&start.stdout).trim().to_string();
+    let summary = brain(
+        &home,
+        &[
             "--brain",
-            "demo",
+            "homelab",
             "session",
-            "start",
-            "--goal",
-            "Prueba de sesión",
-        ])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    let stdout = String::from_utf8(output.stdout).unwrap();
-    let session_id = stdout.split_whitespace().nth(2).unwrap().to_string();
-
-    cli(home_arg)
-        .args([
-            "--brain",
-            "demo",
-            "session",
-            "close",
-            &session_id,
+            "summary",
             "--done",
-            "smoke",
+            "pruebas en verde",
             "--pending",
-            "tests",
-        ])
-        .assert()
-        .success()
-        .stdout(contains("Sesión cerrada"));
+            "release",
+            "--close",
+        ],
+    );
+    assert_ok(&summary);
+    assert_eq!(String::from_utf8_lossy(&summary.stdout).trim(), id);
+    let page = std::fs::read_to_string(home.join(format!("brains/homelab/wiki/sessions/{id}.md")))
+        .unwrap();
+    assert!(page.contains("pruebas en verde"));
+    assert!(page.contains("status: archived"));
 
-    cli(home_arg)
-        .args(["--brain", "demo", "session", "list"])
-        .assert()
-        .success()
-        .stdout(contains("closed"));
+    let hook = brain(
+        &home,
+        &["--brain", "homelab", "hook", "start", "--budget", "500"],
+    );
+    assert_ok(&hook);
+    let payload: Value = serde_json::from_slice(&hook.stdout).unwrap();
+    let context = payload["hookSpecificOutput"]["additionalContext"]
+        .as_str()
+        .unwrap();
+    assert!(context.contains("Homelab"));
+    assert!(context.chars().count() <= 2200);
+}
 
-    cli(home_arg)
-        .args(["--brain", "demo", "item", "delete", "fts5"])
-        .assert()
-        .failure()
-        .stderr(contains("--yes"));
+#[test]
+fn hook_stop_bloquea_una_vez_si_la_sesion_tiene_sustancia_sin_escritura() {
+    let (dir, home) = setup();
+    let transcript = dir.path().join("transcript.jsonl");
+    let short = dir.path().join("short.jsonl");
+    let lines = |assistant: &[Value]| {
+        assistant
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n"
+    };
+    let message = |id: &str, content: Value| json!({"type": "assistant", "message": {"id": id, "role": "assistant", "content": [content]}});
+    std::fs::write(
+        &transcript,
+        lines(&[
+            message("m1", json!({"type": "text", "text": "leo"})),
+            message(
+                "m2",
+                json!({"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "/tmp/x"}}),
+            ),
+            message("m3", json!({"type": "text", "text": "listo"})),
+        ]),
+    )
+    .unwrap();
+    std::fs::write(
+        &short,
+        lines(&[message("s1", json!({"type": "text", "text": "hola"}))]),
+    )
+    .unwrap();
 
-    cli(home_arg)
-        .args(["--brain", "demo", "item", "delete", "fts5", "--yes"])
-        .assert()
-        .success();
+    let stop = |path: &std::path::Path, active: bool| {
+        let payload = json!({
+            "session_id": "s1",
+            "transcript_path": path,
+            "stop_hook_active": active,
+            "cwd": home
+        });
+        let output = brain_stdin(
+            &home,
+            &["--brain", "homelab", "hook", "stop"],
+            &payload.to_string(),
+        );
+        assert_ok(&output);
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
 
-    cli(home_arg)
-        .args(["--brain", "demo", "search", "trigramas"])
-        .assert()
-        .success()
-        .stdout(contains("Sin resultados"));
+    let output = stop(&short, false);
+    assert!(output.get("decision").is_none());
+    let output = stop(&transcript, false);
+    assert_eq!(output["decision"], "block");
+    assert!(
+        output["reason"]
+            .as_str()
+            .unwrap()
+            .contains("nada que guardar")
+    );
+    assert!(stop(&transcript, true).get("decision").is_none());
+
+    let no_write = dir.path().join("no-write.jsonl");
+    std::fs::write(
+        &no_write,
+        lines(&[
+            message(
+                "n1",
+                json!({
+                    "type": "tool_use",
+                    "id": "t1",
+                    "name": "Bash",
+                    "input": {"command": "brain --brain homelab search decision"}
+                }),
+            ),
+            message(
+                "n2",
+                json!({
+                    "type": "tool_use",
+                    "id": "t2",
+                    "name": "Bash",
+                    "input": {"command": "brain --brain homelab items --kind decision"}
+                }),
+            ),
+            message("n3", json!({"type": "text", "text": "fin"})),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(stop(&no_write, false)["decision"], "block");
+
+    let written = dir.path().join("written.jsonl");
+    std::fs::write(
+        &written,
+        lines(&[
+            message("m1", json!({"type": "text", "text": "leo"})),
+            message(
+                "m2",
+                json!({
+                    "type": "tool_use",
+                    "id": "t1",
+                    "name": "mcp__plugin_brain_brain__brain_remember",
+                    "input": {"text": "dato"}
+                }),
+            ),
+            message("m3", json!({"type": "text", "text": "guardado"})),
+        ]),
+    )
+    .unwrap();
+    assert!(stop(&written, false).get("decision").is_none());
+
+    let bash_write = dir.path().join("bash-write.jsonl");
+    std::fs::write(
+        &bash_write,
+        lines(&[
+            message("b1", json!({"type": "text", "text": "leo"})),
+            message(
+                "b2",
+                json!({
+                    "type": "tool_use",
+                    "id": "t1",
+                    "name": "Bash",
+                    "input": {"command": "cd /tmp && brain --brain homelab session summary --done x"}
+                }),
+            ),
+            message("b3", json!({"type": "text", "text": "cerrado"})),
+        ]),
+    )
+    .unwrap();
+    assert!(stop(&bash_write, false).get("decision").is_none());
+}
+
+#[test]
+fn doctor_detecta_problemas_de_pagina_adjuntos_y_almacen() {
+    let (_dir, home) = setup();
+    let page = home.join("brains/homelab/wiki/pages/rota.md");
+    std::fs::write(
+        &page,
+        "---\nid: otro\ntitle: Rota\ntype: wiki\n---\n\n[[no-existe]]\n\n[doc](no-existe.md)\n\n![](attachments/falta.png)\n\n![[fantasma.png]]\n",
+    )
+    .unwrap();
+    std::fs::write(
+        home.join("brains/homelab/wiki/attachments/huerfano.txt"),
+        "sin referencias",
+    )
+    .unwrap();
+    std::fs::write(home.join("config.toml"), "default_brain = \"fantasma\"\n").unwrap();
+
+    let doctor = brain(&home, &["--brain", "homelab", "doctor", "--json"]);
+    assert!(!doctor.status.success());
+    let findings: Value = serde_json::from_slice(&doctor.stdout).unwrap();
+    let messages: Vec<String> = findings
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|finding| finding["message"].as_str().unwrap().to_string())
+        .collect();
+    for expected in [
+        "enlace roto",
+        "huérfana",
+        "no coincide con el fichero",
+        "enlace markdown roto",
+        "adjunto inexistente",
+        "embed roto",
+        "adjunto huérfano",
+        "default_brain 'fantasma'",
+        "falta created",
+    ] {
+        assert!(
+            messages.iter().any(|message| message.contains(expected)),
+            "falta '{expected}' en {messages:?}"
+        );
+    }
+}
+
+#[test]
+fn listado_y_archivado() {
+    let (_dir, home) = setup();
+    let list = brain(&home, &["list", "--json"]);
+    assert_ok(&list);
+    let brains: Value = serde_json::from_slice(&list.stdout).unwrap();
+    assert_eq!(brains[0]["slug"], "homelab");
+    let archive = brain(&home, &["archive", "homelab"]);
+    assert_ok(&archive);
+    let list = brain(&home, &["list", "--json"]);
+    assert_ok(&list);
+    let brains: Value = serde_json::from_slice(&list.stdout).unwrap();
+    assert!(brains.as_array().unwrap().is_empty());
+    let list = brain(&home, &["list", "--all", "--json"]);
+    assert_ok(&list);
+    let brains: Value = serde_json::from_slice(&list.stdout).unwrap();
+    assert_eq!(brains[0]["status"], "archived");
 }

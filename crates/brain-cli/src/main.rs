@@ -1,21 +1,29 @@
-mod commands;
 mod config;
 
+use std::collections::HashSet;
+use std::fs::File;
+use std::io::{BufRead, BufReader, IsTerminal, Read};
+use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use anyhow::bail;
-use brain_core::BrainKind;
-use brain_storage::{NewBrain, Storage};
+use anyhow::{Context as _, Result, bail};
+use brain_core::BrainError;
+use brain_storage::page::render_page;
+use brain_storage::{
+    BrainRepo, BrainStore, Page, PageFilter, Relation, SearchOptions, export_legacy,
+};
 use clap::{CommandFactory, Parser, Subcommand};
 use config::Config;
+use serde_json::json;
+use serde_yaml_ng::Value;
 
 #[derive(Parser)]
-#[command(name = "brain", version, about = "Brain: conocimiento local-first")]
+#[command(name = "brain", version, about = "Brain: wiki markdown local-first")]
 struct Cli {
     /// Directorio de datos (por defecto ~/.brain)
     #[arg(long, global = true, env = "BRAIN_HOME")]
     home: Option<PathBuf>,
-    /// Brain por defecto para comandos de conocimiento
+    /// Cerebro a usar (slug o nombre)
     #[arg(long = "brain", global = true, env = "BRAIN_DEFAULT")]
     brain_name: Option<String>,
     #[command(subcommand)]
@@ -24,45 +32,45 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Crea el almacén, la configuración y los directorios
+    /// Inicializa ~/.brain (configuración y directorio de cerebros)
     Init,
-    /// Muestra el estado del almacén
-    Status,
-    /// Crea un brain
+    /// Crea un cerebro markdown en un repo git
     Create {
         name: String,
         #[arg(long)]
-        description: Option<String>,
+        slug: Option<String>,
         #[arg(long, default_value = "project")]
         kind: String,
+        #[arg(long, default_value = "")]
+        description: String,
+        /// Directorio alternativo para el repo del cerebro
         #[arg(long)]
-        slug: Option<String>,
+        path: Option<PathBuf>,
+        /// No ejecutar git init
+        #[arg(long)]
+        no_git: bool,
     },
-    /// Lista los brains activos
+    /// Lista cerebros activos
     List {
-        /// Incluye archivados
         #[arg(long)]
         all: bool,
-        /// Salida JSON
         #[arg(long)]
         json: bool,
     },
-    /// Muestra un brain por id o slug
+    /// Muestra un cerebro por slug o nombre
     Show {
         brain: String,
         #[arg(long)]
         json: bool,
     },
-    /// Cambia el nombre de un brain (el slug se mantiene)
+    /// Cambia el nombre visible de un cerebro
     Rename { brain: String, name: String },
-    /// Archiva un brain sin borrar sus datos
-    Archive { brain: String },
-    /// Elimina un brain y todos sus datos
-    Delete {
+    /// Archiva o reactiva un cerebro
+    Archive {
         brain: String,
-        /// Confirma una operación irreversible
+        /// Reactiva en lugar de archivar
         #[arg(long)]
-        yes: bool,
+        undo: bool,
     },
     /// Guarda una memoria
     Remember {
@@ -71,36 +79,32 @@ enum Command {
         title: Option<String>,
         #[arg(long)]
         summary: Option<String>,
-        #[arg(long)]
-        tag: Vec<String>,
-        #[arg(long, default_value = "manual")]
-        source: String,
-        #[arg(long)]
-        allow_duplicate: bool,
+        #[arg(long = "tag")]
+        tags: Vec<String>,
     },
-    /// Guarda una decisión
+    /// Guarda una decisión técnica
     Decision {
         title: String,
-        #[arg(long, default_value = "")]
+        #[arg(long, alias = "context", default_value = "")]
         rationale: String,
-        #[arg(long)]
-        alternative: Vec<String>,
+        #[arg(long = "alternative")]
+        alternatives: Vec<String>,
         #[arg(long, default_value = "")]
         consequences: String,
-        #[arg(long)]
-        tag: Vec<String>,
+        #[arg(long = "tag")]
+        tags: Vec<String>,
     },
-    /// Guarda un descubrimiento
+    /// Guarda un descubrimiento con evidencia y confianza
     Discovery {
         title: String,
         #[arg(long, default_value = "")]
         evidence: String,
         #[arg(long, default_value_t = 0.5)]
         confidence: f64,
-        #[arg(long)]
-        tag: Vec<String>,
+        #[arg(long = "tag")]
+        tags: Vec<String>,
     },
-    /// Guarda una corrección
+    /// Guarda una corrección con contexto y solución
     Correction {
         title: String,
         #[arg(long, default_value = "")]
@@ -109,721 +113,874 @@ enum Command {
         solution: String,
         #[arg(long, default_value = "")]
         prevents: String,
-        #[arg(long)]
-        tag: Vec<String>,
+        #[arg(long = "tag")]
+        tags: Vec<String>,
     },
-    /// Busca conocimiento con BM25
-    Search {
-        query: String,
-        #[arg(long)]
-        kind: Option<String>,
-        #[arg(long)]
-        status: Option<String>,
-        #[arg(long)]
-        tag: Vec<String>,
-        #[arg(long, default_value_t = 20)]
-        limit: usize,
-        #[arg(long, default_value = "lexical")]
-        mode: String,
-        #[arg(long)]
-        json: bool,
-    },
-    /// Gestiona items de conocimiento
-    Item {
-        #[command(subcommand)]
-        command: commands::ItemCommand,
-    },
-    /// Crea una relación entre items
-    Relate {
-        source: String,
-        target: String,
-        #[arg(long, default_value = "related_to")]
-        relation: String,
-        #[arg(long, default_value_t = 1.0)]
-        confidence: f64,
-        #[arg(long, default_value = "manual")]
-        origin: String,
-    },
-    /// Lista relaciones de un item
-    Relations {
+    /// Muestra una página por id
+    Get {
         item: String,
         #[arg(long)]
         json: bool,
     },
-    /// Gestiona etiquetas
-    Tag {
-        #[command(subcommand)]
-        command: commands::TagCommand,
-    },
-    /// Gestiona fuentes
-    Source {
-        #[command(subcommand)]
-        command: commands::SourceCommand,
-    },
-    /// Gestiona sesiones
-    Session {
-        #[command(subcommand)]
-        command: commands::SessionCommand,
-    },
-    /// Gestiona la wiki manual
-    Wiki {
-        #[command(subcommand)]
-        command: commands::WikiCommand,
-    },
-    /// Gestiona Knowledge Cards y su revisión
-    Card {
-        #[command(subcommand)]
-        command: commands::CardCommand,
-    },
-    /// Consulta revisiones
-    Review {
-        #[command(subcommand)]
-        command: commands::ReviewCommand,
-    },
-    /// Consulta el grafo de conocimiento
-    Graph {
-        #[command(subcommand)]
-        command: commands::GraphCommand,
-    },
-    /// Gestiona repositorios de código
-    Repo {
-        #[command(subcommand)]
-        command: commands::RepoCommand,
-    },
-    /// Escanea un repositorio y actualiza símbolos y chunks
-    Scan {
-        path: Option<PathBuf>,
+    /// Lista páginas del cerebro
+    Items {
+        #[arg(long, alias = "type")]
+        kind: Option<String>,
+        #[arg(long)]
+        status: Option<String>,
+        #[arg(long = "tag")]
+        tags: Vec<String>,
         #[arg(long)]
         json: bool,
     },
-    /// Busca símbolos de código
-    Symbols {
+    /// Edita una página existente
+    Update {
+        item: String,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        summary: Option<String>,
+        #[arg(long)]
+        content: Option<String>,
+        #[arg(long)]
+        status: Option<String>,
+        #[arg(long = "tag")]
+        tags: Vec<String>,
+        #[arg(long = "add-tag")]
+        add_tags: Vec<String>,
+        #[arg(long = "remove-tag")]
+        remove_tags: Vec<String>,
+        /// Añade relación: target o tipo:target
+        #[arg(long = "relate")]
+        relate: Vec<String>,
+        #[arg(long)]
+        rationale: Option<String>,
+        #[arg(long = "alternative")]
+        alternatives: Vec<String>,
+        #[arg(long)]
+        consequences: Option<String>,
+        #[arg(long)]
+        context: Option<String>,
+        #[arg(long)]
+        solution: Option<String>,
+        #[arg(long)]
+        prevents: Option<String>,
+        #[arg(long)]
+        confidence: Option<f64>,
+    },
+    /// Busca con el índice FTS derivado (BM25)
+    Search {
         query: String,
+        #[arg(long, alias = "type")]
+        kind: Option<String>,
+        #[arg(long)]
+        status: Option<String>,
+        #[arg(long = "tag")]
+        tags: Vec<String>,
         #[arg(long, default_value_t = 20)]
         limit: usize,
         #[arg(long)]
         json: bool,
     },
-    /// Lista archivos indexados
-    Files {
-        #[arg(long, default_value_t = 50)]
-        limit: usize,
-        #[arg(long)]
-        json: bool,
-    },
-    /// Gestiona el historial de commits
-    Commits {
-        #[command(subcommand)]
-        command: commands::CommitsCommand,
-    },
-    /// Sincroniza un repositorio git con el índice
-    Sync {
-        path: Option<PathBuf>,
-        #[arg(long, default_value_t = 200)]
-        commits: usize,
-        #[arg(long)]
-        json: bool,
-    },
-    /// Vigila un repositorio por polling
-    Watch {
-        path: Option<PathBuf>,
-        #[arg(long, default_value_t = 3)]
-        interval_sec: u64,
-        #[arg(long)]
-        once: bool,
-    },
-    /// Sincroniza periódicamente todos los repositorios
-    Daemon {
-        #[arg(long, default_value_t = 300)]
-        interval_sec: u64,
-        #[arg(long)]
-        once: bool,
-    },
-    /// Consulta la cola de trabajos
-    Jobs {
-        #[command(subcommand)]
-        command: commands::JobsCommand,
-    },
-    /// Configura el servidor MCP en harnesses de agentes
-    Agents {
-        #[command(subcommand)]
-        command: commands::AgentsCommand,
-    },
-    /// Genera wiki/cards y gestiona jobs de generación
-    Generate {
-        #[command(subcommand)]
-        command: commands::GenerateCommand,
-    },
-    /// Gestiona embeddings y búsqueda híbrida
-    Embeddings {
-        #[command(subcommand)]
-        command: commands::EmbeddingsCommand,
-    },
-    /// Estado del motor LLM
-    Llm {
-        #[command(subcommand)]
-        command: commands::LlmCommand,
-    },
-    /// Diagnóstico de integridad del conocimiento
+    /// Chequea la salud del cerebro y del almacén
     Doctor {
-        #[command(subcommand)]
-        command: commands::DoctorCommand,
+        #[arg(long)]
+        json: bool,
     },
-    /// Propuestas de mantenimiento del conocimiento
-    Curator {
-        #[command(subcommand)]
-        command: commands::CuratorCommand,
-    },
-    /// Relaciona automáticamente items existentes usando embeddings
-    AutoRelate {
-        #[command(subcommand)]
-        command: commands::AutoRelateCommand,
-    },
-    /// Consulta la auditoría
-    Audit {
-        #[command(subcommand)]
-        command: commands::AuditCommand,
-    },
-    /// Construye y consulta Context Packs
+    /// Imprime contexto acotado: índice + log reciente + última sesión
     Context {
+        /// Tarea o motivo de la sesión
+        task: Option<String>,
+        #[arg(long, default_value_t = 3000)]
+        budget: usize,
+    },
+    /// Gestiona sesiones de trabajo
+    Session {
         #[command(subcommand)]
-        command: commands::ContextCommand,
+        command: SessionCommand,
     },
-    /// Abre la interfaz de terminal
-    Tui {
-        /// Tema: auto, light o dark
-        #[arg(long, default_value = "auto")]
-        theme: String,
-        /// Deshabilita las acciones de escritura
+    /// Hook de sesión para harnesses (start|stop)
+    Hook {
+        #[arg(default_value = "start")]
+        event: String,
+        #[arg(long, default_value = "claude")]
+        format: String,
+        #[arg(long, default_value_t = 3000)]
+        budget: usize,
+    },
+    /// Servidor MCP sobre STDIO
+    Mcp {
+        /// Ignora --brain y default_brain: cada llamada debe indicar brain
         #[arg(long)]
-        read_only: bool,
+        no_default_brain: bool,
     },
-    /// Sirve el buscador web local de solo lectura
+    /// Buscador web local de solo lectura
     Web {
-        /// Dirección de escucha en loopback
         #[arg(long, default_value = "127.0.0.1:8788")]
-        addr: std::net::SocketAddr,
+        addr: SocketAddr,
     },
-    /// Sirve la API local en loopback
-    Serve {
-        #[arg(long, default_value = "127.0.0.1:8787")]
-        addr: String,
-        #[arg(long)]
-        token: Option<String>,
-    },
-    /// Exporta un brain a Markdown o ZIP
+    /// Exporta una base SQLite legada (v1.x) a cerebros markdown
     Export {
+        #[arg(long)]
+        db: PathBuf,
+        #[arg(long)]
         out: PathBuf,
         #[arg(long)]
-        zip: bool,
-    },
-    /// Importa Markdown o ZIP
-    Import {
-        path: PathBuf,
-        #[arg(long)]
-        allow_duplicate: bool,
-    },
-    /// Estado y reversión de migraciones
-    Migrate {
-        #[command(subcommand)]
-        command: commands::MigrateCommand,
-    },
-    /// Crea un backup verificado de la base de datos
-    Backup {
-        #[arg(long)]
-        out: Option<PathBuf>,
-    },
-    /// Restaura un backup verificado
-    Restore {
-        backup: PathBuf,
-        #[arg(long)]
-        yes: bool,
-    },
-    /// Inicia el servidor MCP por STDIO
-    Mcp {
-        /// Sirve MCP sobre HTTP en lugar de STDIO
-        #[arg(long)]
-        http: bool,
-        /// Dirección de escucha para MCP HTTP
-        #[arg(long, default_value = "127.0.0.1:7420")]
-        bind: String,
-        /// Variable de entorno que contiene el token Bearer
-        #[arg(long)]
-        token_env: Option<String>,
+        no_git: bool,
     },
 }
 
-fn main() -> anyhow::Result<()> {
+#[derive(Subcommand)]
+enum SessionCommand {
+    /// Abre una sesión con un objetivo
+    Start { goal: String },
+    /// Añade un resumen a la sesión más reciente
+    Summary {
+        text: Option<String>,
+        #[arg(long)]
+        session: Option<String>,
+        #[arg(long = "done")]
+        done: Vec<String>,
+        #[arg(long = "discovered")]
+        discovered: Vec<String>,
+        #[arg(long = "decided")]
+        decided: Vec<String>,
+        #[arg(long = "pending")]
+        pending: Vec<String>,
+        #[arg(long, default_value = "")]
+        notes: String,
+        /// Marca la sesión como archivada
+        #[arg(long)]
+        close: bool,
+    },
+}
+
+fn main() {
+    if let Err(error) = run() {
+        eprintln!("brain: {error:#}");
+        std::process::exit(1);
+    }
+}
+
+fn run() -> Result<()> {
     let cli = Cli::parse();
-    let home = cli.home.unwrap_or_else(default_home);
-    let (config, config_path) = Config::load_or_init(&home)?;
-    let brain_key = cli
-        .brain_name
-        .clone()
-        .or_else(|| config.default_brain.clone());
-    let mut storage = Storage::open(&config.database_path())?;
+    let home = match cli.home {
+        Some(home) => home,
+        None => PathBuf::from(std::env::var("HOME").context("falta HOME")?).join(".brain"),
+    };
+    let config = Config::load(&home)?;
+    let store = BrainStore::new(home.join("brains"));
+    let cli_brain = cli.brain_name.clone();
 
     match cli.command {
         Command::Init => {
-            println!(
-                "Brain inicializado en {} (schema v{})",
-                config.data_dir.display(),
-                storage.schema_version()?
-            );
-            println!("Config: {}", config_path.display());
-        }
-        Command::Status => {
-            let (total, active) = storage.brain_counts()?;
-            println!("Datos: {}", config.data_dir.display());
-            println!("Config: {}", config_path.display());
-            println!("DB: {}", config.database_path().display());
-            println!("Schema: v{}", storage.schema_version()?);
-            println!("Brains: {active} activos / {total} totales");
+            let path = Config::ensure_init(&home)?;
+            println!("Brain inicializado en {}", home.display());
+            println!("Configuración: {}", path.display());
         }
         Command::Create {
             name,
-            description,
-            kind,
             slug,
+            kind,
+            description,
+            path,
+            no_git,
         } => {
-            let kind = kind.parse::<BrainKind>().map_err(|e| anyhow::anyhow!(e))?;
-            let brain = storage.create_brain(NewBrain {
-                name: &name,
-                description: description.as_deref().unwrap_or(""),
-                kind,
-                slug: slug.as_deref(),
-            })?;
-            println!("Brain creado: {} ({})", brain.slug, brain.id);
+            let repo = store.create(
+                &name,
+                slug.as_deref(),
+                &kind,
+                &description,
+                path.as_deref(),
+                !no_git,
+            )?;
+            println!(
+                "Creado cerebro '{}' ({}) en {}",
+                repo.meta.name,
+                repo.meta.slug,
+                repo.root.display()
+            );
         }
         Command::List { all, json } => {
-            let brains = storage.list_brains(all)?;
+            let brains = store.list(all)?;
             if json {
                 println!("{}", serde_json::to_string_pretty(&brains)?);
             } else if brains.is_empty() {
-                println!("No hay brains.");
+                println!("Sin cerebros. Crea uno con: brain create \"Nombre\"");
             } else {
-                println!("{:<20} {:<28} {:<16} STATUS", "SLUG", "NAME", "KIND");
                 for brain in brains {
                     println!(
-                        "{:<20} {:<28} {:<16} {}",
-                        brain.slug,
-                        brain.name,
-                        brain.kind.as_str(),
-                        brain.status.as_str()
+                        "{}\t{}\t{}\t{}",
+                        brain.slug, brain.status, brain.kind, brain.name
                     );
                 }
             }
         }
         Command::Show { brain, json } => {
-            let brain = storage.get_brain(&brain)?;
+            let repo = store.open(&brain)?;
             if json {
-                println!("{}", serde_json::to_string_pretty(&brain)?);
+                println!("{}", serde_json::to_string_pretty(&repo.meta)?);
             } else {
-                println!("id: {}", brain.id);
-                println!("slug: {}", brain.slug);
-                println!("name: {}", brain.name);
-                println!("description: {}", brain.description);
-                println!("kind: {}", brain.kind);
-                println!("status: {}", brain.status);
-                println!("settings: {}", serde_json::to_string(&brain.settings)?);
-                println!("created_at: {}", brain.created_at);
-                println!("updated_at: {}", brain.updated_at);
+                println!("slug: {}", repo.meta.slug);
+                println!("nombre: {}", repo.meta.name);
+                println!("tipo: {}", repo.meta.kind);
+                println!("estado: {}", repo.meta.status);
+                if !repo.meta.description.is_empty() {
+                    println!("descripción: {}", repo.meta.description);
+                }
+                println!("ruta: {}", repo.root.display());
             }
         }
         Command::Rename { brain, name } => {
-            let brain = storage.rename_brain(&brain, &name)?;
-            println!("Brain renombrado: {} -> {}", brain.slug, brain.name);
+            let mut repo = store.open(&brain)?;
+            repo.set_name(&name)?;
+            println!("{} → {}", repo.meta.slug, repo.meta.name);
         }
-        Command::Archive { brain } => {
-            let brain = storage.archive_brain(&brain)?;
-            println!("Brain archivado: {} ({})", brain.slug, brain.status);
-        }
-        Command::Delete { brain, yes } => {
-            if !yes {
-                bail!("confirmación requerida: repite con --yes para eliminar '{brain}'");
-            }
-            storage.delete_brain(&brain)?;
-            println!("Brain eliminado: {brain}");
+        Command::Archive { brain, undo } => {
+            let mut repo = store.open(&brain)?;
+            repo.set_status(if undo { "active" } else { "archived" })?;
+            println!("{}: {}", repo.meta.slug, repo.meta.status);
         }
         Command::Remember {
             text,
             title,
             summary,
-            tag,
-            source,
-            allow_duplicate,
+            tags,
         } => {
-            let brain = require_brain(&brain_key)?;
-            let auto_relate = config.auto_relate_options();
-            commands::remember(
-                &storage,
-                &brain,
-                commands::RememberInput {
-                    text,
-                    title,
-                    summary,
-                    tags: tag,
-                    source,
-                    allow_duplicate,
-                },
-                auto_relate.as_ref(),
-            )?;
+            let mut repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            let title = title.unwrap_or_else(|| clip_line(&text, 60, "Memoria"));
+            let summary = summary.unwrap_or_else(|| clip_line(&text, 200, ""));
+            let page = Page::new("memory", &title, &text, tags).with_summary(summary);
+            let page = repo.create_page(page, "ingest", &format!("remember — {title}"))?;
+            println!("{}", page.id);
         }
         Command::Decision {
             title,
             rationale,
-            alternative,
+            alternatives,
             consequences,
-            tag,
+            tags,
         } => {
-            let brain = require_brain(&brain_key)?;
-            let auto_relate = config.auto_relate_options();
-            commands::decision(
-                &storage,
-                &brain,
-                &title,
-                &rationale,
-                alternative,
-                &consequences,
-                tag,
-                auto_relate.as_ref(),
-            )?;
+            let mut repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            let mut page = Page::new("decision", &title, &rationale, tags);
+            if page.summary.is_empty() {
+                let fallback = first_nonempty(&[&rationale, &consequences, &title]);
+                page.summary = clip_line(fallback, 200, "");
+            }
+            if !alternatives.is_empty() {
+                page.extra.insert(
+                    "alternatives".into(),
+                    Value::Sequence(alternatives.into_iter().map(Value::String).collect()),
+                );
+            }
+            if !consequences.is_empty() {
+                page.extra
+                    .insert("consequences".into(), Value::String(consequences));
+            }
+            let page = repo.create_page(page, "ingest", &format!("decision — {title}"))?;
+            println!("{}", page.id);
         }
         Command::Discovery {
             title,
             evidence,
             confidence,
-            tag,
+            tags,
         } => {
-            let brain = require_brain(&brain_key)?;
-            let auto_relate = config.auto_relate_options();
-            commands::discovery(
-                &storage,
-                &brain,
-                &title,
-                &evidence,
-                confidence,
-                tag,
-                auto_relate.as_ref(),
-            )?;
+            let mut repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            let mut page = Page::new("discovery", &title, &evidence, tags);
+            if page.summary.is_empty() {
+                page.summary = clip_line(&title, 200, "");
+            }
+            page.extra.insert(
+                "confidence".into(),
+                Value::Number(serde_yaml_ng::Number::from(confidence)),
+            );
+            let page = repo.create_page(page, "ingest", &format!("discovery — {title}"))?;
+            println!("{}", page.id);
         }
         Command::Correction {
             title,
             context,
             solution,
             prevents,
-            tag,
+            tags,
         } => {
-            let brain = require_brain(&brain_key)?;
-            let auto_relate = config.auto_relate_options();
-            commands::correction(
-                &storage,
-                &brain,
-                &title,
-                &context,
-                &solution,
-                &prevents,
-                tag,
-                auto_relate.as_ref(),
-            )?;
+            let mut repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            let mut page = Page::new("correction", &title, &solution, tags);
+            if page.summary.is_empty() {
+                page.summary = clip_line(&title, 200, "");
+            }
+            if !context.is_empty() {
+                page.extra.insert("context".into(), Value::String(context));
+            }
+            if !prevents.is_empty() {
+                page.extra
+                    .insert("prevents".into(), Value::String(prevents));
+            }
+            let page = repo.create_page(page, "ingest", &format!("correction — {title}"))?;
+            println!("{}", page.id);
+        }
+        Command::Get { item, json } => {
+            let repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            let page = repo.get_page(&item)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&page_json(&page))?);
+            } else {
+                print!("{}", render_page(&page)?);
+            }
+        }
+        Command::Items {
+            kind,
+            status,
+            tags,
+            json,
+        } => {
+            let repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            let filter = PageFilter { kind, status, tags };
+            let pages = repo.list_pages(&filter)?;
+            if json {
+                let summaries: Vec<_> =
+                    pages.iter().map(brain_storage::PageSummary::from).collect();
+                println!("{}", serde_json::to_string_pretty(&summaries)?);
+            } else {
+                for page in pages {
+                    println!(
+                        "{}\t{}\t{}\t{}",
+                        page.id, page.kind, page.status, page.title
+                    );
+                }
+            }
+        }
+        Command::Update {
+            item,
+            title,
+            summary,
+            content,
+            status,
+            tags,
+            add_tags,
+            remove_tags,
+            relate,
+            rationale,
+            alternatives,
+            consequences,
+            context,
+            solution,
+            prevents,
+            confidence,
+        } => {
+            let mut repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            let page = repo.update_page(&item, &format!("update — {item}"), |page| {
+                if let Some(title) = title {
+                    page.title = title;
+                }
+                if let Some(summary) = summary {
+                    page.summary = summary;
+                }
+                if let Some(content) = content {
+                    page.body = content;
+                }
+                if let Some(status) = status {
+                    if !brain_storage::PAGE_STATUSES.contains(&status.as_str()) {
+                        return Err(BrainError::Invalid(format!("estado inválido: '{status}'")));
+                    }
+                    page.status = status;
+                }
+                if !tags.is_empty() {
+                    page.tags = tags;
+                }
+                for tag in add_tags {
+                    if !page.tags.iter().any(|item| item.eq_ignore_ascii_case(&tag)) {
+                        page.tags.push(tag);
+                    }
+                }
+                page.tags
+                    .retain(|tag| !remove_tags.iter().any(|r| r.eq_ignore_ascii_case(tag)));
+                for relation in relate {
+                    let (kind, target) = relation
+                        .split_once(':')
+                        .map_or(("related_to", relation.as_str()), |(kind, target)| {
+                            (kind, target)
+                        });
+                    if !page
+                        .related
+                        .iter()
+                        .any(|r| r.target == target && r.kind == kind)
+                    {
+                        page.related.push(Relation::new(kind, target));
+                    }
+                }
+                if let Some(text) = rationale.or(solution) {
+                    page.body = text;
+                }
+                if !alternatives.is_empty() {
+                    page.extra.insert(
+                        "alternatives".into(),
+                        Value::Sequence(alternatives.into_iter().map(Value::String).collect()),
+                    );
+                }
+                if let Some(consequences) = consequences {
+                    page.extra
+                        .insert("consequences".into(), Value::String(consequences));
+                }
+                if let Some(context) = context {
+                    page.extra.insert("context".into(), Value::String(context));
+                }
+                if let Some(prevents) = prevents {
+                    page.extra
+                        .insert("prevents".into(), Value::String(prevents));
+                }
+                if let Some(confidence) = confidence {
+                    page.extra.insert(
+                        "confidence".into(),
+                        Value::Number(serde_yaml_ng::Number::from(confidence)),
+                    );
+                }
+                Ok(())
+            })?;
+            println!("{}", page.id);
         }
         Command::Search {
             query,
             kind,
             status,
-            tag,
+            tags,
             limit,
-            mode,
             json,
         } => {
-            let brain = require_brain(&brain_key)?;
-            commands::search(
-                &storage,
-                &brain,
-                commands::SearchInput {
-                    query,
-                    kind,
-                    status,
-                    tags: tag,
-                    limit,
-                    json,
-                    mode,
-                },
-                &config.embeddings,
-            )?;
+            let repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            let options = SearchOptions {
+                kind,
+                status,
+                tags,
+                limit,
+            };
+            let hits = repo.search(&query, &options)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&hits)?);
+            } else if hits.is_empty() {
+                println!("Sin resultados.");
+            } else {
+                for hit in hits {
+                    println!("{}\t{}\t{}\t{}", hit.id, hit.kind, hit.status, hit.title);
+                    if !hit.snippet.is_empty() {
+                        println!("  {}", hit.snippet.replace('\n', " "));
+                    }
+                }
+            }
         }
-        Command::Item { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_item(&storage, &brain, command)?;
+        Command::Doctor { json } => {
+            let repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            let mut findings = repo.doctor()?;
+            let default_brain = config
+                .default_brain
+                .clone()
+                .filter(|brain| !brain.trim().is_empty());
+            findings.extend(store.doctor(default_brain.as_deref())?);
+            if json {
+                println!("{}", serde_json::to_string_pretty(&findings)?);
+            } else if findings.is_empty() {
+                println!("OK: sin hallazgos");
+            } else {
+                for finding in &findings {
+                    println!(
+                        "{}: {}: {}",
+                        finding.severity, finding.path, finding.message
+                    );
+                }
+            }
+            if !findings.is_empty() {
+                std::process::exit(1);
+            }
         }
-        Command::Relate {
-            source,
-            target,
-            relation,
-            confidence,
-            origin,
+        Command::Context { task, budget } => {
+            let repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            if let Some(task) = task.filter(|task| !task.trim().is_empty()) {
+                println!("# Tarea\n\n{}\n", task.trim());
+            }
+            println!("{}", repo.context(budget)?);
+        }
+        Command::Session { command } => match command {
+            SessionCommand::Start { goal } => {
+                let mut repo = open_brain(&store, &config, cli_brain.as_deref())?;
+                let page = repo.start_session(&goal)?;
+                println!("{}", page.id);
+            }
+            SessionCommand::Summary {
+                text,
+                session,
+                done,
+                discovered,
+                decided,
+                pending,
+                notes,
+                close,
+            } => {
+                let mut repo = open_brain(&store, &config, cli_brain.as_deref())?;
+                let mut markdown = String::new();
+                if let Some(text) = text {
+                    markdown.push_str(text.trim());
+                    markdown.push('\n');
+                }
+                for (label, entries) in [
+                    ("Hecho", done),
+                    ("Descubierto", discovered),
+                    ("Decidido", decided),
+                    ("Pendiente", pending),
+                ] {
+                    if !entries.is_empty() {
+                        markdown.push_str(&format!("\n### {label}\n\n"));
+                        for entry in entries {
+                            markdown.push_str(&format!("- {entry}\n"));
+                        }
+                    }
+                }
+                if !notes.trim().is_empty() {
+                    markdown.push_str("\n### Notas\n\n");
+                    markdown.push_str(notes.trim());
+                    markdown.push('\n');
+                }
+                if markdown.trim().is_empty() {
+                    bail!("indica texto, --done/--discovered/--decided/--pending o --notes");
+                }
+                let page = repo.summarize_session(session.as_deref(), &markdown, close)?;
+                println!("{}", page.id);
+            }
+        },
+        Command::Hook {
+            event,
+            format,
+            budget,
         } => {
-            let brain = require_brain(&brain_key)?;
-            commands::relate(
-                &storage, &brain, &source, &target, &relation, confidence, &origin,
+            run_hook(
+                &event,
+                &format,
+                budget,
+                &store,
+                &config,
+                cli_brain.as_deref(),
             )?;
         }
-        Command::Relations { item, json } => {
-            let brain = require_brain(&brain_key)?;
-            commands::relations(&storage, &brain, &item, json)?;
-        }
-        Command::Tag { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_tag(&storage, &brain, command)?;
-        }
-        Command::Source { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_source(&storage, &brain, command)?;
-        }
-        Command::Session { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_session(&storage, &brain, command)?;
-        }
-        Command::Wiki { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_wiki(&storage, &brain, command)?;
-        }
-        Command::Card { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_card(&storage, &brain, command)?;
-        }
-        Command::Review { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_review(&storage, &brain, command)?;
-        }
-        Command::Graph { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_graph(&storage, &brain, command)?;
-        }
-        Command::Repo { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_repo(&storage, &brain, command)?;
-        }
-        Command::Scan { path, json } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_scan(&storage, &brain, path, json)?;
-        }
-        Command::Symbols { query, limit, json } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_symbols(&storage, &brain, &query, limit, json)?;
-        }
-        Command::Files { limit, json } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_files(&storage, &brain, limit, json)?;
-        }
-        Command::Commits { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_commits(&storage, &brain, command)?;
-        }
-        Command::Sync {
-            path,
-            commits,
-            json,
-        } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_sync(&storage, &brain, path, commits, json)?;
-        }
-        Command::Watch {
-            path,
-            interval_sec,
-            once,
-        } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_watch(&storage, &brain, path, interval_sec, once)?;
-        }
-        Command::Daemon { interval_sec, once } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_daemon(&storage, &brain, interval_sec, once)?;
-        }
-        Command::Jobs { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_jobs(&storage, &brain, command)?;
-        }
-        Command::Agents { command } => {
-            commands::run_agents(command, brain_key.as_deref(), &config.data_dir, &storage)?;
-        }
-        Command::Generate { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_generate(&storage, &brain, command, &config.llm)?;
-        }
-        Command::Embeddings { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_embeddings(&storage, &brain, command, &config.embeddings)?;
-        }
-        Command::Llm { command } => {
-            commands::run_llm(&config.llm, command)?;
-        }
-        Command::Doctor { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_doctor(&storage, &brain, command)?;
-        }
-        Command::Curator { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_curator(&storage, &brain, command)?;
-        }
-        Command::AutoRelate { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_auto_relate(&storage, &brain, command, &config)?;
-        }
-        Command::Audit { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_audit(&storage, &brain, command)?;
-        }
-        Command::Context { command } => {
-            let brain = require_brain(&brain_key)?;
-            commands::run_context(&storage, &brain, command)?;
-        }
-        Command::Tui { theme, read_only } => {
-            let preference = brain_tui::ThemePreference::parse(&theme)
-                .ok_or_else(|| anyhow::anyhow!("tema inválido: '{theme}' (auto|light|dark)"))?;
-            brain_tui::run(
-                storage,
-                brain_tui::TuiOptions::new(brain_key.clone(), preference, read_only),
-            )?;
-        }
-        Command::Serve { addr, token } => {
-            let auto_relate = config.auto_relate_options();
-            commands::serve(
-                config.database_path(),
-                &config.data_dir,
-                brain_key.clone(),
-                &addr,
-                token,
-                auto_relate,
-            )?;
+        Command::Mcp { no_default_brain } => {
+            let default_brain = if no_default_brain {
+                None
+            } else {
+                resolve_optional_brain(&config, cli_brain.as_deref())
+            };
+            brain_mcp::serve(home.join("brains"), default_brain)?;
         }
         Command::Web { addr } => {
-            drop(storage);
-            tokio::runtime::Builder::new_multi_thread()
+            let default_brain = resolve_optional_brain(&config, cli_brain.as_deref());
+            let help = command_help();
+            let runtime = tokio::runtime::Builder::new_multi_thread()
                 .enable_all()
-                .build()?
-                .block_on(brain_api::serve_web_with_help(
-                    config.database_path(),
-                    brain_key,
-                    addr,
-                    web_command_help(),
-                ))?;
+                .build()?;
+            runtime.block_on(brain_api::serve_web_with_help(
+                home.join("brains"),
+                default_brain,
+                addr,
+                help,
+            ))?;
         }
-        Command::Export { out, zip } => {
-            let brain = require_brain(&brain_key)?;
-            commands::export(&storage, &brain, &out, zip)?;
-        }
-        Command::Import {
-            path,
-            allow_duplicate,
-        } => {
-            let report = commands::import(&storage, &path, brain_key.as_deref(), allow_duplicate)?;
+        Command::Export { db, out, no_git } => {
+            let report = export_legacy(&db, &out, cli_brain.as_deref(), !no_git)?;
             println!(
-                "Importados: {}; omitidos: {}",
-                report.imported,
-                report.skipped.len()
+                "Exportados {} cerebros, {} páginas, {} sesiones, {} relaciones, {} adjuntos ({} borradas omitidas)",
+                report.brains,
+                report.pages,
+                report.sessions,
+                report.relations,
+                report.attachments,
+                report.skipped_deleted
             );
-            for skipped in report.skipped {
-                println!("  {skipped}");
-            }
-        }
-        Command::Migrate { command } => {
-            commands::run_migrate(
-                &storage,
-                &config.data_dir.join("backups"),
-                config.backup_retention_days,
-                command,
-            )?;
-        }
-        Command::Backup { out } => {
-            let backups = config.data_dir.join("backups");
-            commands::backup(&storage, &backups, out, config.backup_retention_days)?;
-        }
-        Command::Restore { backup, yes } => {
-            let backups = config.data_dir.join("backups");
-            commands::restore(&mut storage, &backup, &backups, yes)?;
-        }
-        Command::Mcp {
-            http,
-            bind,
-            token_env,
-        } => {
-            let embeddings = brain_mcp::EmbeddingsOptions::from_parts(
-                &config.embeddings.mode,
-                &config.embeddings.model,
-                &config.embeddings.base_url,
-                &config.embeddings.api_key_env,
-                config.embeddings.dimensions,
-            );
-            let auto_relate = config.auto_relate_options();
-            if http {
-                let env_name = token_env.unwrap_or_else(|| "BRAIN_MCP_TOKEN".to_string());
-                let token = std::env::var(&env_name).map_err(|_| {
-                    anyhow::anyhow!("define {env_name} con el token Bearer requerido por MCP HTTP")
-                })?;
-                if token.trim().is_empty() {
-                    anyhow::bail!("el token de MCP HTTP no puede estar vacío");
-                }
-                let addr: std::net::SocketAddr = bind
-                    .parse()
-                    .map_err(|_| anyhow::anyhow!("dirección inválida para --bind: {bind}"))?;
-                brain_mcp::serve_http_with_auto_relate(
-                    config.database_path(),
-                    brain_key.clone(),
-                    embeddings,
-                    auto_relate,
-                    addr,
-                    token,
-                )?;
-            } else {
-                brain_mcp::serve_with_auto_relate(
-                    config.database_path(),
-                    brain_key.clone(),
-                    embeddings,
-                    auto_relate,
-                )?;
-            }
         }
     }
     Ok(())
 }
 
-fn web_command_help() -> Vec<brain_api::CommandHelp> {
-    fn prepare(command: clap::Command) -> clap::Command {
-        command
-            .color(clap::ColorChoice::Never)
-            .mut_args(|arg| arg.hide_env_values(true))
-            .mut_subcommands(prepare)
-    }
-
-    fn collect(command: &mut clap::Command, reference: &mut Vec<brain_api::CommandHelp>) {
-        reference.push(brain_api::CommandHelp {
-            command: command.get_bin_name().unwrap_or(command.get_name()).into(),
-            help: command.render_long_help().to_string(),
-        });
-        for child in command.get_subcommands_mut() {
-            if child.get_name() != "help" && !child.is_hide_set() {
-                collect(child, reference);
-            }
-        }
-    }
-
-    let mut command = prepare(Cli::command());
-    command.build();
-    let mut reference = Vec::new();
-    collect(&mut command, &mut reference);
-    reference
-}
-
-fn require_brain(value: &Option<String>) -> anyhow::Result<String> {
-    value.clone().ok_or_else(|| {
-        anyhow::anyhow!("indica --brain <slug> o define default_brain en config.toml")
+fn resolve_optional_brain(config: &Config, cli_brain: Option<&str>) -> Option<String> {
+    cli_brain.map(str::to_string).or_else(|| {
+        config
+            .default_brain
+            .clone()
+            .filter(|brain| !brain.trim().is_empty())
     })
 }
 
-fn default_home() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join(".brain")
+fn open_brain(store: &BrainStore, config: &Config, cli_brain: Option<&str>) -> Result<BrainRepo> {
+    let slug = match resolve_optional_brain(config, cli_brain) {
+        Some(slug) => slug,
+        None => {
+            let metas = store.list(false)?;
+            match metas.as_slice() {
+                [only] => only.slug.clone(),
+                [] => bail!("no hay cerebros; crea uno con: brain create \"Nombre\""),
+                _ => bail!("indica --brain <slug> o define default_brain en config.toml"),
+            }
+        }
+    };
+    Ok(store.open(&slug)?)
+}
+
+fn run_hook(
+    event: &str,
+    format: &str,
+    budget: usize,
+    store: &BrainStore,
+    config: &Config,
+    cli_brain: Option<&str>,
+) -> Result<()> {
+    let copilot = match format {
+        "claude" => false,
+        "copilot" => true,
+        other => bail!("formato de hook desconocido: {other} (usa claude o copilot)"),
+    };
+    match event {
+        "start" => {
+            let repo = match open_brain(store, config, cli_brain) {
+                Ok(repo) => repo,
+                Err(error) => {
+                    eprintln!("brain hook: {error}");
+                    return Ok(());
+                }
+            };
+            let context = match repo.context(budget) {
+                Ok(context) => context,
+                Err(error) => {
+                    eprintln!("brain hook: {error}");
+                    return Ok(());
+                }
+            };
+            let payload = if copilot {
+                json!({ "additionalContext": context })
+            } else {
+                json!({
+                    "hookSpecificOutput": {
+                        "hookEventName": "SessionStart",
+                        "additionalContext": context
+                    }
+                })
+            };
+            println!("{}", serde_json::to_string(&payload)?);
+        }
+        "end" | "stop" => {
+            let payload = if copilot {
+                json!({})
+            } else {
+                stop_payload(store, config, cli_brain)
+            };
+            println!("{}", serde_json::to_string(&payload)?);
+        }
+        other => bail!("evento de hook desconocido: {other} (usa start o stop)"),
+    }
+    Ok(())
+}
+
+const MIN_ASSISTANT_MESSAGES: usize = 3;
+const BRAIN_WRITE_TOOLS: &[&str] = &[
+    "brain_remember",
+    "brain_decision",
+    "brain_discovery",
+    "brain_correction",
+    "brain_update",
+    "brain_session_summary",
+    "brain_session_close",
+];
+
+struct SessionScan {
+    assistant_messages: usize,
+    edited_files: bool,
+    wrote_brain: bool,
+}
+
+fn stop_payload(store: &BrainStore, config: &Config, cli_brain: Option<&str>) -> serde_json::Value {
+    if std::io::stdin().is_terminal() {
+        return json!({});
+    }
+    let mut raw = String::new();
+    if std::io::stdin().read_to_string(&mut raw).is_err() {
+        return json!({});
+    }
+    let Ok(input) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return json!({});
+    };
+    if input
+        .get("stop_hook_active")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+    {
+        return json!({});
+    }
+    let Some(transcript_path) = input
+        .get("transcript_path")
+        .and_then(serde_json::Value::as_str)
+    else {
+        return json!({});
+    };
+    let brain_root = open_brain(store, config, cli_brain)
+        .ok()
+        .map(|repo| repo.root);
+    let Ok(scan) = scan_transcript(std::path::Path::new(transcript_path), brain_root.as_deref())
+    else {
+        return json!({});
+    };
+    if scan.wrote_brain || (scan.assistant_messages < MIN_ASSISTANT_MESSAGES && !scan.edited_files)
+    {
+        return json!({});
+    }
+    json!({
+        "decision": "block",
+        "reason": "Brain: no detecto escritura en Brain en esta sesión. Si hubo una decisión, hallazgo, corrección o hecho durable, guárdalo ahora con brain_remember, brain_decision, brain_discovery, brain_correction, brain_update o editando la página markdown, y cierra con brain_session_summary. Si no hay nada durable que guardar, responde «nada que guardar» y termina."
+    })
+}
+
+fn scan_transcript(
+    path: &std::path::Path,
+    brain_root: Option<&std::path::Path>,
+) -> std::io::Result<SessionScan> {
+    let mut scan = SessionScan {
+        assistant_messages: 0,
+        edited_files: false,
+        wrote_brain: false,
+    };
+    let mut seen = HashSet::new();
+    let reader = BufReader::new(File::open(path)?);
+    for (line_no, line) in reader.lines().enumerate() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&line) else {
+            continue;
+        };
+        let message = &value["message"];
+        let is_assistant = value["type"] == "assistant" || message["role"] == "assistant";
+        if !is_assistant {
+            continue;
+        }
+        let id = message["id"]
+            .as_str()
+            .or_else(|| value["uuid"].as_str())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("line-{line_no}"));
+        if seen.insert(id) {
+            scan.assistant_messages += 1;
+        }
+        let Some(blocks) = message["content"].as_array() else {
+            continue;
+        };
+        for block in blocks {
+            if block["type"] != "tool_use" {
+                continue;
+            }
+            let name = block["name"].as_str().unwrap_or("");
+            let input = &block["input"];
+            if is_brain_write_tool(name)
+                || (name == "Bash"
+                    && shell_has_brain_write(input["command"].as_str().unwrap_or("")))
+            {
+                scan.wrote_brain = true;
+                continue;
+            }
+            if matches!(name, "Write" | "Edit" | "MultiEdit" | "NotebookEdit") {
+                scan.edited_files = true;
+                if input["file_path"]
+                    .as_str()
+                    .is_some_and(|file| is_brain_file(file, brain_root))
+                {
+                    scan.wrote_brain = true;
+                }
+            }
+        }
+    }
+    Ok(scan)
+}
+
+fn is_brain_write_tool(name: &str) -> bool {
+    BRAIN_WRITE_TOOLS
+        .iter()
+        .any(|tool| name == *tool || name.ends_with(&format!("__{tool}")))
+}
+
+fn is_brain_file(path: &str, brain_root: Option<&std::path::Path>) -> bool {
+    brain_root.is_some_and(|root| std::path::Path::new(path).starts_with(root))
+        || path.contains("/.brain/brains/")
+}
+
+fn shell_has_brain_write(command: &str) -> bool {
+    for segment in command.split(['&', '|', ';', '\n']) {
+        let tokens: Vec<&str> = segment.split_whitespace().collect();
+        let Some(position) = tokens.iter().position(|token| {
+            let token = token.trim_matches(['"', '\'']);
+            token == "brain" || token.ends_with("/brain")
+        }) else {
+            continue;
+        };
+        let mut tokens = tokens.iter().skip(position + 1).peekable();
+        let mut subcommand = None;
+        while let Some(token) = tokens.next() {
+            let token = token.trim_matches(['"', '\'']);
+            if token == "--brain" || token == "--home" {
+                tokens.next();
+                continue;
+            }
+            if token.starts_with('-') {
+                continue;
+            }
+            subcommand = Some(token);
+            break;
+        }
+        match subcommand {
+            Some("remember" | "decision" | "discovery" | "correction" | "update") => return true,
+            Some("session") => {
+                let next = tokens
+                    .find(|token| !token.starts_with('-'))
+                    .map(|token| token.trim_matches(['"', '\'']));
+                if next == Some("summary") {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn command_help() -> Vec<brain_api::CommandHelp> {
+    let mut cmd = Cli::command();
+    cmd.build();
+    let mut entries: Vec<brain_api::CommandHelp> = cmd
+        .get_subcommands()
+        .map(|sub| brain_api::CommandHelp {
+            command: format!("brain {}", sub.get_name()),
+            help: sub.clone().render_long_help().to_string(),
+        })
+        .collect();
+    entries.sort_by(|a, b| a.command.cmp(&b.command));
+    entries
+}
+
+fn page_json(page: &Page) -> serde_json::Value {
+    let mut value = serde_json::to_value(page).unwrap_or_else(|_| json!({}));
+    if let Some(object) = value.as_object_mut() {
+        object.insert("content".into(), json!(page.body));
+    }
+    value
+}
+
+fn clip_line(text: &str, max_chars: usize, fallback: &str) -> String {
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or(fallback);
+    line.chars().take(max_chars).collect()
+}
+
+fn first_nonempty<'a>(candidates: &[&'a str]) -> &'a str {
+    candidates
+        .iter()
+        .map(|candidate| candidate.trim())
+        .find(|candidate| !candidate.is_empty())
+        .unwrap_or("")
 }
