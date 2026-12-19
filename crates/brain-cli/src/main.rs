@@ -1,5 +1,8 @@
 mod config;
 
+use std::collections::HashSet;
+use std::fs::File;
+use std::io::{BufRead, BufReader, IsTerminal, Read};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
@@ -196,7 +199,7 @@ enum Command {
         #[command(subcommand)]
         command: SessionCommand,
     },
-    /// Hook de sesión para harnesses (start|end)
+    /// Hook de sesión para harnesses (start|stop)
     Hook {
         #[arg(default_value = "start")]
         event: String,
@@ -760,16 +763,187 @@ fn run_hook(
             };
             println!("{}", serde_json::to_string(&payload)?);
         }
-        "end" if copilot => println!("{{}}"),
-        "end" => println!(
-            "{}",
-            serde_json::to_string(&json!({
-                "systemMessage": "Brain: antes de cerrar, guarda el traspaso con brain session summary (hecho y pendiente)."
-            }))?
-        ),
-        other => bail!("evento de hook desconocido: {other} (usa start o end)"),
+        "end" | "stop" => {
+            let payload = if copilot {
+                json!({})
+            } else {
+                stop_payload(store, config, cli_brain)
+            };
+            println!("{}", serde_json::to_string(&payload)?);
+        }
+        other => bail!("evento de hook desconocido: {other} (usa start o stop)"),
     }
     Ok(())
+}
+
+const MIN_ASSISTANT_MESSAGES: usize = 3;
+const BRAIN_WRITE_TOOLS: &[&str] = &[
+    "brain_remember",
+    "brain_decision",
+    "brain_discovery",
+    "brain_correction",
+    "brain_update",
+    "brain_session_summary",
+    "brain_session_close",
+];
+
+struct SessionScan {
+    assistant_messages: usize,
+    edited_files: bool,
+    wrote_brain: bool,
+}
+
+fn stop_payload(store: &BrainStore, config: &Config, cli_brain: Option<&str>) -> serde_json::Value {
+    if std::io::stdin().is_terminal() {
+        return json!({});
+    }
+    let mut raw = String::new();
+    if std::io::stdin().read_to_string(&mut raw).is_err() {
+        return json!({});
+    }
+    let Ok(input) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return json!({});
+    };
+    if input
+        .get("stop_hook_active")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+    {
+        return json!({});
+    }
+    let Some(transcript_path) = input
+        .get("transcript_path")
+        .and_then(serde_json::Value::as_str)
+    else {
+        return json!({});
+    };
+    let brain_root = open_brain(store, config, cli_brain)
+        .ok()
+        .map(|repo| repo.root);
+    let Ok(scan) = scan_transcript(std::path::Path::new(transcript_path), brain_root.as_deref())
+    else {
+        return json!({});
+    };
+    if scan.wrote_brain || (scan.assistant_messages < MIN_ASSISTANT_MESSAGES && !scan.edited_files)
+    {
+        return json!({});
+    }
+    json!({
+        "decision": "block",
+        "reason": "Brain: no detecto escritura en Brain en esta sesión. Si hubo una decisión, hallazgo, corrección o hecho durable, guárdalo ahora con brain_remember, brain_decision, brain_discovery, brain_correction, brain_update o editando la página markdown, y cierra con brain_session_summary. Si no hay nada durable que guardar, responde «nada que guardar» y termina."
+    })
+}
+
+fn scan_transcript(
+    path: &std::path::Path,
+    brain_root: Option<&std::path::Path>,
+) -> std::io::Result<SessionScan> {
+    let mut scan = SessionScan {
+        assistant_messages: 0,
+        edited_files: false,
+        wrote_brain: false,
+    };
+    let mut seen = HashSet::new();
+    let reader = BufReader::new(File::open(path)?);
+    for (line_no, line) in reader.lines().enumerate() {
+        let line = line?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&line) else {
+            continue;
+        };
+        let message = &value["message"];
+        let is_assistant = value["type"] == "assistant" || message["role"] == "assistant";
+        if !is_assistant {
+            continue;
+        }
+        let id = message["id"]
+            .as_str()
+            .or_else(|| value["uuid"].as_str())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("line-{line_no}"));
+        if seen.insert(id) {
+            scan.assistant_messages += 1;
+        }
+        let Some(blocks) = message["content"].as_array() else {
+            continue;
+        };
+        for block in blocks {
+            if block["type"] != "tool_use" {
+                continue;
+            }
+            let name = block["name"].as_str().unwrap_or("");
+            let input = &block["input"];
+            if is_brain_write_tool(name)
+                || (name == "Bash"
+                    && shell_has_brain_write(input["command"].as_str().unwrap_or("")))
+            {
+                scan.wrote_brain = true;
+                continue;
+            }
+            if matches!(name, "Write" | "Edit" | "MultiEdit" | "NotebookEdit") {
+                scan.edited_files = true;
+                if input["file_path"]
+                    .as_str()
+                    .is_some_and(|file| is_brain_file(file, brain_root))
+                {
+                    scan.wrote_brain = true;
+                }
+            }
+        }
+    }
+    Ok(scan)
+}
+
+fn is_brain_write_tool(name: &str) -> bool {
+    BRAIN_WRITE_TOOLS
+        .iter()
+        .any(|tool| name == *tool || name.ends_with(&format!("__{tool}")))
+}
+
+fn is_brain_file(path: &str, brain_root: Option<&std::path::Path>) -> bool {
+    brain_root.is_some_and(|root| std::path::Path::new(path).starts_with(root))
+        || path.contains("/.brain/brains/")
+}
+
+fn shell_has_brain_write(command: &str) -> bool {
+    for segment in command.split(['&', '|', ';', '\n']) {
+        let tokens: Vec<&str> = segment.split_whitespace().collect();
+        let Some(position) = tokens.iter().position(|token| {
+            let token = token.trim_matches(['"', '\'']);
+            token == "brain" || token.ends_with("/brain")
+        }) else {
+            continue;
+        };
+        let mut tokens = tokens.iter().skip(position + 1).peekable();
+        let mut subcommand = None;
+        while let Some(token) = tokens.next() {
+            let token = token.trim_matches(['"', '\'']);
+            if token == "--brain" || token == "--home" {
+                tokens.next();
+                continue;
+            }
+            if token.starts_with('-') {
+                continue;
+            }
+            subcommand = Some(token);
+            break;
+        }
+        match subcommand {
+            Some("remember" | "decision" | "discovery" | "correction" | "update") => return true,
+            Some("session") => {
+                let next = tokens
+                    .find(|token| !token.starts_with('-'))
+                    .map(|token| token.trim_matches(['"', '\'']));
+                if next == Some("summary") {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 fn command_help() -> Vec<brain_api::CommandHelp> {

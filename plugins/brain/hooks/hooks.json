@@ -17,9 +17,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/brain.sh\" hook end",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/brain.sh\" hook stop",
             "timeout": 10,
-            "statusMessage": "Recordatorio de cierre de Brain"
+            "statusMessage": "Comprobando cierre de Brain"
           }
         ]
       }

@@ -3,7 +3,7 @@
 Plugin de [Brain](https://github.com/homelab27/brain) para Claude Code y Claude Desktop. Aporta:
 
 - Servidor MCP `brain` (STDIO), capa fina sobre los cerebros markdown de `~/.brain/brains/`.
-- Hook `SessionStart` que inyecta contexto acotado por presupuesto (índice, log reciente y última sesión) y hook `Stop` que recuerda guardar el traspaso.
+- Hook `SessionStart` que inyecta contexto acotado por presupuesto (índice, log reciente y última sesión) y hook `Stop` que bloquea una vez la salida si la sesión fue sustancial y no hubo escritura en Brain, pidiendo guardar o responder «nada que guardar».
 - Skills `brain-retomar` y `brain-cerrar`.
 
 La versión del plugin sigue la versión de Brain; cada release publica binarios nuevos.

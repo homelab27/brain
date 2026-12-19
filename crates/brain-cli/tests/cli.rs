@@ -1,6 +1,7 @@
-use std::process::Command;
+use std::io::Write;
+use std::process::{Command, Stdio};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use tempfile::tempdir;
 
 fn brain(home: &std::path::Path, args: &[&str]) -> std::process::Output {
@@ -10,6 +11,25 @@ fn brain(home: &std::path::Path, args: &[&str]) -> std::process::Output {
         .args(args)
         .output()
         .expect("ejecutar brain")
+}
+
+fn brain_stdin(home: &std::path::Path, args: &[&str], input: &str) -> std::process::Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_brain"))
+        .arg("--home")
+        .arg(home)
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("ejecutar brain");
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    child.wait_with_output().expect("esperar brain")
 }
 
 fn assert_ok(output: &std::process::Output) {
@@ -177,6 +197,135 @@ fn sesiones_y_hook() {
         .unwrap();
     assert!(context.contains("Homelab"));
     assert!(context.chars().count() <= 2200);
+}
+
+#[test]
+fn hook_stop_bloquea_una_vez_si_la_sesion_tiene_sustancia_sin_escritura() {
+    let (dir, home) = setup();
+    let transcript = dir.path().join("transcript.jsonl");
+    let short = dir.path().join("short.jsonl");
+    let lines = |assistant: &[Value]| {
+        assistant
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n"
+    };
+    let message = |id: &str, content: Value| json!({"type": "assistant", "message": {"id": id, "role": "assistant", "content": [content]}});
+    std::fs::write(
+        &transcript,
+        lines(&[
+            message("m1", json!({"type": "text", "text": "leo"})),
+            message(
+                "m2",
+                json!({"type": "tool_use", "id": "t1", "name": "Read", "input": {"file_path": "/tmp/x"}}),
+            ),
+            message("m3", json!({"type": "text", "text": "listo"})),
+        ]),
+    )
+    .unwrap();
+    std::fs::write(
+        &short,
+        lines(&[message("s1", json!({"type": "text", "text": "hola"}))]),
+    )
+    .unwrap();
+
+    let stop = |path: &std::path::Path, active: bool| {
+        let payload = json!({
+            "session_id": "s1",
+            "transcript_path": path,
+            "stop_hook_active": active,
+            "cwd": home
+        });
+        let output = brain_stdin(
+            &home,
+            &["--brain", "homelab", "hook", "stop"],
+            &payload.to_string(),
+        );
+        assert_ok(&output);
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+
+    let output = stop(&short, false);
+    assert!(output.get("decision").is_none());
+    let output = stop(&transcript, false);
+    assert_eq!(output["decision"], "block");
+    assert!(
+        output["reason"]
+            .as_str()
+            .unwrap()
+            .contains("nada que guardar")
+    );
+    assert!(stop(&transcript, true).get("decision").is_none());
+
+    let no_write = dir.path().join("no-write.jsonl");
+    std::fs::write(
+        &no_write,
+        lines(&[
+            message(
+                "n1",
+                json!({
+                    "type": "tool_use",
+                    "id": "t1",
+                    "name": "Bash",
+                    "input": {"command": "brain --brain homelab search decision"}
+                }),
+            ),
+            message(
+                "n2",
+                json!({
+                    "type": "tool_use",
+                    "id": "t2",
+                    "name": "Bash",
+                    "input": {"command": "brain --brain homelab items --kind decision"}
+                }),
+            ),
+            message("n3", json!({"type": "text", "text": "fin"})),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(stop(&no_write, false)["decision"], "block");
+
+    let written = dir.path().join("written.jsonl");
+    std::fs::write(
+        &written,
+        lines(&[
+            message("m1", json!({"type": "text", "text": "leo"})),
+            message(
+                "m2",
+                json!({
+                    "type": "tool_use",
+                    "id": "t1",
+                    "name": "mcp__plugin_brain_brain__brain_remember",
+                    "input": {"text": "dato"}
+                }),
+            ),
+            message("m3", json!({"type": "text", "text": "guardado"})),
+        ]),
+    )
+    .unwrap();
+    assert!(stop(&written, false).get("decision").is_none());
+
+    let bash_write = dir.path().join("bash-write.jsonl");
+    std::fs::write(
+        &bash_write,
+        lines(&[
+            message("b1", json!({"type": "text", "text": "leo"})),
+            message(
+                "b2",
+                json!({
+                    "type": "tool_use",
+                    "id": "t1",
+                    "name": "Bash",
+                    "input": {"command": "cd /tmp && brain --brain homelab session summary --done x"}
+                }),
+            ),
+            message("b3", json!({"type": "text", "text": "cerrado"})),
+        ]),
+    )
+    .unwrap();
+    assert!(stop(&bash_write, false).get("decision").is_none());
 }
 
 #[test]
