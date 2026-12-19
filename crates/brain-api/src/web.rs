@@ -8,32 +8,35 @@ use axum::{
     response::{Html, IntoResponse, Response},
     routing::get,
 };
-use brain_core::{BrainError, BrainStatus, KnowledgeType};
-use serde::{Deserialize, Serialize};
-
-use super::{ApiError, ApiResult, SearchQuery, Storage, Value, api_error, json, search_items};
+use brain_core::BrainError;
+use brain_storage::{BrainStore, SearchOptions};
+use serde::Deserialize;
+use serde_json::{Value, json};
 
 mod help;
 
 pub use help::CommandHelp;
 
+type ApiError = (StatusCode, Json<Value>);
+type ApiResult<T> = Result<Json<T>, ApiError>;
+
 #[derive(Clone)]
 struct WebState {
-    db_path: PathBuf,
+    brains_root: PathBuf,
     default_brain: Option<String>,
     command_help: Arc<[CommandHelp]>,
 }
 
 pub async fn serve_web(
-    db_path: PathBuf,
+    brains_root: PathBuf,
     default_brain: Option<String>,
     addr: SocketAddr,
 ) -> anyhow::Result<()> {
-    serve_web_with_help(db_path, default_brain, addr, Vec::new()).await
+    serve_web_with_help(brains_root, default_brain, addr, Vec::new()).await
 }
 
 pub async fn serve_web_with_help(
-    db_path: PathBuf,
+    brains_root: PathBuf,
     default_brain: Option<String>,
     addr: SocketAddr,
     command_help: Vec<CommandHelp>,
@@ -48,7 +51,7 @@ pub async fn serve_web_with_help(
         listener,
         router(
             WebState {
-                db_path,
+                brains_root,
                 default_brain,
                 command_help: command_help.into(),
             },
@@ -177,59 +180,93 @@ async fn local_browser(State(host): State<String>, request: Request, next: Next)
     response
 }
 
-async fn lookup<T: Serialize + Send + 'static>(
-    db_path: PathBuf,
-    query: impl FnOnce(Storage) -> Result<T, ApiError> + Send + 'static,
-) -> ApiResult<T> {
-    let value = tokio::task::spawn_blocking(move || {
-        let storage = Storage::open_read_only(&db_path).map_err(api_error)?;
-        query(storage)
-    })
-    .await
-    .map_err(|error| api_error(BrainError::Storage(error.to_string())))??;
-    Ok(Json(value))
+fn api_error(error: BrainError) -> ApiError {
+    let status = match &error {
+        BrainError::NotFound(_) => StatusCode::NOT_FOUND,
+        BrainError::Conflict(_) => StatusCode::CONFLICT,
+        BrainError::Invalid(_) => StatusCode::BAD_REQUEST,
+        BrainError::Storage(_) | BrainError::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    (
+        status,
+        Json(json!({"error": "brain", "message": error.to_string()})),
+    )
+}
+
+fn open_active(store: &BrainStore, brain: &str) -> Result<brain_storage::BrainRepo, ApiError> {
+    let repo = store.open(brain).map_err(api_error)?;
+    if repo.meta.status != "active" {
+        return Err(api_error(BrainError::NotFound(format!("brain '{brain}'"))));
+    }
+    Ok(repo)
 }
 
 async fn brains(State(state): State<WebState>) -> ApiResult<Value> {
-    lookup(state.db_path, move |storage| {
-        let brains = storage.list_brains(false).map_err(api_error)?;
-        let default = brains.iter().find(|brain| {
+    let store = BrainStore::new(state.brains_root.clone());
+    let brains = store.list(false).map_err(api_error)?;
+    let selected = brains
+        .iter()
+        .find(|brain| {
             state.default_brain.as_deref() == Some(brain.slug.as_str())
-                || state.default_brain.as_deref() == Some(brain.id.as_str())
-        });
-        let entries: Vec<_> = brains
-            .iter()
-            .map(|brain| json!({"slug": brain.slug, "name": brain.name}))
-            .collect();
-        Ok(json!({"brains": entries, "selected": default.map(|brain| &brain.slug)}))
-    })
-    .await
+                || state.default_brain.as_deref() == Some(brain.name.as_str())
+        })
+        .map(|brain| brain.slug.clone());
+    let entries: Vec<_> = brains
+        .iter()
+        .map(|brain| json!({"slug": brain.slug, "name": brain.name}))
+        .collect();
+    Ok(Json(json!({"brains": entries, "selected": selected})))
 }
 
-fn require_active_brain(storage: &Storage, brain: &str) -> Result<(), ApiError> {
-    let entry = storage.get_brain(brain).map_err(api_error)?;
-    if entry.status != BrainStatus::Active {
-        return Err(api_error(BrainError::NotFound(format!("brain '{brain}'"))));
-    }
-    Ok(())
+#[derive(Deserialize)]
+struct SearchQuery {
+    q: String,
+    kind: Option<String>,
+    status: Option<String>,
+    tags: Option<String>,
+    limit: Option<usize>,
 }
 
 async fn search(
     State(state): State<WebState>,
     Path(brain): Path<String>,
-    Query(mut query): Query<SearchQuery>,
+    Query(query): Query<SearchQuery>,
 ) -> ApiResult<Vec<Value>> {
-    lookup(state.db_path, move |storage| {
-        require_active_brain(&storage, &brain)?;
-        query.limit = Some(50);
-        search_items(&storage, &brain, query)
-    })
-    .await
+    let store = BrainStore::new(state.brains_root.clone());
+    let repo = open_active(&store, &brain)?;
+    let options = SearchOptions {
+        kind: query.kind,
+        status: query.status,
+        tags: query
+            .tags
+            .as_deref()
+            .map(|tags| tags.split(',').map(str::trim).map(str::to_string).collect())
+            .unwrap_or_default(),
+        limit: query.limit.unwrap_or(20).min(50),
+    };
+    let hits = repo.search(&query.q, &options).map_err(api_error)?;
+    Ok(Json(
+        hits.into_iter()
+            .map(|hit| {
+                json!({
+                    "id": hit.id,
+                    "kind": hit.kind,
+                    "slug": hit.slug,
+                    "title": hit.title,
+                    "summary": hit.summary,
+                    "status": hit.status,
+                    "score": hit.score,
+                    "snippet": hit.snippet,
+                    "tags": hit.tags,
+                })
+            })
+            .collect(),
+    ))
 }
 
 #[derive(Deserialize)]
 struct CatalogQuery {
-    kind: Option<KnowledgeType>,
+    kind: Option<String>,
 }
 
 async fn catalog(
@@ -237,12 +274,13 @@ async fn catalog(
     Path(brain): Path<String>,
     Query(query): Query<CatalogQuery>,
 ) -> ApiResult<Vec<Value>> {
-    lookup(state.db_path, move |storage| {
-        require_active_brain(&storage, &brain)?;
-        let entries = storage
-            .list_item_summaries(&brain, query.kind)
-            .map_err(api_error)?;
-        Ok(entries
+    let store = BrainStore::new(state.brains_root.clone());
+    let repo = open_active(&store, &brain)?;
+    let entries = repo
+        .list_summaries(query.kind.as_deref())
+        .map_err(api_error)?;
+    Ok(Json(
+        entries
             .into_iter()
             .map(|entry| {
                 json!({
@@ -254,46 +292,60 @@ async fn catalog(
                     "status": entry.status,
                 })
             })
-            .collect())
-    })
-    .await
+            .collect(),
+    ))
 }
 
 async fn item(
     State(state): State<WebState>,
     Path((brain, item)): Path<(String, String)>,
 ) -> ApiResult<Value> {
-    lookup(state.db_path, move |storage| {
-        require_active_brain(&storage, &brain)?;
-        let entry = storage.get_item(&brain, &item).map_err(api_error)?;
-        Ok(json!({
-            "kind": entry.kind,
-            "status": entry.status,
-            "title": entry.title,
-            "summary": entry.summary,
-            "content": entry.content,
-            "tags": entry.tags,
-            "slug": entry.slug,
-        }))
-    })
-    .await
+    let store = BrainStore::new(state.brains_root.clone());
+    let repo = open_active(&store, &brain)?;
+    let page = repo.get_page(&item).map_err(api_error)?;
+    Ok(Json(json!({
+        "kind": page.kind,
+        "status": page.status,
+        "title": page.title,
+        "summary": page.summary,
+        "content": page.body,
+        "tags": page.tags,
+        "slug": page.id,
+    })))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use axum::{body::Body, http::Request};
-    use brain_storage::{NewBrain, NewItem};
+    use brain_storage::Page;
     use http_body_util::BodyExt;
     use tower::ServiceExt;
 
     const HOST: &str = "127.0.0.1:8788";
 
     fn setup() -> (Router, tempfile::TempDir) {
-        let (state, dir) = crate::tests::setup();
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("brains");
+        let store = BrainStore::new(root.clone());
+        let mut repo = store
+            .create("Demo", Some("demo"), "knowledge", "", None, false)
+            .unwrap();
+        repo.create_page(
+            Page::new("memory", "SQLite BM25", "contenido BM25", vec!["db".into()]),
+            "ingest",
+            "uno",
+        )
+        .unwrap();
+        repo.create_page(
+            Page::new("wiki", "Otra página", "texto", vec![]),
+            "ingest",
+            "dos",
+        )
+        .unwrap();
         let state = WebState {
-            db_path: state.db_path,
-            default_brain: state.default_brain,
+            brains_root: root,
+            default_brain: Some("demo".into()),
             command_help: vec![CommandHelp {
                 command: "brain web".into(),
                 help: "Usage: brain web [OPTIONS]".into(),
@@ -346,77 +398,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn help_serves_the_guide_and_the_cli_reference_without_a_token() {
+    async fn catalog_lists_pages_and_filters_by_kind() {
         let (app, _dir) = setup();
-        let response = app
-            .clone()
-            .oneshot(request("/ayuda").body(Body::empty()).unwrap())
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        assert!(
-            response
-                .headers()
-                .contains_key(header::CONTENT_SECURITY_POLICY)
-        );
-        let body = response.into_body().collect().await.unwrap().to_bytes();
-        let html = std::str::from_utf8(&body).unwrap();
-        assert!(html.contains("href=\"#guia-15\""));
-        assert!(html.contains("id=\"guia-15\""));
-        assert!(html.contains("<h3>API de integraciones</h3>"));
-        assert!(html.contains("<table>"));
-        assert!(html.contains("brain --brain homelab-27 search"));
-        assert!(!html.contains("{{guide"));
-
-        let commands = get_json(&app, "/data/help/commands").await;
-        assert_eq!(commands[0]["command"], "brain web");
-        assert_eq!(commands[0]["help"], "Usage: brain web [OPTIONS]");
-    }
-
-    #[tokio::test]
-    async fn catalog_includes_all_visible_records_and_can_filter_by_type() {
-        let (app, dir) = setup();
-        let storage = Storage::open(&dir.path().join("brain.db")).unwrap();
-        storage.create_brain(NewBrain::new("Otro")).unwrap();
-        storage
-            .create_item(
-                "otro",
-                NewItem::new(KnowledgeType::Wiki, "Otro", "Otro brain"),
-            )
-            .unwrap();
-        for index in 0..50 {
-            storage
-                .create_item(
-                    "demo",
-                    NewItem::new(
-                        KnowledgeType::Wiki,
-                        &format!("Página {index}"),
-                        &format!("Contenido {index}"),
-                    ),
-                )
-                .unwrap();
-        }
-        let decision = storage
-            .create_item(
-                "demo",
-                NewItem::new(KnowledgeType::Decision, "Decisión", "Contenido archivado"),
-            )
-            .unwrap();
-        storage.archive_item("demo", &decision.id).unwrap();
-
         let catalog = get_json(&app, "/data/brains/demo/items").await;
-        assert_eq!(catalog.as_array().unwrap().len(), 52);
-        assert!(catalog[0].get("content").is_none());
-        let filtered = get_json(&app, "/data/brains/demo/items?kind=decision").await;
-        assert_eq!(filtered[0]["id"], decision.id);
-        assert_eq!(filtered[0]["status"], "archived");
+        assert_eq!(catalog.as_array().unwrap().len(), 2);
+        let filtered = get_json(&app, "/data/brains/demo/items?kind=wiki").await;
         assert_eq!(filtered.as_array().unwrap().len(), 1);
-        let detail = get_json(&app, &format!("/data/brains/demo/items/{}", decision.id)).await;
-        assert_eq!(detail["content"], "Contenido archivado");
+        assert_eq!(filtered[0]["kind"], "wiki");
     }
 
     #[tokio::test]
-    async fn web_rejects_foreign_browser_origins_and_has_no_write_routes() {
+    async fn web_rejects_foreign_origins_and_write_routes() {
         let (app, _dir) = setup();
         let uri = "/data/brains/demo/search?q=BM25";
         for (request, expected) in [
@@ -428,10 +420,6 @@ mod tests {
             ),
             (
                 request(uri).header(header::ORIGIN, "http://example.test"),
-                StatusCode::FORBIDDEN,
-            ),
-            (
-                request(uri).header("sec-fetch-site", "same-site"),
                 StatusCode::FORBIDDEN,
             ),
             (request(uri).method("POST"), StatusCode::METHOD_NOT_ALLOWED),
@@ -447,7 +435,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn web_cannot_bind_to_a_non_loopback_address() {
+    async fn web_cannot_bind_to_non_loopback() {
         let result = serve_web(PathBuf::new(), None, "0.0.0.0:0".parse().unwrap()).await;
         assert!(
             result

@@ -1,7 +1,7 @@
 {
   "name": "brain",
-  "version": "1.6.0",
-  "description": "Brain: memoria, conocimiento y contexto de proyecto. MCP, hooks de sesión y skills para trabajar con el mismo conocimiento entre agentes.",
+  "version": "2.0.0",
+  "description": "Brain: wiki markdown local-first para memoria, conocimiento y contexto entre agentes. MCP, hook de sesión y skills.",
   "author": {
     "name": "homelab27",
     "url": "https://github.com/homelab27"

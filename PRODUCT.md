@@ -12,25 +12,25 @@ Un único usuario técnico (homelab27) que trabaja en macOS y usa varios agentes
 
 ## Product Purpose
 
-Brain es una infraestructura de conocimiento local-first: memoria, documentación, decisiones, grafo de código y contexto acotado para agentes. El éxito es que cualquier agente recupere el conocimiento correcto y que el usuario mantenga el control del dato sin depender de un proveedor.
+Brain es una wiki markdown local-first: memoria, documentación, decisiones y traspasos en repositorios git por cerebro, con CLI, MCP, hook y web finos encima. El éxito es que cualquier agente recupere el conocimiento correcto y que el usuario mantenga el control del dato sin depender de un proveedor ni de una base de datos opaca.
 
 ## Positioning
 
-El LLM y el harness son intercambiables; el conocimiento permanece en SQLite bajo control del usuario. Esa separación es lo que un producto vecino atado a un agente no puede copiar sin renunciar a su modelo.
+El LLM y el harness son intercambiables y el conocimiento son ficheros markdown legibles por cualquiera. Esa separación es lo que un producto vecino atado a un agente o a una base de datos propia no puede copiar sin renunciar a su modelo.
 
 ## Operating Context
 
 - macOS Apple Silicon como entorno principal; Linux y Windows como portabilidad.
-- Uso diario desde Finder/Spotlight como aplicación, además de CLI, TUI, API local y MCP.
+- Uso diario desde CLI, terminal, Finder, web local y agentes; MCP opcional para harnesses.
 - Repositorios propios, ADRs y documentación técnica como fuentes de verdad.
-- IA y embeddings opcionales; BM25 y grafos siempre operativos.
+- Sin IA obligatoria: la wiki, la búsqueda FTS5 y el lint funcionan sin proveedor externo.
 
 ## Capabilities and Constraints
 
-- Fases 0-14 implementadas y probadas; 115 tests automatizados.
-- SQLite local, FTS5/BM25, grafo de conocimiento y código, Context Packs, Doctor/Curator.
-- API solo en loopback con token; sin telemetría.
-- La consola (CLI, TUI, API y MCP) es la única interfaz; el escritorio Tauri se retiró en 1.0.0.
+- Versión 2.0.0 markdown-first: fuente de verdad en `~/.brain/brains/<slug>/wiki/`; índice FTS5 derivado y reconstruible; git como historial.
+- CLI, MCP STDIO, hook de sesión acotado por presupuesto y web de solo lectura en loopback.
+- Exportación de SQLite 1.x con `brain export`; el `brain.db` original se conserva.
+- Sin telemetría. Retirados en 2.0.0: TUI, embeddings, LLM/generación, scanner y grafo de código, daemon, doctor/curator/audit, jobs, API REST e instalador multi-harness.
 
 ## Brand Commitments
 
@@ -41,7 +41,7 @@ El LLM y el harness son intercambiables; el conocimiento permanece en SQLite baj
 
 ## Evidence on Hand
 
-`docs/Brain-Prompt-Maestro.md`, 19 ADRs en `docs/adr/`, README, guía `docs/USO.md`, 115 tests y CI en verde. No inventar métricas, clientes ni testimonios.
+`docs/adr/0020-markdown-first.md`, `docs/USO.md`, README, `crates/brain-storage/templates/AGENTS.md`, 24 tests en verde y CI en Linux/macOS. No inventar métricas, clientes ni testimonios.
 
 ## Product Principles
 

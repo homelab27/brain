@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/brain.sh\" agents hook start",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/brain.sh\" hook start",
             "timeout": 20,
             "statusMessage": "Cargando contexto de Brain"
           }
@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/brain.sh\" agents hook end",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/scripts/brain.sh\" hook end",
             "timeout": 10,
             "statusMessage": "Recordatorio de cierre de Brain"
           }
