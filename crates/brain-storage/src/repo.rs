@@ -1,4 +1,4 @@
-//! Repositorio markdown por cerebro: páginas, índice, log, búsqueda y lint.
+//! Repositorio markdown por cerebro: páginas, índice, log, búsqueda y doctor.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -70,7 +70,7 @@ pub struct SearchHit {
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct LintFinding {
+pub struct DoctorFinding {
     pub severity: String,
     pub path: String,
     pub message: String,
@@ -204,6 +204,81 @@ impl BrainStore {
         }
         create_skeleton(&dir, name, &slug, kind, description, git)?;
         BrainRepo::open(dir)
+    }
+}
+
+impl BrainStore {
+    /// Comprobaciones del almacén: symlinks, brain.toml y default_brain.
+    pub fn doctor(&self, default_brain: Option<&str>) -> Result<Vec<DoctorFinding>, BrainError> {
+        let mut findings = Vec::new();
+        if !self.root.exists() {
+            return Ok(findings);
+        }
+        for entry in fs::read_dir(&self.root)? {
+            let entry = entry?;
+            let path = entry.path();
+            let symlink = fs::symlink_metadata(&path)?.file_type().is_symlink();
+            if symlink && fs::metadata(&path).is_err() {
+                findings.push(finding(
+                    "error",
+                    path.display(),
+                    "symlink roto en el almacén de cerebros",
+                ));
+                continue;
+            }
+            if !path.is_dir() {
+                continue;
+            }
+            let meta_path = path.join("brain.toml");
+            if !meta_path.is_file() {
+                findings.push(finding(
+                    "warning",
+                    path.display(),
+                    "directorio sin brain.toml",
+                ));
+                continue;
+            }
+            match read_meta(&meta_path) {
+                Ok(meta) => {
+                    let dir_name = entry.file_name().to_string_lossy().to_string();
+                    if meta.slug != dir_name {
+                        findings.push(finding(
+                            "warning",
+                            meta_path.display(),
+                            format!(
+                                "slug '{}' no coincide con el directorio '{}'",
+                                meta.slug, dir_name
+                            ),
+                        ));
+                    }
+                }
+                Err(error) => {
+                    findings.push(finding("error", meta_path.display(), error.to_string()))
+                }
+            }
+        }
+        if let Some(default) = default_brain
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            match self.open(default) {
+                Ok(repo) => {
+                    if repo.meta.status != "active" {
+                        findings.push(finding(
+                            "error",
+                            self.root.join(default).display(),
+                            format!("default_brain '{default}' está {}", repo.meta.status),
+                        ));
+                    }
+                }
+                Err(error) => findings.push(finding(
+                    "error",
+                    self.root.join(default).display(),
+                    format!("default_brain '{default}' no es válido: {error}"),
+                )),
+            }
+        }
+        Ok(findings)
     }
 }
 
@@ -581,19 +656,69 @@ impl BrainRepo {
         out
     }
 
-    pub fn lint(&self) -> Result<Vec<LintFinding>, BrainError> {
+    /// Comprobaciones mecánicas de salud del cerebro markdown.
+    pub fn doctor(&self) -> Result<Vec<DoctorFinding>, BrainError> {
         let mut findings = Vec::new();
+        for required in ["brain.toml", "wiki/index.md", "wiki/log.md"] {
+            let path = self.root.join(required);
+            if !path.is_file() {
+                findings.push(finding(
+                    "error",
+                    path.display(),
+                    "falta fichero obligatorio",
+                ));
+            }
+        }
+        let agents_path = self.root.join("AGENTS.md");
+        if !agents_path.is_file() {
+            findings.push(finding(
+                "warning",
+                agents_path.display(),
+                "falta fichero esperado",
+            ));
+        }
+        for dir in ["raw", "wiki/pages", "wiki/sessions", "wiki/attachments"] {
+            let path = self.root.join(dir);
+            if !path.is_dir() {
+                findings.push(finding(
+                    "warning",
+                    path.display(),
+                    "falta directorio esperado",
+                ));
+            }
+        }
+
         let (pages, invalid) = self.scan_pages();
         for (path, error) in invalid {
-            findings.push(LintFinding {
-                severity: "error".into(),
-                path: path.display().to_string(),
-                message: error,
-            });
+            findings.push(finding("error", path.display(), error));
         }
 
         let index_text = fs::read_to_string(self.index_path()).unwrap_or_default();
-        let referenced = extract_index_targets(&index_text);
+        let index_path = self.index_path().display().to_string();
+        let mut referenced = BTreeSet::new();
+        for target in extract_index_targets(&index_text) {
+            if !referenced.insert(target.clone()) {
+                findings.push(finding(
+                    "error",
+                    &index_path,
+                    format!("entrada duplicada en index.md: {target}"),
+                ));
+            }
+        }
+        for line in index_text.lines() {
+            if let Some(heading) = line.strip_prefix("## ") {
+                let kind = heading.trim();
+                if !kind.is_empty() && !PAGE_TYPES.contains(&kind) {
+                    findings.push(finding(
+                        "warning",
+                        &index_path,
+                        format!("sección de índice de tipo desconocido: '{kind}'"),
+                    ));
+                }
+            }
+        }
+
+        let mut referenced_attachments = BTreeSet::new();
         let mut ids: BTreeMap<String, PathBuf> = BTreeMap::new();
         for page in &pages {
             let rel = if page.kind == "session" {
@@ -603,76 +728,182 @@ impl BrainRepo {
             };
             let path = self.wiki_dir().join(&rel);
             if let Some(previous) = ids.insert(page.id.clone(), path.clone()) {
-                findings.push(LintFinding {
-                    severity: "error".into(),
-                    path: path.display().to_string(),
-                    message: format!(
+                findings.push(finding(
+                    "error",
+                    path.display(),
+                    format!(
                         "id duplicado '{}' (también en {})",
                         page.id,
                         previous.display()
                     ),
-                });
+                ));
+            }
+            if let Ok(text) = fs::read_to_string(&path)
+                && let Ok(raw) = parse_page(&text)
+                && raw.id != page.id
+            {
+                findings.push(finding(
+                    "error",
+                    path.display(),
+                    format!(
+                        "id del frontmatter '{}' no coincide con el fichero '{}'",
+                        raw.id, page.id
+                    ),
+                ));
             }
             if !PAGE_TYPES.contains(&page.kind.as_str()) {
-                findings.push(LintFinding {
-                    severity: "warning".into(),
-                    path: path.display().to_string(),
-                    message: format!("tipo desconocido '{}'", page.kind),
-                });
+                findings.push(finding(
+                    "warning",
+                    path.display(),
+                    format!("tipo desconocido '{}'", page.kind),
+                ));
             }
             if !PAGE_STATUSES.contains(&page.status.as_str()) {
-                findings.push(LintFinding {
-                    severity: "warning".into(),
-                    path: path.display().to_string(),
-                    message: format!("estado desconocido '{}'", page.status),
-                });
+                findings.push(finding(
+                    "warning",
+                    path.display(),
+                    format!("estado desconocido '{}'", page.status),
+                ));
+            }
+            let created = check_timestamp(&page.created, "created", &path, &mut findings);
+            let updated = check_timestamp(&page.updated, "updated", &path, &mut findings);
+            if let (Some(created), Some(updated)) = (created, updated)
+                && updated < created
+            {
+                findings.push(finding(
+                    "error",
+                    path.display(),
+                    "updated es anterior a created",
+                ));
+            }
+            if let Some(confidence) = page.extra.get("confidence") {
+                let valid = confidence
+                    .as_f64()
+                    .is_some_and(|value| (0.0..=1.0).contains(&value));
+                if !valid {
+                    findings.push(finding(
+                        "error",
+                        path.display(),
+                        "confidence inválido o fuera de 0..1",
+                    ));
+                }
             }
             if !referenced.contains(&rel) {
-                findings.push(LintFinding {
-                    severity: "warning".into(),
-                    path: path.display().to_string(),
-                    message: "huérfana: sin entrada en index.md".into(),
-                });
+                findings.push(finding(
+                    "warning",
+                    path.display(),
+                    "huérfana: sin entrada en index.md",
+                ));
             }
             for relation in &page.related {
                 if !self.page_exists(&relation.target) {
-                    findings.push(LintFinding {
-                        severity: "error".into(),
-                        path: path.display().to_string(),
-                        message: format!("relación rota: '{}' no existe", relation.target),
-                    });
+                    findings.push(finding(
+                        "error",
+                        path.display(),
+                        format!("relación rota: '{}' no existe", relation.target),
+                    ));
                 }
             }
             for target in extract_wiki_links(&page.body) {
                 if !self.page_exists(&target) {
-                    findings.push(LintFinding {
-                        severity: "error".into(),
-                        path: path.display().to_string(),
-                        message: format!("enlace roto: [[{target}]] no existe"),
-                    });
+                    findings.push(finding(
+                        "error",
+                        path.display(),
+                        format!("enlace roto: [[{target}]] no existe"),
+                    ));
+                }
+            }
+            let page_dir = if page.kind == "session" {
+                self.sessions_dir()
+            } else {
+                self.pages_dir()
+            };
+            for target in extract_markdown_targets(&page.body) {
+                let attachment = attachment_name(&target);
+                let resolved = [page_dir.join(&target), self.wiki_dir().join(&target)]
+                    .into_iter()
+                    .find(|candidate| candidate.is_file());
+                match resolved {
+                    Some(resolved) => {
+                        if let Some(name) = attachment {
+                            referenced_attachments.insert(name);
+                        } else if resolved.starts_with(self.attachments_dir())
+                            && let Some(name) = resolved.file_name()
+                        {
+                            referenced_attachments.insert(name.to_string_lossy().to_string());
+                        }
+                    }
+                    None => {
+                        if let Some(name) = attachment {
+                            referenced_attachments.insert(name);
+                            findings.push(finding(
+                                "error",
+                                path.display(),
+                                format!("adjunto inexistente: {target}"),
+                            ));
+                        } else {
+                            findings.push(finding(
+                                "error",
+                                path.display(),
+                                format!("enlace markdown roto: {target}"),
+                            ));
+                        }
+                    }
+                }
+            }
+            for embed in extract_embeds(&page.body) {
+                let name = attachment_name(&embed)
+                    .unwrap_or_else(|| embed.trim_start_matches("attachments/").to_string());
+                if self.attachments_dir().join(&name).is_file() {
+                    referenced_attachments.insert(name);
+                } else if !self.page_exists(&embed) {
+                    findings.push(finding(
+                        "error",
+                        path.display(),
+                        format!("embed roto: ![[{embed}]]"),
+                    ));
                 }
             }
         }
         for target in &referenced {
             if !self.wiki_dir().join(target).is_file() {
-                findings.push(LintFinding {
-                    severity: "error".into(),
-                    path: self.index_path().display().to_string(),
-                    message: format!("entrada de índice rota: {target}"),
-                });
+                findings.push(finding(
+                    "error",
+                    &index_path,
+                    format!("entrada de índice rota: {target}"),
+                ));
+            }
+        }
+        if let Ok(entries) = fs::read_dir(self.attachments_dir()) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name.starts_with('.') {
+                    continue;
+                }
+                if !referenced_attachments.contains(&name) {
+                    findings.push(finding(
+                        "warning",
+                        path.display(),
+                        format!("adjunto huérfano: '{name}' no está referenciado"),
+                    ));
+                }
             }
         }
         let log_text = fs::read_to_string(self.log_path()).unwrap_or_default();
         for (number, line) in log_text.lines().enumerate() {
             if line.starts_with("## ") && !(line.starts_with("## [") && line.contains("] ")) {
-                findings.push(LintFinding {
-                    severity: "warning".into(),
-                    path: self.log_path().display().to_string(),
-                    message: format!(
+                findings.push(finding(
+                    "warning",
+                    self.log_path().display(),
+                    format!(
                         "línea {}: entrada de log sin formato '## [ISO] tipo — resumen'",
                         number + 1
                     ),
-                });
+                ));
             }
         }
         Ok(findings)
@@ -1030,8 +1261,8 @@ fn fts_pattern(query: &str) -> Option<String> {
     }
 }
 
-fn extract_index_targets(index: &str) -> BTreeSet<String> {
-    let mut targets = BTreeSet::new();
+fn extract_index_targets(index: &str) -> Vec<String> {
+    let mut targets = Vec::new();
     for line in index.lines() {
         let mut rest = line;
         while let Some(start) = rest.find("](") {
@@ -1039,7 +1270,7 @@ fn extract_index_targets(index: &str) -> BTreeSet<String> {
             if let Some(end) = rest.find(')') {
                 let target = rest[..end].trim().trim_start_matches("./");
                 if target.ends_with(".md") {
-                    targets.insert(target.to_string());
+                    targets.push(target.to_string());
                 }
                 rest = &rest[end + 1..];
             } else {
@@ -1048,6 +1279,183 @@ fn extract_index_targets(index: &str) -> BTreeSet<String> {
         }
     }
     targets
+}
+
+fn finding(
+    severity: &str,
+    path: impl std::fmt::Display,
+    message: impl Into<String>,
+) -> DoctorFinding {
+    DoctorFinding {
+        severity: severity.into(),
+        path: path.to_string(),
+        message: message.into(),
+    }
+}
+
+fn check_timestamp(
+    value: &str,
+    field: &str,
+    path: &Path,
+    findings: &mut Vec<DoctorFinding>,
+) -> Option<i64> {
+    let value = value.trim();
+    if value.is_empty() {
+        findings.push(finding("warning", path.display(), format!("falta {field}")));
+        return None;
+    }
+    match parse_iso_timestamp(value) {
+        Some(seconds) => Some(seconds),
+        None => {
+            findings.push(finding(
+                "error",
+                path.display(),
+                format!("{field} no es ISO-8601: '{value}'"),
+            ));
+            None
+        }
+    }
+}
+
+/// Parsea `YYYY-MM-DDTHH:MM:SS[.fff][Z|±HH:MM]` a segundos Unix.
+fn parse_iso_timestamp(value: &str) -> Option<i64> {
+    let value = value.trim();
+    if !value.is_ascii() || value.len() < 19 {
+        return None;
+    }
+    let bytes = value.as_bytes();
+    if bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !matches!(bytes[10], b'T' | b't' | b' ')
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+    {
+        return None;
+    }
+    let year = value[0..4].parse::<i64>().ok()?;
+    let month = value[5..7].parse::<u32>().ok()?;
+    let day = value[8..10].parse::<u32>().ok()?;
+    let hour = value[11..13].parse::<u32>().ok()?;
+    let minute = value[14..16].parse::<u32>().ok()?;
+    let second = value[17..19].parse::<u32>().ok()?;
+    if !(1..=12).contains(&month)
+        || day < 1
+        || day > days_in_month(year, month)
+        || hour > 23
+        || minute > 59
+        || second > 60
+    {
+        return None;
+    }
+    let mut rest = &value[19..];
+    if let Some(stripped) = rest.strip_prefix('.') {
+        let digits = stripped
+            .bytes()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count();
+        if digits == 0 || digits > 9 {
+            return None;
+        }
+        rest = &stripped[digits..];
+    }
+    let offset: i64 = if rest.is_empty() || rest == "Z" || rest == "z" {
+        0
+    } else if (rest.starts_with('+') || rest.starts_with('-'))
+        && rest.len() == 6
+        && rest.as_bytes()[3] == b':'
+    {
+        let sign = if rest.starts_with('-') { -1 } else { 1 };
+        let hours = rest[1..3].parse::<i64>().ok()?;
+        let minutes = rest[4..6].parse::<i64>().ok()?;
+        if hours > 23 || minutes > 59 {
+            return None;
+        }
+        sign * (hours * 3600 + minutes * 60)
+    } else {
+        return None;
+    };
+    let days = days_from_civil(year, month, day);
+    Some(days * 86_400 + hour as i64 * 3600 + minute as i64 * 60 + second as i64 - offset)
+}
+
+fn days_in_month(year: i64, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 => 29,
+        2 => 28,
+        _ => 0,
+    }
+}
+
+fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = month as i64 + if month > 2 { -3 } else { 9 };
+    let doy = (153 * mp + 2) / 5 + day as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn extract_markdown_targets(body: &str) -> Vec<String> {
+    let mut targets = Vec::new();
+    let mut rest = body;
+    while let Some(start) = rest.find("](") {
+        let after = &rest[start + 2..];
+        let Some(end) = after.find(')') else {
+            break;
+        };
+        let raw = after[..end].trim();
+        rest = &after[end + 1..];
+        if raw.is_empty() {
+            continue;
+        }
+        let dest = if raw.starts_with('<') {
+            raw.split('>').next().unwrap_or(raw).trim_start_matches('<')
+        } else {
+            raw.split_whitespace().next().unwrap_or(raw)
+        };
+        let dest = dest.split('#').next().unwrap_or(dest).trim();
+        if dest.is_empty()
+            || dest.contains("://")
+            || dest.starts_with("mailto:")
+            || dest.starts_with('/')
+            || dest.starts_with('#')
+        {
+            continue;
+        }
+        targets.push(dest.to_string());
+    }
+    targets
+}
+
+fn extract_embeds(body: &str) -> Vec<String> {
+    let mut embeds = Vec::new();
+    let mut rest = body;
+    while let Some(start) = rest.find("![[") {
+        let after = &rest[start + 3..];
+        let Some(end) = after.find("]]") else {
+            break;
+        };
+        let target = after[..end].split('|').next().unwrap_or("").trim();
+        if !target.is_empty() {
+            embeds.push(target.to_string());
+        }
+        rest = &after[end + 2..];
+    }
+    embeds
+}
+
+fn attachment_name(target: &str) -> Option<String> {
+    let normalized = target.trim_start_matches("./");
+    let index = normalized.find("attachments/")?;
+    let name = &normalized[index + "attachments/".len()..];
+    if name.is_empty() || name.contains('/') {
+        None
+    } else {
+        Some(name.to_string())
+    }
 }
 
 fn extract_wiki_links(body: &str) -> Vec<String> {
@@ -1136,7 +1544,7 @@ mod tests {
             .unwrap();
         assert_eq!(updated.title, "FTS5 usa BM25");
         assert!(
-            repo.lint()
+            repo.doctor()
                 .unwrap()
                 .iter()
                 .any(|finding| finding.message.contains("relación rota"))
@@ -1234,7 +1642,7 @@ mod tests {
     }
 
     #[test]
-    fn lint_detects_orphans_and_broken_links() {
+    fn doctor_detects_orphans_and_broken_links() {
         let (_dir, mut repo) = setup();
         repo.create_page(
             Page::new("wiki", "Con índice", "texto", vec![]),
@@ -1247,9 +1655,49 @@ mod tests {
             "---\nid: suelta\ntitle: Suelta\ntype: wiki\n---\n\n[[no-existe]]\n",
         )
         .unwrap();
-        let findings = repo.lint().unwrap();
+        let findings = repo.doctor().unwrap();
         assert!(findings.iter().any(|f| f.message.contains("huérfana")));
         assert!(findings.iter().any(|f| f.message.contains("enlace roto")));
+    }
+
+    #[test]
+    fn parse_timestamps_iso() {
+        assert_eq!(parse_iso_timestamp("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(
+            parse_iso_timestamp("2023-11-14T22:13:20.502Z"),
+            Some(1_700_000_000)
+        );
+        assert_eq!(parse_iso_timestamp("1970-01-01T01:00:00+01:00"), Some(0));
+        assert!(parse_iso_timestamp("14/11/2023").is_none());
+        assert!(parse_iso_timestamp("2023-02-30T00:00:00Z").is_none());
+        assert!(parse_iso_timestamp("2023-11-14T22:13:20").is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn store_doctor_detecta_symlink_roto_y_default() {
+        let (dir, mut repo) = setup();
+        let store = BrainStore::new(dir.path().join("brains"));
+        std::os::unix::fs::symlink(dir.path().join("no-existe"), store.root.join("roto")).unwrap();
+        repo.set_status("archived").unwrap();
+        let findings = store.doctor(Some("brain")).unwrap();
+        let messages: Vec<String> = findings.iter().map(|f| f.message.clone()).collect();
+        assert!(
+            messages.iter().any(|m| m.contains("symlink roto")),
+            "{messages:?}"
+        );
+        assert!(
+            messages
+                .iter()
+                .any(|m| m.contains("default_brain 'brain' está archived")),
+            "{messages:?}"
+        );
+        let findings = store.doctor(Some("fantasma")).unwrap();
+        assert!(
+            findings
+                .iter()
+                .any(|f| f.message.contains("default_brain 'fantasma'"))
+        );
     }
 
     #[test]

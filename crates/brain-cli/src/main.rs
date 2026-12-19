@@ -179,8 +179,8 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Comprueba índice, enlaces, frontmatter y log
-    Lint {
+    /// Chequea la salud del cerebro y del almacén
+    Doctor {
         #[arg(long)]
         json: bool,
     },
@@ -566,9 +566,14 @@ fn run() -> Result<()> {
                 }
             }
         }
-        Command::Lint { json } => {
+        Command::Doctor { json } => {
             let repo = open_brain(&store, &config, cli_brain.as_deref())?;
-            let findings = repo.lint()?;
+            let mut findings = repo.doctor()?;
+            let default_brain = config
+                .default_brain
+                .clone()
+                .filter(|brain| !brain.trim().is_empty());
+            findings.extend(store.doctor(default_brain.as_deref())?);
             if json {
                 println!("{}", serde_json::to_string_pretty(&findings)?);
             } else if findings.is_empty() {

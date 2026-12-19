@@ -25,7 +25,7 @@ brain --brain homelab-27 remember "FTS5 permite BM25 en local" --title FTS5 --ta
 brain --brain homelab-27 decision "Wiki markdown como verdad" --rationale "El agente la lee sin integración"
 brain --brain homelab-27 search "BM25"
 brain --brain homelab-27 context --budget 3000
-brain --brain homelab-27 lint
+brain --brain homelab-27 doctor
 brain --brain homelab-27 session start "migrar storage"
 brain --brain homelab-27 session summary --done "pruebas en verde" --pending "release"
 brain --brain homelab-27 web
@@ -72,7 +72,7 @@ Sin plugin, cualquier agente puede trabajar directamente sobre el repositorio ma
 
 ## Verificación
 
-25 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS. Guía completa en [`docs/USO.md`](docs/USO.md).
+27 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS. Guía completa en [`docs/USO.md`](docs/USO.md).
 
 ## Documentación
 

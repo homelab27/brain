@@ -425,14 +425,19 @@ impl BrainServer {
     }
 
     #[tool(
-        description = "Ejecuta el lint mecánico: índice, enlaces, relaciones, frontmatter y log"
+        description = "Ejecuta el doctor mecánico: índice, enlaces, relaciones, frontmatter, fechas, adjuntos, log y almacén"
     )]
-    fn brain_lint(
+    fn brain_doctor(
         &self,
         Parameters(params): Parameters<BrainParam>,
     ) -> Result<CallToolResult, McpError> {
         let repo = self.repo(params.brain)?;
-        let findings = repo.lint().map_err(tool_error)?;
+        let mut findings = repo.doctor().map_err(tool_error)?;
+        findings.extend(
+            self.store()
+                .doctor(self.default_brain.as_deref())
+                .map_err(tool_error)?,
+        );
         json_result(&findings)
     }
 
@@ -494,7 +499,7 @@ impl ServerHandler for BrainServer {
             .with_instructions(
                 "Brain expone una wiki markdown local-first: brain_context, brain_search, \
                  brain_get, brain_list, brain_remember, brain_decision, brain_discovery, \
-                 brain_correction, brain_update, brain_lint, brain_session_start y \
+                 brain_correction, brain_update, brain_doctor, brain_session_start y \
                  brain_session_summary. La fuente de verdad son los ficheros markdown del repo; \
                  este servidor es una capa fina sobre ellos. Todas las tools aceptan el argumento \
                  opcional brain (slug del cerebro). Si el servidor arranca con \

@@ -48,4 +48,4 @@ En Desktop, actualiza desde la ficha del marketplace. El auto-update de marketpl
 
 ## Uso directo sin plugin
 
-Los cerebros son repositorios markdown normales: cualquier agente puede leer `wiki/index.md` y las páginas con sus herramientas de ficheros. El CLI (`brain search`, `brain context`, `brain lint`) y el MCP son opcionales.
+Los cerebros son repositorios markdown normales: cualquier agente puede leer `wiki/index.md` y las páginas con sus herramientas de ficheros. El CLI (`brain search`, `brain context`, `brain doctor`) y el MCP son opcionales.

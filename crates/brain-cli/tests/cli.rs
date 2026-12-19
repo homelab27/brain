@@ -126,8 +126,8 @@ fn flujo_basico_markdown() {
     let pages: Value = serde_json::from_slice(&items.stdout).unwrap();
     assert_eq!(pages.as_array().unwrap().len(), 2);
 
-    let lint = brain(&home, &["--brain", "homelab", "lint"]);
-    assert_ok(&lint);
+    let doctor = brain(&home, &["--brain", "homelab", "doctor"]);
+    assert_ok(&doctor);
 
     let context = brain(&home, &["--brain", "homelab", "context", "--budget", "500"]);
     assert_ok(&context);
@@ -180,29 +180,46 @@ fn sesiones_y_hook() {
 }
 
 #[test]
-fn lint_falla_con_enlace_roto() {
+fn doctor_detecta_problemas_de_pagina_adjuntos_y_almacen() {
     let (_dir, home) = setup();
     let page = home.join("brains/homelab/wiki/pages/rota.md");
     std::fs::write(
         &page,
-        "---\nid: rota\ntitle: Rota\ntype: wiki\n---\n\n[[no-existe]]\n",
+        "---\nid: otro\ntitle: Rota\ntype: wiki\n---\n\n[[no-existe]]\n\n[doc](no-existe.md)\n\n![](attachments/falta.png)\n\n![[fantasma.png]]\n",
     )
     .unwrap();
-    let lint = brain(&home, &["--brain", "homelab", "lint", "--json"]);
-    assert!(!lint.status.success());
-    let findings: Value = serde_json::from_slice(&lint.stdout).unwrap();
+    std::fs::write(
+        home.join("brains/homelab/wiki/attachments/huerfano.txt"),
+        "sin referencias",
+    )
+    .unwrap();
+    std::fs::write(home.join("config.toml"), "default_brain = \"fantasma\"\n").unwrap();
+
+    let doctor = brain(&home, &["--brain", "homelab", "doctor", "--json"]);
+    assert!(!doctor.status.success());
+    let findings: Value = serde_json::from_slice(&doctor.stdout).unwrap();
     let messages: Vec<String> = findings
         .as_array()
         .unwrap()
         .iter()
         .map(|finding| finding["message"].as_str().unwrap().to_string())
         .collect();
-    assert!(
-        messages
-            .iter()
-            .any(|message| message.contains("enlace roto"))
-    );
-    assert!(messages.iter().any(|message| message.contains("huérfana")));
+    for expected in [
+        "enlace roto",
+        "huérfana",
+        "no coincide con el fichero",
+        "enlace markdown roto",
+        "adjunto inexistente",
+        "embed roto",
+        "adjunto huérfano",
+        "default_brain 'fantasma'",
+        "falta created",
+    ] {
+        assert!(
+            messages.iter().any(|message| message.contains(expected)),
+            "falta '{expected}' en {messages:?}"
+        );
+    }
 }
 
 #[test]

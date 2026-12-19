@@ -10,7 +10,7 @@ Este repositorio es una wiki markdown mantenida por agentes. La fuente de verdad
 - `wiki/pages/<slug>.md` — una página por conocimiento (memoria, decisión, descubrimiento, corrección, wiki, incidencia, doc).
 - `wiki/sessions/<slug>.md` — traspasos de sesión.
 - `wiki/index.md` — catálogo: una línea por página enlazada, agrupada por tipo (`## <tipo>`). Se lee primero para responder.
-- `wiki/log.md` — registro append-only: `## [ISO-8601] ingest|query|lint|session — resumen`.
+- `wiki/log.md` — registro append-only: `## [ISO-8601] ingest|query|doctor|session — resumen`.
 - `wiki/attachments/` — adjuntos referenciados por las páginas.
 
 ## Formato de página
@@ -41,7 +41,7 @@ Campos específicos por tipo en frontmatter (o en el cuerpo): decisión (`ration
 
 1. **Ingest:** lee la fuente en `raw/`, crea o actualiza la página con `brain remember|decision|discovery|correction` o editando markdown. Actualiza `wiki/index.md` y añade una entrada a `wiki/log.md` (el CLI/MCP lo hacen solos). Una fuente puede tocar varias páginas.
 2. **Query:** lee `wiki/index.md`, abre las páginas relevantes y responde citando los slugs. Si la respuesta es valiosa, guárdala como página nueva.
-3. **Lint:** ejecuta `brain lint`. Corrige páginas huérfanas, enlaces/relaciones rotas, frontmatter inválido y, tú, contradicciones, afirmaciones obsoletas, conceptos sin página y cruces que falten.
+3. **Doctor:** ejecuta `brain doctor`. Corrige páginas huérfanas, enlaces/relaciones/adjuntos rotos, frontmatter, fechas o metadatos inválidos y, tú, contradicciones, afirmaciones obsoletas, conceptos sin página y cruces que falten.
 4. **Sesión:** al empezar, carga el contexto (`brain context`, o el hook lo inyecta). Al terminar, guarda el traspaso con `brain session summary`.
 
 ## Reglas

@@ -132,7 +132,7 @@ fn exporta_sqlite_legado_a_markdown() {
     assert!(log.contains("migrate"));
     assert!(log.contains("session"));
 
-    let findings = repo.lint().unwrap();
+    let findings = repo.doctor().unwrap();
     assert!(
         findings.iter().all(|finding| finding.severity != "error"),
         "{findings:?}"

@@ -50,7 +50,7 @@ fn mcp_stdio_expone_tools_finas_y_escribe_markdown() {
             json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"brain_search","arguments":{"query":"BM25"}}}).to_string(),
             json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"brain_context","arguments":{"budget_tokens":500}}}).to_string(),
             json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"brain_remember","arguments":{"text":"Markdown es la verdad","title":"Verdad"}}}).to_string(),
-            json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"brain_lint","arguments":{}}}).to_string(),
+            json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"brain_doctor","arguments":{}}}).to_string(),
         ];
         for line in lines {
             stdin.write_all(line.as_bytes()).unwrap();
@@ -86,7 +86,7 @@ fn mcp_stdio_expone_tools_finas_y_escribe_markdown() {
         "brain_discovery",
         "brain_correction",
         "brain_update",
-        "brain_lint",
+        "brain_doctor",
         "brain_session_start",
         "brain_session_summary",
     ] {
@@ -96,6 +96,7 @@ fn mcp_stdio_expone_tools_finas_y_escribe_markdown() {
         "brain_relate",
         "brain_scan",
         "brain_doctor_run",
+        "brain_lint",
         "brain_generate_prepare",
     ] {
         assert!(!tools.contains(&removed.to_string()), "sobra {removed}");
@@ -115,8 +116,8 @@ fn mcp_stdio_expone_tools_finas_y_escribe_markdown() {
     assert_eq!(created["id"], "verdad");
     assert!(home.join("brains/demo/wiki/pages/verdad.md").is_file());
 
-    let lint_text = by_id(6)["result"]["content"][0]["text"].as_str().unwrap();
-    let findings: Value = serde_json::from_str(lint_text).unwrap();
+    let doctor_text = by_id(6)["result"]["content"][0]["text"].as_str().unwrap();
+    let findings: Value = serde_json::from_str(doctor_text).unwrap();
     assert_eq!(findings.as_array().unwrap().len(), 0, "{findings}");
 }
 

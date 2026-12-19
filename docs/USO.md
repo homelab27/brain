@@ -28,7 +28,7 @@ brain --brain homelab-27 discovery "El hook desbordaba presupuesto" --evidence "
 brain --brain homelab-27 correction "Backup sin WAL falla" --context "..." --solution "..." --prevents "..."
 ```
 
-Cada escritura actualiza la página, `wiki/index.md` y `wiki/log.md`. También puedes crear o editar páginas markdown a mano siguiendo `AGENTS.md`; después ejecuta `brain lint`.
+Cada escritura actualiza la página, `wiki/index.md` y `wiki/log.md`. También puedes crear o editar páginas markdown a mano siguiendo `AGENTS.md`; después ejecuta `brain doctor`.
 
 | Tipo | Uso |
 |---|---|
@@ -60,16 +60,16 @@ La búsqueda usa FTS5/BM25 sobre un índice derivado en `.brain/index.sqlite`. S
 
 El contexto se acota por presupuesto aproximado (4 caracteres por token): incluye `index.md`, las últimas entradas de `log.md` y la última sesión.
 
-## 5. Lint y esquema para agentes
+## 5. Doctor y esquema para agentes
 
 ```bash
-brain --brain homelab-27 lint
-brain --brain homelab-27 lint --json
+brain --brain homelab-27 doctor
+brain --brain homelab-27 doctor --json
 ```
 
-`lint` comprueba frontmatter inválido, páginas huérfanas sin entrada en `index.md`, entradas de índice rotas, enlaces `[[slug]]` y `related` a páginas inexistentes, ids duplicados y formato de `log.md`. Devuelve código 1 si hay hallazgos.
+`doctor` comprueba estructura del cerebro (ficheros y directorios esperados), frontmatter inválido, `id` distinto del nombre de fichero, fechas `created`/`updated` ISO-8601 y orden, `confidence` en `0..1`, páginas huérfanas sin entrada en `index.md`, entradas de índice rotas o duplicadas, secciones de índice de tipo desconocido, enlaces `[[slug]]` y `related` a páginas inexistentes, enlaces markdown relativos rotos, embeds `![[...]]` y adjuntos inexistentes o huérfanos, y formato de `log.md`. Además revisa el almacén: symlinks rotos en `~/.brain/brains/`, `brain.toml` inválidos, slug que no coincide con el directorio y `default_brain` inexistente o archivado. Devuelve código 1 si hay hallazgos.
 
-Cada cerebro incluye un `AGENTS.md` con la estructura, el formato de página, las operaciones (ingest, query, lint, sesión) y las reglas para agentes. Las contradicciones y conceptos que falten los revisa el agente.
+Cada cerebro incluye un `AGENTS.md` con la estructura, el formato de página, las operaciones (ingest, query, doctor, sesión) y las reglas para agentes. Las contradicciones y conceptos que falten los revisa el agente.
 
 ## 6. Sesiones y hooks
 
@@ -87,7 +87,7 @@ El hook `start` imprime JSON con `hookSpecificOutput.additionalContext` (formato
 {"mcpServers":{"brain":{"command":"/ruta/a/brain","args":["--brain","homelab-27","mcp"]}}}
 ```
 
-Tools: `brain_context`, `brain_search`, `brain_get`, `brain_list`, `brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`, `brain_update`, `brain_lint`, `brain_session_start` y `brain_session_summary`. Todas aceptan `brain` opcional. Con `brain mcp --no-default-brain` se ignora `--brain`/`default_brain` y `brain` es obligatorio en cada llamada; es el modo para Claude Desktop con un único servidor global y un cerebro por Project. Ver [`claude-desktop.md`](claude-desktop.md).
+Tools: `brain_context`, `brain_search`, `brain_get`, `brain_list`, `brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`, `brain_update`, `brain_doctor`, `brain_session_start` y `brain_session_summary`. Todas aceptan `brain` opcional. Con `brain mcp --no-default-brain` se ignora `--brain`/`default_brain` y `brain` es obligatorio en cada llamada; es el modo para Claude Desktop con un único servidor global y un cerebro por Project. Ver [`claude-desktop.md`](claude-desktop.md).
 
 ## 8. Web de solo lectura
 

@@ -9,6 +9,6 @@ pub use page::{
     PAGE_STATUSES, PAGE_TYPES, Page, Relation, iso_from_unix, now_iso, parse_page, render_page,
 };
 pub use repo::{
-    BrainMeta, BrainRepo, BrainStore, LintFinding, PageFilter, PageSummary, SearchHit,
+    BrainMeta, BrainRepo, BrainStore, DoctorFinding, PageFilter, PageSummary, SearchHit,
     SearchOptions, init_brain_dir,
 };

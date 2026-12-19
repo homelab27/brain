@@ -6,7 +6,7 @@ Brain 1.x incluía `brain agents` (crate `brain-agent`): un instalador con rollb
 
 1. **Plugin de Claude** (`claude plugin install brain@homelab27`): MCP STDIO, hook `SessionStart`/`Stop` y skills `brain-retomar`/`brain-cerrar`. Ver [`plugins/brain/README.md`](../plugins/brain/README.md).
 2. **Manejo directo sobre ficheros**: cada cerebro trae `AGENTS.md`; cualquier agente lee `wiki/index.md` y las páginas con sus herramientas de ficheros.
-3. **CLI**: `brain context --budget 3000` imprime el contexto acotado; `brain search` y `brain lint` operan sobre el mismo repo.
+3. **CLI**: `brain context --budget 3000` imprime el contexto acotado; `brain search` y `brain doctor` operan sobre el mismo repo.
 4. **MCP manual**: añade a la configuración del harness `{"command":"brain","args":["--brain","<slug>","mcp"]}`.
 
 No hay instalador ni archivos de estado por harness: si quieres integrar otro cliente, usa el CLI o declara el servidor MCP en su configuración.
