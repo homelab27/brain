@@ -11,18 +11,27 @@ const catalog = byId("catalog");
 const heading = byId("results-heading");
 const backToCatalog = byId("back-to-catalog");
 const count = byId("count");
-const status = byId("status");
+const countLabel = byId("count-label");
+const statusNode = byId("status");
 const detail = byId("detail");
+const navSearchForm = byId("nav-search-form");
+const navSearch = byId("nav-search");
+const catalogSection = byId("catalogo");
 const kinds = new Map(Array.from(kind.options, ({ value, text }) => [value, text]));
 const groupLabels = new Map(Array.from(kind.options, ({ value, dataset }) => [value, dataset.group]));
+const viewButtons = Array.from(document.querySelectorAll("[data-view]"));
 
 let listRequest;
 let detailRequest;
 let currentQuery = "";
+let currentView = "cards";
+let lastHits = [];
+let lastBase = "";
+let searching = false;
 
 function showStatus(message) {
-  status.textContent = message;
-  status.hidden = !message;
+  statusNode.textContent = message;
+  statusNode.hidden = !message;
 }
 
 async function get(path, signal) {
@@ -41,37 +50,86 @@ function element(tag, className, value) {
   return node;
 }
 
+function kindClass(kind) {
+  return `chip kind-${kind}`;
+}
+
 function resultCard(hit, base) {
-  const row = document.createElement("li");
-  const button = element("button", "result", "");
+  const button = element("button", "result shelf-card", "");
   button.type = "button";
   button.setAttribute("aria-haspopup", "dialog");
-  const top = element("span", "result-top", "");
-  top.append(element("span", "chip", kinds.get(hit.kind) || hit.kind));
-  if (hit.status === "archived") {
-    top.append(element("span", "chip archived", "Archivado"));
-  }
-  top.append(element("span", "slug", hit.slug));
-  button.append(top, element("span", "result-title", hit.title));
+  const kindLabel = kinds.get(hit.kind) || hit.kind;
+  const archived = hit.status === "archived";
+
+  const top = element("span", "shelf-top", "");
+  top.append(element("span", "shelf-owner", hit.slug || `Brain / ${kindLabel}`));
+  top.append(element("span", "shelf-stars", archived ? "Archivado" : "Activo"));
+
+  const spec = element("span", "shelf-spec", "");
+  spec.append(element("span", kindClass(hit.kind), kindLabel));
+
+  const foot = element("span", "shelf-foot", "");
+  foot.append(element("span", archived ? "shelf-time" : "ok", archived ? "Archivado" : "✓ Disponible"));
+  foot.append(element("span", "shelf-open", "Abrir →"));
+
+  const desc = element("span", "shelf-desc", "");
   if (hit.snippet) {
-    const snippet = element("span", "result-snippet", "");
     const fragments = hit.snippet.split(/»([^«]+)«/);
     fragments.forEach((text, index) => {
-      snippet.append(index % 2 ? element("mark", "", text) : text);
+      desc.append(index % 2 ? element("mark", "", text) : text);
     });
-    button.append(snippet);
   } else if (hit.summary) {
-    button.append(element("span", "result-snippet", hit.summary));
+    desc.textContent = hit.summary;
   }
+
+  button.append(top, element("span", "shelf-name", hit.title), desc, spec, foot);
   button.addEventListener("click", () => openDetail(base, hit.id));
-  row.append(button);
-  return row;
+  return button;
+}
+
+function resultTable(hits, base) {
+  const wrap = element("div", "result-table-wrap", "");
+  const table = document.createElement("table");
+  table.className = "result-table";
+  const thead = document.createElement("thead");
+  const headRow = document.createElement("tr");
+  for (const [label, className] of [["Tipo", ""], ["Título", ""], ["Slug", "col-slug"], ["Estado", ""]]) {
+    const th = element("th", className, label);
+    th.scope = "col";
+    headRow.append(th);
+  }
+  thead.append(headRow);
+  const tbody = document.createElement("tbody");
+  for (const hit of hits) {
+    const archived = hit.status === "archived";
+    const kindLabel = kinds.get(hit.kind) || hit.kind;
+    const row = document.createElement("tr");
+    const kindCell = document.createElement("td");
+    kindCell.append(element("span", kindClass(hit.kind), kindLabel));
+    const titleCell = document.createElement("td");
+    const titleButton = element("button", "table-title", hit.title);
+    titleButton.type = "button";
+    titleButton.setAttribute("aria-haspopup", "dialog");
+    titleButton.addEventListener("click", () => openDetail(base, hit.id));
+    titleCell.append(titleButton);
+    const summaryText = hit.summary || (hit.snippet ? hit.snippet.replace(/[»«]/g, "") : "");
+    if (summaryText) titleCell.append(element("span", "table-summary", summaryText));
+    const slugCell = element("td", "table-slug col-slug", hit.slug || "—");
+    const statusCell = document.createElement("td");
+    statusCell.append(element("span", archived ? "table-status archived" : "table-status ok", archived ? "Archivado" : "Activo"));
+    row.append(kindCell, titleCell, slugCell, statusCell);
+    tbody.append(row);
+  }
+  table.append(thead, tbody);
+  wrap.append(table);
+  return wrap;
 }
 
 async function openDetail(base, id) {
   detailRequest?.abort();
   const request = new AbortController();
   detailRequest = request;
+  byId("detail-kind").className = "chip";
   byId("detail-kind").textContent = "";
   byId("detail-slug").textContent = "";
   byId("detail-title").textContent = "Cargando…";
@@ -81,6 +139,7 @@ async function openDetail(base, id) {
   try {
     const item = await get(`${base}/items/${encodeURIComponent(id)}`, request.signal);
     if (request.signal.aborted) return;
+    byId("detail-kind").className = kindClass(item.kind);
     byId("detail-kind").textContent = kinds.get(item.kind) || item.kind;
     byId("detail-slug").textContent = [item.slug, ...item.tags].join(" · ");
     byId("detail-title").textContent = item.title;
@@ -106,25 +165,66 @@ function renderCatalog(entries, base) {
     const items = groups.get(key);
     if (!items) continue;
     const group = element("section", "catalog-group", "");
-    const label = element("h3", "", groupLabels.get(key) || key);
+    const label = element("h3", "catalog-heading", groupLabels.get(key) || key);
     label.id = `catalog-group-${key}`;
     label.append(element("span", "count", String(items.length)));
     group.setAttribute("aria-labelledby", label.id);
-    const list = element("ul", "result-list catalog-list", "");
-    for (const entry of items) list.append(resultCard(entry, base));
+    let list;
+    if (currentView === "table") {
+      list = resultTable(items, base);
+    } else {
+      list = element("div", "result-list shelf-grid", "");
+      for (const entry of items) list.append(resultCard(entry, base));
+    }
     group.append(label, list);
     cards.append(group);
   }
   catalog.replaceChildren(cards);
 }
 
+function renderEntries() {
+  results.replaceChildren();
+  catalog.replaceChildren();
+  results.className = currentView === "table" ? "result-list" : "result-list shelf-grid";
+  if (searching) {
+    if (currentView === "table") {
+      if (lastHits.length) results.append(resultTable(lastHits, lastBase));
+    } else {
+      results.replaceChildren(...lastHits.map((hit) => resultCard(hit, lastBase)));
+    }
+  } else {
+    renderCatalog(lastHits, lastBase);
+  }
+}
+
+function setView(view) {
+  currentView = view === "table" ? "table" : "cards";
+  for (const button of viewButtons) {
+    const active = button.dataset.view === currentView;
+    button.classList.toggle("on", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+  try {
+    localStorage.setItem("brain-view", currentView);
+  } catch {
+    // La vista sigue activa en la página actual.
+  }
+  if (lastBase) renderEntries();
+}
+
+function syncQuery(value) {
+  query.value = value;
+  if (navSearch) navSearch.value = value;
+}
+
 async function loadEntries() {
   listRequest?.abort();
   results.replaceChildren();
   catalog.replaceChildren();
-  count.textContent = "";
+  count.textContent = "0";
+  countLabel.textContent = "resultados";
   count.removeAttribute("aria-label");
-  const searching = Boolean(currentQuery);
+  searching = Boolean(currentQuery);
   heading.textContent = searching ? "Resultados" : "Catálogo";
   backToCatalog.hidden = !searching;
   const request = new AbortController();
@@ -138,13 +238,12 @@ async function loadEntries() {
     const path = searching ? "search" : "items";
     const hits = await get(`${base}/${path}?${parameters}`, request.signal);
     if (request.signal.aborted) return;
-    if (searching) {
-      results.replaceChildren(...hits.map((hit) => resultCard(hit, base)));
-    } else {
-      renderCatalog(hits, base);
-    }
-    count.textContent = searching && hits.length === 50 ? "50 mostrados" : String(hits.length);
+    lastHits = hits;
+    lastBase = base;
+    renderEntries();
+    count.textContent = String(hits.length);
     count.setAttribute("aria-label", `${hits.length} registros mostrados`);
+    countLabel.textContent = searching && hits.length === 50 ? "mostrados" : (searching ? "resultados" : "registros en el catálogo");
     const emptyMessage = searching ? "Sin resultados para esta búsqueda." : "No hay registros para mostrar.";
     showStatus(hits.length ? "" : emptyMessage);
   } catch (error) {
@@ -152,25 +251,65 @@ async function loadEntries() {
   }
 }
 
+function runSearch(value, { scroll = true } = {}) {
+  currentQuery = value.trim();
+  syncQuery(value);
+  loadEntries();
+  if (scroll) catalogSection?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  currentQuery = query.value.trim();
-  loadEntries();
+  runSearch(query.value);
 });
+
+navSearchForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  runSearch(navSearch.value);
+});
+
+document.querySelectorAll("[data-example]").forEach((link) => {
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    runSearch(link.dataset.example);
+  });
+});
+
+byId("search-fab")?.addEventListener("click", (event) => {
+  event.preventDefault();
+  form.scrollIntoView({ behavior: "smooth", block: "center" });
+  query.focus({ preventScroll: true });
+});
+
 backToCatalog.addEventListener("click", () => {
   currentQuery = "";
-  query.value = "";
+  syncQuery("");
   kind.value = "";
   loadEntries();
   heading.focus();
 });
 brain.addEventListener("change", () => {
   currentQuery = "";
-  query.value = "";
+  syncQuery("");
   kind.value = "";
   loadEntries();
 });
 kind.addEventListener("change", loadEntries);
+
+for (const button of viewButtons) {
+  button.addEventListener("click", () => setView(button.dataset.view));
+}
+try {
+  const savedView = localStorage.getItem("brain-view");
+  if (savedView === "table" || savedView === "cards") currentView = savedView;
+} catch {
+  // Vista por defecto.
+}
+for (const button of viewButtons) {
+  const active = button.dataset.view === currentView;
+  button.classList.toggle("on", active);
+  button.setAttribute("aria-pressed", String(active));
+}
 
 async function initialize() {
   try {
@@ -183,6 +322,11 @@ async function initialize() {
     }
     if (data.selected) brain.value = data.selected;
     for (const control of [brain, kind, query, submit]) control.disabled = false;
+    const initialQuery = new URLSearchParams(location.search).get("q");
+    if (initialQuery) {
+      currentQuery = initialQuery.trim();
+      syncQuery(initialQuery);
+    }
     loadEntries();
   } catch (error) {
     brain.replaceChildren(new Option("No disponible"));

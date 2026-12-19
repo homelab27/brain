@@ -74,6 +74,15 @@ fn router(state: WebState, host: String) -> Router {
             }),
         )
         .route(
+            "/global.css",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+                    include_str!("../web/global.css"),
+                )
+            }),
+        )
+        .route(
             "/app.css",
             get(|| async {
                 (
@@ -111,15 +120,14 @@ fn router(state: WebState, host: String) -> Router {
             }),
         )
         .route("/fonts/{name}", get(font))
+        .route("/brain-jar.png", get(jar))
         .route(
             "/fonts/licenses",
             get(|| async {
                 concat!(
-                    include_str!("../web/fonts/OFL-bricolagegrotesque.txt"),
+                    include_str!("../web/fonts/OFL-archivo.txt"),
                     "\n\n",
-                    include_str!("../web/fonts/OFL-geist.txt"),
-                    "\n\n",
-                    include_str!("../web/fonts/OFL-geistmono.txt"),
+                    include_str!("../web/fonts/OFL-ibmplexmono.txt"),
                 )
             }),
         )
@@ -131,11 +139,21 @@ fn router(state: WebState, host: String) -> Router {
         .with_state(state)
 }
 
+async fn jar() -> Response {
+    (
+        [(header::CONTENT_TYPE, "image/png")],
+        &include_bytes!("../web/brain-jar.png")[..],
+    )
+        .into_response()
+}
+
 async fn font(Path(name): Path<String>) -> Response {
     let bytes: &[u8] = match name.as_str() {
-        "bricolage.woff2" => include_bytes!("../web/fonts/bricolage.woff2"),
-        "geist.woff2" => include_bytes!("../web/fonts/geist.woff2"),
-        "geist-mono.woff2" => include_bytes!("../web/fonts/geist-mono.woff2"),
+        "archivo.woff2" => include_bytes!("../web/fonts/archivo.woff2"),
+        "plex-400.woff2" => include_bytes!("../web/fonts/plex-400.woff2"),
+        "plex-500.woff2" => include_bytes!("../web/fonts/plex-500.woff2"),
+        "plex-600.woff2" => include_bytes!("../web/fonts/plex-600.woff2"),
+        "plex-700.woff2" => include_bytes!("../web/fonts/plex-700.woff2"),
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
     ([(header::CONTENT_TYPE, "font/woff2")], bytes).into_response()
@@ -166,7 +184,9 @@ async fn local_browser(State(host): State<String>, request: Request, next: Next)
     let headers = response.headers_mut();
     headers.insert(
         header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'"),
+        HeaderValue::from_static(
+            "default-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'",
+        ),
     );
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
@@ -372,6 +392,45 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn web_serves_theme_stylesheet_and_local_fonts() {
+        let (app, _dir) = setup();
+        for (uri, content_type, needle) in [
+            ("/", "text/html", "/global.css"),
+            ("/", "text/html", "brain-jar.png"),
+            ("/", "text/html", "incidencia"),
+            ("/ayuda", "text/html", "/global.css"),
+            ("/global.css", "text/css", "--wrench:"),
+            ("/app.css", "text/css", "archivo.woff2"),
+            ("/help.css", "text/css", ".help-layout"),
+            ("/fonts/archivo.woff2", "font/woff2", ""),
+            ("/fonts/plex-400.woff2", "font/woff2", ""),
+            ("/brain-jar.png", "image/png", ""),
+            ("/fonts/licenses", "text/plain", "SIL Open Font License"),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(request(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{uri}");
+            assert!(
+                response.headers()[header::CONTENT_TYPE]
+                    .to_str()
+                    .unwrap()
+                    .starts_with(content_type),
+                "{uri}"
+            );
+            let body = response.into_body().collect().await.unwrap().to_bytes();
+            if !needle.is_empty() {
+                assert!(
+                    std::str::from_utf8(&body).unwrap().contains(needle),
+                    "{uri}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn browser_can_search_and_open_items_without_a_token() {
         let (app, _dir) = setup();
         let page = app
@@ -383,7 +442,7 @@ mod tests {
         assert!(page.headers().contains_key(header::CONTENT_SECURITY_POLICY));
         let body = page.into_body().collect().await.unwrap().to_bytes();
         let html = std::str::from_utf8(&body).unwrap();
-        assert!(html.contains(&format!(" - {}</div>", env!("CARGO_PKG_VERSION"))));
+        assert!(html.contains(&format!("Versión {}</span>", env!("CARGO_PKG_VERSION"))));
 
         let brains = get_json(&app, "/data/brains").await;
         assert_eq!(brains["selected"], "demo");
