@@ -1,0 +1,1768 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>gitmanual — Manuales de instalación para open source</title>
+  <meta name="description" content="Demostración completa del sistema de diseño de gitmanual: landing, manual, Deep Inspection, Pro y todos los componentes.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&amp;family=IBM+Plex+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="global.css">
+  <style>
+    /* Solo lo que global.css deja al componente: las fuentes (next/font en la app) y utilidades de la maqueta. */
+    :root {
+      --font-display: "Archivo";
+      --font-sans: "Archivo";
+      --font-mono: "IBM Plex Mono";
+    }
+    html { scroll-behavior: smooth; }
+    .sec { padding: 72px 0; }
+    .sec-tint { background: var(--sheet); border-block: 1px solid var(--line); }
+    .sec > .wrap > .how-head { margin-bottom: 28px; }
+    .demo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+    .demo-stack { display: grid; gap: 14px; align-content: start; }
+    .demo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .demo-row + .demo-row { margin-top: 14px; }
+    .swatches { display: grid; grid-template-columns: repeat(auto-fit, minmax(116px, 1fr)); gap: 10px; }
+    .swatch { border: 1.5px solid var(--ink); border-radius: 12px; padding: 8px; background: var(--sheet); box-shadow: 2px 2px 0 var(--ink); font: 600 var(--fs-label)/1.4 var(--mono); }
+    .swatch i { display: block; height: 42px; margin-bottom: 7px; border: 1px solid var(--line-strong); border-radius: 7px; }
+    .swatch b { display: block; }
+    .swatch span { color: var(--pencil); font-weight: 500; }
+    .shelf-empty { grid-column: 1 / -1; }
+    .footer { padding-bottom: 76px; }
+    @media (max-width: 960px) {
+      .demo-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 900px) { .nav-links a.nav-opt { display: none; } }
+    @media (max-width: 760px) { .sec { padding: 52px 0; } }
+    @media (max-width: 560px) {
+      .swatches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 360px) {
+      .spec { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .spec div { padding: 10px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Saltar al contenido</a>
+
+  <div class="launch" id="launch">
+    <span>Nuevo: <b>Deep Inspection</b> te dice qué falla antes de que instales nada.</span>
+    <a href="#inspection">Ver informe →</a>
+    <button class="launch-x" type="button" aria-label="Cerrar aviso">×</button>
+  </div>
+
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="wordmark" href="#top" aria-label="gitmanual, inicio">
+        <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+          <rect x="7" y="10" width="18" height="16" rx="3" fill="#ff6b2c" stroke="#15161a" stroke-width="2.4"/>
+          <path d="M7 15h18" stroke="#15161a" stroke-width="2.4"/>
+          <path d="M12 10l4-5 4 5" fill="none" stroke="#15161a" stroke-width="2.4" stroke-linejoin="round"/>
+          <path d="M13 21l2 2 4-5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        gitmanual
+      </a>
+
+      <form class="nav-search" role="search" id="navSearchForm">
+        <input id="site-search" type="search" placeholder="Buscar un repo: owner/name" aria-label="Buscar manuales" autocomplete="off">
+        <kbd>/</kbd>
+      </form>
+
+      <nav class="nav-links" aria-label="Principal">
+        <a href="#top" aria-current="page">Inicio</a>
+        <a href="#manuales"><span class="nav-full">Manuales</span><span class="nav-short">Repos</span></a>
+        <a href="#sistemas">Sistemas</a>
+        <a class="nav-pro" href="#pro">Pro</a>
+        <a class="nav-ext nav-opt" href="#componentes">Developers</a>
+        <a class="nav-gh" href="#" aria-label="Estrella en GitHub">
+          <span class="nav-gh-label">
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.1.1 1.7 1.2 1.7 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.2-1.3-5.2-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.7.8 1.2 1.8 1.2 3.1 0 4.4-2.6 5.4-5.2 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z"/></svg>
+            Star
+          </span>
+          <span class="nav-stars">
+            <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8 5.7 21.4l1.5-7.1L1.8 9.4 9 8.6z"/></svg>
+            4.2k
+          </span>
+        </a>
+        <details class="account">
+          <summary aria-label="Tu cuenta">
+            <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Crect width='64' height='64' fill='%23ff6b2c'/%3E%3Ctext x='32' y='43' font-family='Arial' font-size='30' font-weight='700' text-anchor='middle' fill='%2315161a'%3ED%3C/text%3E%3C/svg%3E" alt="">
+          </summary>
+          <div class="account-list">
+            <p class="account-who"><b>destroyer</b> <span class="account-pro">Pro</span></p>
+            <a href="#">Mis repos guardados</a>
+            <a href="#pro">Plan y facturación</a>
+            <a href="#componentes">Ajustes</a>
+            <button class="account-out" type="button">Cerrar sesión</button>
+          </div>
+        </details>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="eyebrow">Manuales de instalación · open source</p>
+          <h1 class="display">Instala cualquier repo. <span class="assembly">Sin sustos.</span></h1>
+          <p class="lead">El veredicto antes de empezar, los pasos exactos y un informe de lo que puede fallar. Hecho a mano para proyectos open source.</p>
+
+          <form class="addr addr-lg" id="repoForm">
+            <label class="addr-bar">
+              <span class="addr-host"><b>git</b>manual.dev/</span>
+              <input id="repoInput" type="text" placeholder="owner/repo" aria-label="Repositorio de GitHub" autocomplete="off">
+            </label>
+            <button class="btn btn-go" type="submit">Abrir manual →</button>
+          </form>
+          <p class="try">
+            Prueba:
+            <a href="#manual">supabase/supabase</a>
+            <a href="#manuales">n8n-io/n8n</a>
+            <a href="#manuales">immich-app/immich</a>
+          </p>
+          <p class="trick">Antes: <s>leer 40 READMEs</s> · Ahora: <b>un manual</b> · <a href="#componentes">Mira todo lo que incluye</a></p>
+        </div>
+
+        <div class="manual" aria-label="Vista previa de un manual">
+          <div class="manual-top">
+            <span>gitmanual / supabase</span>
+            <span><span class="dot yes"></span> Verificado</span>
+          </div>
+          <div class="explode">
+            <ul class="parts-float">
+              <li style="left:16%;top:0;--i:0"><b>Docker</b><small>1 pieza</small></li>
+              <li style="left:84%;top:16%;--i:1"><b>Node 20</b><small>2 piezas</small></li>
+              <li style="left:20%;top:44%;--i:2"><b>Postgres 15</b><small>1 pieza</small></li>
+            </ul>
+            <svg class="box" viewBox="0 0 300 252" aria-hidden="true">
+              <g class="flap flap-back">
+                <path d="M70 138 L32 102 L32 74 L70 108 Z" fill="#fff" stroke="#15161a" stroke-width="6" stroke-linejoin="round"/>
+              </g>
+              <g class="flap flap-front">
+                <path d="M230 138 L268 102 L268 74 L230 108 Z" fill="#fff" stroke="#15161a" stroke-width="6" stroke-linejoin="round"/>
+              </g>
+              <rect x="58" y="130" width="184" height="116" rx="12" fill="#ff6b2c" stroke="#15161a" stroke-width="6"/>
+              <rect x="58" y="130" width="184" height="30" rx="12" fill="#e0561c" stroke="#15161a" stroke-width="6"/>
+              <rect x="126" y="178" width="48" height="22" rx="6" fill="#fff" stroke="#15161a" stroke-width="5"/>
+              <path d="M136 189h28" stroke="#ff6b2c" stroke-width="5" stroke-linecap="round"/>
+              <path d="M96 222h108" stroke="#15161a" stroke-width="5" stroke-linecap="round" opacity=".45"/>
+              <g fill="none" stroke="#15161a" stroke-width="5" stroke-linejoin="round">
+                <rect x="112" y="58" width="76" height="52" rx="9" fill="#fff"/>
+                <path d="M112 74h76"/>
+                <path d="M126 92l8 8-8 8M142 108h12" stroke-linecap="round" stroke="#ff6b2c"/>
+                <circle cx="96" cy="96" r="16" fill="#ffc53d"/>
+                <path d="M96 88v16M88 96h16" stroke-linecap="round"/>
+                <circle cx="214" cy="92" r="15" fill="#2fd394"/>
+                <path d="M207 92l5 5 9-10" stroke-linecap="round"/>
+              </g>
+            </svg>
+            <span class="sticker sticker-yes" style="animation:none">Funciona<small>en 4 pasos</small></span>
+          </div>
+          <div class="manual-foot">
+            <span>4 pasos · 12 min</span>
+            <a class="open-link" href="#manual">Abrir manual →</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <p class="eyebrow" style="color:var(--sky)">Cómo funciona</p>
+        <h2 class="display-md">Del repo a “funciona” en tres hojas.</h2>
+        <ol class="pages">
+          <li class="page">
+            <span class="page-n">01</span>
+            <svg class="art" viewBox="0 0 160 96" aria-hidden="true">
+              <rect x="8" y="12" width="144" height="72" rx="10" fill="var(--paper)" stroke="var(--ink)" stroke-width="3"/>
+              <path d="M8 30h144" stroke="var(--ink)" stroke-width="2"/>
+              <circle cx="20" cy="21" r="3" fill="var(--no)"/><circle cx="30" cy="21" r="3" fill="var(--maybe)"/><circle cx="40" cy="21" r="3" fill="var(--yes)"/>
+              <text class="art-t" x="22" y="54" fontSize="13">$ gitmanual add</text>
+              <text class="art-t" x="22" y="74" fontSize="13" fill="#ff6b2c">owner/repo</text>
+            </svg>
+            <h3>Pega la URL</h3>
+            <p>El repo que ibas a clonar. Sin cuenta, sin instalar nada.</p>
+          </li>
+          <li class="page">
+            <span class="page-n">02</span>
+            <svg class="art" viewBox="0 0 160 96" aria-hidden="true">
+              <circle cx="80" cy="48" r="34" fill="var(--yes)" stroke="var(--ink)" stroke-width="3"/>
+              <path d="M64 49l11 11 22-25" fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M18 24l10 5M142 24l-10 5M18 72l10-5M142 72l-10-5" stroke="var(--wrench)" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+            <h3>Lee el veredicto</h3>
+            <p>Funciona, funcionará con matices o no pierdas el tiempo. Y por qué.</p>
+          </li>
+          <li class="page">
+            <span class="page-n">03</span>
+            <svg class="art" viewBox="0 0 160 96" aria-hidden="true">
+              <rect x="10" y="10" width="140" height="76" rx="10" fill="var(--ink)"/>
+              <circle cx="28" cy="30" r="6" fill="var(--wrench)"/>
+              <path d="M42 30h78M42 48h92M42 66h64" stroke="var(--paper)" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+              <text x="26" y="35" fontSize="10" fontFamily="monospace" fontWeight="700" fill="var(--ink)">1</text>
+            </svg>
+            <h3>Sigue los pasos</h3>
+            <p>Comandos listos para copiar, piezas necesarias y un PDF si lo quieres en papel.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="shelf" id="manuales">
+      <div class="wrap">
+        <div class="shelf-head">
+          <div>
+            <p class="eyebrow">Manuales verificados</p>
+            <h2 class="display-md">Los que la gente instala de verdad.</h2>
+          </div>
+          <div class="view-switch" role="group" aria-label="Vista de manuales">
+            <button type="button" aria-current="page">Todos <span class="count">6</span></button>
+            <button type="button">Rising <span class="count">3</span></button>
+          </div>
+        </div>
+
+        <form class="filters" id="filters" onsubmit="return false">
+          <label class="filter filter-q">
+            <span class="filter-label">Buscar</span>
+            <input id="filter-q" type="search" placeholder="owner/repo o palabra clave" autocomplete="off">
+          </label>
+          <label class="filter">
+            <span class="filter-label">Sistema</span>
+            <select id="filter-system">
+              <option value="">Todos</option>
+              <option value="cloud">Base de datos</option>
+              <option value="automation">Automatización</option>
+              <option value="selfhosted">Self-hosted</option>
+              <option value="web">Web</option>
+              <option value="ai">IA</option>
+            </select>
+          </label>
+          <label class="filter">
+            <span class="filter-label">Dificultad</span>
+            <select id="filter-difficulty">
+              <option value="">Todas</option>
+              <option value="1">Fácil</option>
+              <option value="2">Media</option>
+              <option value="3">Difícil</option>
+            </select>
+          </label>
+          <label class="filter">
+            <span class="filter-label">Lenguaje</span>
+            <select id="filter-language">
+              <option value="">Todos</option>
+              <option value="TypeScript">TypeScript</option>
+              <option value="Go">Go</option>
+              <option value="Python">Python</option>
+            </select>
+          </label>
+          <label class="filter">
+            <span class="filter-label">Ordenar</span>
+            <select id="filter-sort">
+              <option value="">Recientes</option>
+              <option value="stars">Más estrellas</option>
+              <option value="difficulty">Más fácil primero</option>
+            </select>
+          </label>
+        </form>
+        <p class="shelf-count"><span id="shelf-count">6 manuales</span> · <a href="#" id="clear-filters">Limpiar filtros</a></p>
+
+        <ul class="shelf-grid" id="shelf-grid">
+          <li>
+            <a class="shelf-card" href="#manual" data-card data-name="supabase/supabase" data-desc="base de datos postgres auth storage" data-system="cloud" data-difficulty="2" data-language="TypeScript" data-stars="72400">
+              <div class="shelf-top"><span class="shelf-owner">supabase / supabase</span><span class="shelf-stars">★ 72.4k</span></div>
+              <h3 class="shelf-name">supabase</h3>
+              <p class="shelf-desc">Postgres, auth, almacenamiento y edge functions en un solo sitio. El backend open source que usan miles de apps.</p>
+              <div class="shelf-spec">
+                <span class="chip">TypeScript</span>
+                <span class="shelf-level"><span class="wrenches" aria-hidden="true"><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg></span> Media</span>
+                <span class="shelf-time">12 min</span>
+              </div>
+              <div class="shelf-foot"><span class="ok">✓ 1.840 lo instalaron</span><span class="shelf-open">Abrir manual →</span></div>
+            </a>
+          </li>
+          <li>
+            <a class="shelf-card" href="#manual" data-card data-name="n8n-io/n8n" data-desc="automatizacion workflows nodos ia" data-system="automation" data-difficulty="1" data-language="TypeScript" data-stars="128000">
+              <div class="shelf-top"><span class="shelf-owner">n8n-io / n8n</span><span class="shelf-stars">★ 128k</span></div>
+              <h3 class="shelf-name">n8n</h3>
+              <p class="shelf-desc">Automatiza cualquier cosa con workflows visuales y nodos de IA. Self-hosted y con más de 400 integraciones.</p>
+              <div class="shelf-spec">
+                <span class="chip">TypeScript</span>
+                <span class="shelf-level"><span class="wrenches" aria-hidden="true"><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg></span> Fácil</span>
+                <span class="shelf-time">6 min</span>
+              </div>
+              <div class="shelf-foot"><span class="ok">✓ 3.210 lo instalaron</span><span class="shelf-open">Abrir manual →</span></div>
+            </a>
+          </li>
+          <li>
+            <a class="shelf-card" href="#manual" data-card data-name="immich-app/immich" data-desc="fotos google photos self hosted movil" data-system="selfhosted" data-difficulty="2" data-language="TypeScript" data-stars="68000">
+              <div class="shelf-top"><span class="shelf-owner">immich-app / immich</span><span class="shelf-stars">★ 68k</span></div>
+              <h3 class="shelf-name">immich</h3>
+              <p class="shelf-desc">Tu nube de fotos privada, con app móvil y backup automático. La alternativa self-hosted a Google Photos.</p>
+              <div class="shelf-spec">
+                <span class="chip">TypeScript</span>
+                <span class="shelf-level"><span class="wrenches" aria-hidden="true"><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg></span> Media</span>
+                <span class="shelf-time">18 min</span>
+              </div>
+              <div class="shelf-foot"><span class="ok">✓ 940 lo instalaron</span><span class="shelf-open">Abrir manual →</span></div>
+            </a>
+          </li>
+          <li>
+            <a class="shelf-card" href="#manual" data-card data-name="vercel/next.js" data-desc="framework react web aplicaciones" data-system="web" data-difficulty="1" data-language="TypeScript" data-stars="132000">
+              <div class="shelf-top"><span class="shelf-owner">vercel / next.js</span><span class="shelf-stars">★ 132k</span></div>
+              <h3 class="shelf-name">next.js</h3>
+              <p class="shelf-desc">El framework de React para la web. Rutas, server components, caché y despliegue en un solo comando.</p>
+              <div class="shelf-spec">
+                <span class="chip">TypeScript</span>
+                <span class="shelf-level"><span class="wrenches" aria-hidden="true"><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg></span> Fácil</span>
+                <span class="shelf-time">4 min</span>
+              </div>
+              <div class="shelf-foot"><span class="ok">✓ 5.020 lo instalaron</span><span class="shelf-open">Abrir manual →</span></div>
+            </a>
+          </li>
+          <li>
+            <a class="shelf-card" href="#manual" data-card data-name="ollama/ollama" data-desc="ia local modelos llama llm" data-system="ai" data-difficulty="1" data-language="Go" data-stars="154000">
+              <div class="shelf-top"><span class="shelf-owner">ollama / ollama</span><span class="shelf-stars">★ 154k</span></div>
+              <h3 class="shelf-name">ollama</h3>
+              <p class="shelf-desc">Ejecuta modelos de lenguaje en tu máquina con un comando. Sin API, sin cuotas y sin enviar tus datos a nadie.</p>
+              <div class="shelf-spec">
+                <span class="chip">Go</span>
+                <span class="shelf-level"><span class="wrenches" aria-hidden="true"><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg></span> Fácil</span>
+                <span class="shelf-time">8 min</span>
+              </div>
+              <div class="shelf-foot"><span class="ok">✓ 2.480 lo instalaron</span><span class="shelf-open">Abrir manual →</span></div>
+            </a>
+          </li>
+          <li>
+            <a class="shelf-card" href="#manual" data-card data-name="calcom/cal.com" data-desc="agenda reservas citas calendario" data-system="selfhosted" data-difficulty="3" data-language="TypeScript" data-stars="41000">
+              <div class="shelf-top"><span class="shelf-owner">calcom / cal.com</span><span class="shelf-stars">★ 41k</span></div>
+              <h3 class="shelf-name">cal.com</h3>
+              <p class="shelf-desc">Agenda de citas open source con calendarios, equipos y videollamadas. La alternativa a Calendly que puedes alojar.</p>
+              <div class="shelf-spec">
+                <span class="chip">TypeScript</span>
+                <span class="shelf-level"><span class="wrenches" aria-hidden="true"><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg><svg class="on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M14 6a4 4 0 0 0-5.3 5.3L3 17l4 4 5.7-5.7A4 4 0 0 0 18 10l-2.5 2.5-2-2L16 8a4 4 0 0 0-2-2z"/></svg></span> Difícil</span>
+                <span class="shelf-time">30 min</span>
+              </div>
+              <div class="shelf-foot"><span class="ok">✓ 620 lo instalaron</span><span class="shelf-open">Abrir manual →</span></div>
+            </a>
+          </li>
+          <li data-ghost>
+            <div class="shelf-card shelf-ghost" aria-hidden="true"><i></i><i></i><i></i></div>
+          </li>
+          <li class="shelf-empty" id="shelfEmpty" hidden>
+            <h2>Sin resultados</h2>
+            <p class="note">Prueba con otro término o limpia los filtros.</p>
+            <button class="btn" type="button" id="empty-clear">Limpiar filtros</button>
+          </li>
+        </ul>
+
+        <div class="pager">
+          <button class="btn" type="button" aria-disabled="true">← Anteriores</button>
+          <span class="num">Página 1 de 22</span>
+          <a class="btn" href="#manuales">Siguientes →</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="rising" id="rising">
+      <div class="wrap">
+        <div class="rising-head">
+          <div>
+            <p class="eyebrow">Esta semana</p>
+            <h2 class="rising-h">Rising</h2>
+          </div>
+          <a class="link" href="#manuales">Ver todos los manuales</a>
+        </div>
+        <ol class="rising-list">
+          <li>
+            <a class="rising-card" href="#manual">
+              <span class="rising-rank">1</span>
+              <span class="rising-body">
+                <span class="rising-name">open-webui</span>
+                <span class="rising-owner">open-webui / open-webui</span>
+                <span class="rising-desc">Interfaz para tus modelos locales, con RAG y usuarios.</span>
+                <span class="rising-meta">
+                  <span class="rising-stars"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8 5.7 21.4l1.5-7.1L1.8 9.4 9 8.6z"/></svg> 94k</span>
+                  <span>6 min</span>
+                  <span class="rising-tag">+18%</span>
+                </span>
+              </span>
+            </a>
+          </li>
+          <li>
+            <a class="rising-card" href="#manual">
+              <span class="rising-rank">2</span>
+              <span class="rising-body">
+                <span class="rising-name">dify</span>
+                <span class="rising-owner">langgenius / dify</span>
+                <span class="rising-desc">Construye apps de IA y agentes sin escribir tanto código.</span>
+                <span class="rising-meta">
+                  <span class="rising-stars"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8 5.7 21.4l1.5-7.1L1.8 9.4 9 8.6z"/></svg> 112k</span>
+                  <span>9 min</span>
+                  <span class="rising-tag">+12%</span>
+                </span>
+              </span>
+            </a>
+          </li>
+          <li>
+            <a class="rising-card" href="#manual">
+              <span class="rising-rank">3</span>
+              <span class="rising-body">
+                <span class="rising-name">plane</span>
+                <span class="rising-owner">makeplane / plane</span>
+                <span class="rising-desc">Issues, ciclos y roadmap. La alternativa a Jira que se instala.</span>
+                <span class="rising-meta">
+                  <span class="rising-stars"><svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8 5.7 21.4l1.5-7.1L1.8 9.4 9 8.6z"/></svg> 38k</span>
+                  <span>14 min</span>
+                  <span class="rising-tag">+9%</span>
+                </span>
+              </span>
+            </a>
+          </li>
+        </ol>
+      </div>
+    </section>
+    <section class="sec sec-tint" id="sistemas">
+      <div class="wrap">
+        <div class="how-head">
+          <p class="eyebrow">Explora por sistema</p>
+          <h2 class="display-md">¿Qué tienes que montar?</h2>
+          <p class="lead">Empieza por la pieza que te falta. Cada sistema agrupa los manuales que la usan.</p>
+        </div>
+        <ul class="systems-grid">
+          <li class="system-card">
+            <a class="system-head" href="#manuales">
+              <span class="system-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M6 9l3 3-3 3M12 15h5"/></svg>
+              </span>
+              <span>
+                <span class="system-name">Docker</span>
+                <span class="system-total">48 manuales · 14 servicios</span>
+              </span>
+            </a>
+            <ul class="system-lists">
+              <li><a href="#manuales"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/></svg><span class="system-list-name">Supabase</span><span class="num">12</span></a></li>
+              <li><a href="#manuales"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/></svg><span class="system-list-name">n8n</span><span class="num">7</span></a></li>
+              <li><a href="#manuales"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/></svg><span class="system-list-name">Immich</span><span class="num">9</span></a></li>
+            </ul>
+            <a class="link system-more" href="#manuales">Ver los 48 →</a>
+          </li>
+          <li class="system-card">
+            <a class="system-head" href="#manuales">
+              <span class="system-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>
+              </span>
+              <span>
+                <span class="system-name">Self-hosted</span>
+                <span class="system-total">64 manuales · 21 servicios</span>
+              </span>
+            </a>
+            <ul class="system-lists">
+              <li><a href="#manuales"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/></svg><span class="system-list-name">Immich</span><span class="num">11</span></a></li>
+              <li><a href="#manuales"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/></svg><span class="system-list-name">cal.com</span><span class="num">5</span></a></li>
+              <li><a href="#manuales"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/></svg><span class="system-list-name">Plane</span><span class="num">8</span></a></li>
+            </ul>
+            <a class="link system-more" href="#manuales">Ver los 64 →</a>
+          </li>
+          <li class="system-card">
+            <a class="system-head" href="#manuales">
+              <span class="system-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 12V2M12 12l9 5M12 12l-9 5"/></svg>
+              </span>
+              <span>
+                <span class="system-name">Kubernetes</span>
+                <span class="system-total">26 manuales · 8 servicios</span>
+              </span>
+            </a>
+            <ul class="system-lists">
+              <li><a href="#manuales"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/></svg><span class="system-list-name">Operators</span><span class="num">6</span></a></li>
+              <li><a href="#manuales"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/></svg><span class="system-list-name">Helm charts</span><span class="num">9</span></a></li>
+              <li><a href="#manuales"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8"/></svg><span class="system-list-name">Ingress y TLS</span><span class="num">11</span></a></li>
+            </ul>
+            <a class="link system-more" href="#manuales">Ver los 26 →</a>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="sec" id="manual">
+      <div class="wrap">
+        <div class="how-head">
+          <p class="eyebrow">Por dentro</p>
+          <h2 class="display-md">Un manual, paso a paso.</h2>
+          <p class="lead">Esto es lo que ves al abrir cualquier repo: veredicto, piezas, pasos y todo lo que suele faltar en el README.</p>
+        </div>
+
+        <div class="sheet-head">
+          <div>
+            <h3 class="display-md repo-title"><span class="owner">supabase /</span> supabase</h3>
+            <p class="lead" style="margin-top:10px">Postgres, auth, almacenamiento y edge functions en un solo sitio. El backend open source que usan miles de apps.</p>
+            <div class="chips">
+              <a class="chip" href="#manuales">TypeScript</a>
+              <span class="chip ghost">Docker</span>
+              <span class="chip ghost">Postgres 15</span>
+              <a class="chip ghost" href="#manuales">MIT</a>
+            </div>
+            <p class="community"><span class="community-ok">✓</span> <b>1.840</b> lo instalaron · <b>412</b> lo guardaron · <a href="#">¿Te funcionó?</a></p>
+          </div>
+          <div class="head-side">
+            <div class="facts">
+              <p class="facts-h">Antes de empezar</p>
+              <dl class="facts-grid">
+                <div class="fact fact-yes"><dt>Docker</dt><dd><b>Sí</b><span>v24 o superior</span></dd></div>
+                <div class="fact fact-maybe"><dt>RAM</dt><dd><b>4 GB</b><span>8 GB si usas Studio</span></dd></div>
+                <div class="fact fact-no"><dt>Windows</dt><dd><b>No</b><span>solo macOS y Linux</span></dd></div>
+                <div class="fact"><dt>Cuenta</dt><dd><b>Opcional</b><span>no hace falta API key</span></dd></div>
+              </dl>
+            </div>
+          </div>
+        </div>
+
+        <div class="fit fit-yes">
+          <span class="fit-stamp">✓</span>
+          <div class="fit-body">
+            <p class="eyebrow">¿Funcionará en tu máquina?</p>
+            <h2>Sí, con Docker y un mínimo de 4 GB de RAM.</h2>
+            <ul>
+              <li>Docker Desktop o Docker Engine 24+</li>
+              <li>Puertos 5432 y 8000 libres</li>
+              <li>No necesita Node instalado en el host</li>
+            </ul>
+            <details class="fit-list">
+              <summary>Ver los 3 sistemas probados y sus notas</summary>
+              <p class="note">macOS 15 · Ubuntu 24.04 · Debian 12. Revisado hace 2 días.</p>
+            </details>
+          </div>
+          <div class="fit-device">
+            <p class="eyebrow">Tu sistema</p>
+            <div class="seg" role="group" aria-label="Sistema operativo">
+              <button type="button" class="on">macOS</button>
+              <button type="button">Linux</button>
+              <button type="button">Windows</button>
+            </div>
+            <p class="note">Comprobado hace 2 días</p>
+          </div>
+        </div>
+
+        <div class="sheet">
+          <div class="sheet-main">
+            <div class="steps-head">
+              <h2>Instalar supabase</h2>
+              <div class="setup-btns">
+                <button class="btn btn-sm" type="button" data-dialog="pdfDialog">Guía PDF</button>
+                <a class="btn btn-sm" href="#manuales">Ver en GitHub</a>
+              </div>
+            </div>
+
+            <div class="tabs" role="tablist" aria-label="Método de instalación">
+              <button type="button" class="on" role="tab" aria-selected="true" data-tab="install-docker">Docker <span class="count">recomendado</span></button>
+              <button type="button" role="tab" aria-selected="false" data-tab="install-source">Desde fuente</button>
+            </div>
+
+            <div id="install-docker" role="tabpanel">
+              <ol class="steps">
+                <li class="step">
+                  <span class="step-n">1</span>
+                  <div class="step-body">
+                    <h3>Clona el repositorio</h3>
+                    <div class="code">
+                      <pre>git clone https://github.com/supabase/supabase.git
+cd supabase/docker</pre>
+                      <button class="copy" type="button">Copiar</button>
+                    </div>
+                  </div>
+                </li>
+                <li class="step">
+                  <span class="step-n">2</span>
+                  <div class="step-body">
+                    <h3>Prepara las variables de entorno</h3>
+                    <p class="note">Puedes usar los valores de ejemplo para probar en local. Para producción, cambia todas las contraseñas.</p>
+                    <div class="code">
+                      <pre>cp .env.example .env</pre>
+                      <button class="copy" type="button">Copiar</button>
+                    </div>
+                    <p class="warn">Nunca subas <code>.env</code> a Git. Contiene secretos de tu base de datos.</p>
+                  </div>
+                </li>
+                <li class="step">
+                  <span class="step-n">3</span>
+                  <div class="step-body">
+                    <h3>Levanta los contenedores</h3>
+                    <div class="code">
+                      <pre>docker compose pull
+docker compose up -d</pre>
+                      <button class="copy" type="button">Copiar</button>
+                    </div>
+                    <p class="tip">La primera vez tarda unas 2–3 minutos. Comprueba el estado con <code>docker compose ps</code>.</p>
+                  </div>
+                </li>
+                <li class="step">
+                  <span class="step-n">4</span>
+                  <div class="step-body">
+                    <h3>Abre Studio y crea tu base de datos</h3>
+                    <p>Abre <code>http://localhost:8000</code> en el navegador y entra con las credenciales de tu <code>.env</code>.</p>
+                    <p class="tip">¿No carga? Revisa el puerto 8000 y los logs de <code>studio</code>.</p>
+                  </div>
+                </li>
+              </ol>
+              <p class="stamp-line"><span class="community-ok">✓</span> Probado en Docker 27.3 · Ubuntu 24.04 · macOS 15</p>
+            </div>
+
+            <div id="install-source" role="tabpanel" hidden>
+              <p class="start-heads"><span class="start-heads-tag">Necesitas</span> Node 20, pnpm 9 y Postgres 15 antes de empezar.</p>
+              <ol class="steps">
+                <li class="step">
+                  <span class="step-n">1</span>
+                  <div class="step-body">
+                    <h3>Instala las dependencias</h3>
+                    <div class="code">
+                      <pre>pnpm install
+pnpm dev</pre>
+                      <button class="copy" type="button">Copiar</button>
+                    </div>
+                    <p class="tip">Usa la versión de Node que marca <code>.nvmrc</code>.</p>
+                  </div>
+                </li>
+                <li class="step">
+                  <span class="step-n">2</span>
+                  <div class="step-body">
+                    <h3>Configura la base de datos</h3>
+                    <p>Copia las variables de <code>.env.local.example</code> y apunta <code>DATABASE_URL</code> a tu instancia local.</p>
+                    <details class="panel">
+                      <summary><h3>Ver variables imprescindibles</h3></summary>
+                      <ul class="hints">
+                        <li><code>DATABASE_URL</code> — cadena de conexión de Postgres.</li>
+                        <li><code>JWT_SECRET</code> — cualquier cadena larga para local.</li>
+                        <li><code>STUDIO_PORT</code> — 8000 por defecto.</li>
+                      </ul>
+                    </details>
+                  </div>
+                </li>
+              </ol>
+            </div>
+
+            <div class="panel ai">
+              <div class="panel-head">
+                <h3>¿Atascado? Pregunta a la IA del manual</h3>
+                <span class="ai-tag">AI</span>
+              </div>
+              <p class="guide-allowance">Lee el manual y tus logs para darte un siguiente paso concreto, no un resumen del README.</p>
+              <button class="btn btn-sm" type="button" data-chat-open>Preguntar a la IA →</button>
+            </div>
+
+            <details class="panel" open>
+              <summary><h3>¿Necesito una cuenta de Supabase?</h3></summary>
+              <p class="note">No para usar la versión local en Docker. Para funciones de la nube, como base de datos gestionada o edge functions, sí necesitarás crear una.</p>
+            </details>
+            <details class="panel">
+              <summary><h3>¿Puedo cambiar el puerto de Studio?</h3></summary>
+              <p class="note">Sí. Edita <code>STUDIO_PORT</code> en el archivo <code>.env</code> y vuelve a ejecutar <code>docker compose up -d</code>.</p>
+            </details>
+          </div>
+
+          <aside class="sheet-side">
+            <div class="parts">
+              <h3 class="parts-h">Piezas</h3>
+              <ul>
+                <li><span class="qty">1×</span><div><b>Docker Engine</b><span class="kind">herramienta · v24+</span></div></li>
+                <li><span class="qty">1×</span><div><b>Docker Compose</b><span class="kind">plugin · v2</span></div></li>
+                <li><span class="qty">4 GB</span><div><b>RAM libre</b><span class="kind">recurso · 8 GB recomendado</span></div></li>
+                <li><span class="qty">2×</span><div><b>Puertos libres</b><span class="kind">red · 5432 y 8000</span></div></li>
+              </ul>
+              <details class="env">
+                <summary>2 variables de entorno</summary>
+                <ul>
+                  <li><code>POSTGRES_PASSWORD</code><span class="secret">Secreto</span></li>
+                  <li><code>STUDIO_PORT</code><span class="optional">Opcional</span></li>
+                </ul>
+              </details>
+            </div>
+
+            <div class="side-card">
+              <h3>Guía paso a paso</h3>
+              <p class="note">Cuatro hojas con los comandos, las variables y las comprobaciones.</p>
+              <dl class="side-facts">
+                <div><dt>Formato</dt><dd>PDF · 4 págs.</dd></div>
+                <div><dt>Incluye</dt><dd>QR + checklist</dd></div>
+              </dl>
+              <button class="btn btn-go" type="button" data-dialog="pdfDialog" style="margin-top:12px;width:100%">Abrir la guía PDF</button>
+            </div>
+
+            <div class="side-card">
+              <h3>Comunidad</h3>
+              <p class="community"><span class="community-ok">✓</span> <b>1.840</b> lo instalaron · <a href="#">¿Te funcionó?</a></p>
+              <dl class="side-facts">
+                <div><dt>Dificultad</dt><dd>Media</dd></div>
+                <div><dt>Tiempo</dt><dd>12 minutos</dd></div>
+                <div><dt>Última revisión</dt><dd>Hace 2 días</dd></div>
+                <div><dt>Estrellas</dt><dd>72.4k</dd></div>
+              </dl>
+              <div class="side-sub">
+                <h4>Atajos útiles</h4>
+                <ul class="hints">
+                  <li>Usa <code>docker compose logs -f</code> si algo no arranca.</li>
+                  <li>Para parar: <code>docker compose down</code>.</li>
+                </ul>
+              </div>
+            </div>
+
+            <div class="ad">
+              <div class="ad-fallback">
+                <span class="ad-fallback-tag">Patrocina</span>
+                <span class="ad-fallback-box" aria-hidden="true">
+                  <svg width="38" height="38" viewBox="0 0 32 32"><rect x="7" y="10" width="18" height="16" rx="3" fill="#ff6b2c" stroke="#15161a" stroke-width="2.4"/><path d="M12 10l4-5 4 5M13 21l2 2 4-5" fill="none" stroke="#15161a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <p class="ad-fallback-h">Menos anuncios.<br>Más manuales.</p>
+                <p>GitManual es gratis gracias a quien lo patrocina. ¿Quieres tu producto aquí?</p>
+                <div class="ad-fallback-links">
+                  <a class="btn btn-sm btn-go" href="#pro">Hazte Pro</a>
+                  <a class="btn btn-sm" href="#componentes">Patrocina</a>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="inspection">
+      <div class="wrap demo-grid">
+        <div>
+          <p class="eyebrow">Deep Inspection</p>
+          <h2 class="display-md">Mira lo que puede fallar antes de instalar.</h2>
+          <p class="lead">Analizamos el repo, sus issues y su configuración. Te damos un veredicto y una lista ordenada de lo que tienes que revisar.</p>
+          <ul class="hints" style="margin-top:18px">
+            <li>Veredicto claro: funciona, funciona con matices o no funciona.</li>
+            <li>Hallazgos con evidencia y enlace a la línea exacta.</li>
+            <li>Qué hacer primero, con el comando o cambio propuesto.</li>
+          </ul>
+          <div class="demo-row" style="margin-top:22px">
+            <a class="btn btn-go" href="#pro">Analizar mi repo →</a>
+            <button class="btn" type="button" data-dialog="reportDialog">Reportar un problema</button>
+          </div>
+        </div>
+
+        <div class="insp-preview">
+          <p class="insp-preview-top">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.2 6.3L21 10l-6.8 1.7L12 18l-2.2-6.3L3 10l6.8-1.7z"/></svg>
+            Deep Inspection
+          </p>
+          <p class="insp-preview-call v-yes">✓ Se puede instalar</p>
+          <p class="insp-preview-counts">12 hallazgos · 3 bloqueantes · 6 mejoras · 3 comprobaciones pasadas</p>
+          <div class="insp-sevbar small" role="img" aria-label="3 bloqueantes, 3 importantes, 3 mejoras, 2 pasadas">
+            <span class="sb-seg b-blocker" style="flex:0 0 18%"></span>
+            <span class="sb-seg b-important" style="flex:0 0 20%"></span>
+            <span class="sb-seg b-improvement" style="flex:0 0 22%"></span>
+            <span class="sb-seg b-pass" style="flex:0 0 24%"></span>
+            <span class="sb-seg b-unchecked" style="flex:0 0 16%"></span>
+          </div>
+          <h3>Revisa primero</h3>
+          <ul>
+            <li><span class="sev" style="color:var(--no)">▲</span><span><b>Sin healthcheck</b> en <code>docker-compose.yml</code></span></li>
+            <li><span class="sev" style="color:var(--no)">▲</span><span><b>Puerto 5432 expuesto</b> a todas las interfaces</span></li>
+            <li><span class="sev" style="color:var(--maybe)">◆</span><span><b>.env.example</b> no documenta 2 variables obligatorias</span></li>
+          </ul>
+          <div class="chips">
+            <span class="chip">3 bloqueantes</span>
+            <span class="chip ghost">6 mejoras</span>
+            <span class="chip ghost">3 pasadas</span>
+          </div>
+          <a class="btn btn-go insp-preview-go" href="#pro">Ver informe completo →</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="pro" id="pro">
+      <div class="wrap">
+        <div class="pro-head">
+          <p class="eyebrow">GitManual Pro</p>
+          <h2 class="display-md">Todo desbloqueado. Una sola vez.</h2>
+          <p class="lead">Guías en PDF, Deep Inspection sin límites y cero anuncios. El proyecto sigue siendo gratis; Pro lo mantiene vivo.</p>
+        </div>
+
+        <div class="demo-row" style="margin-bottom:22px">
+          <div class="pro-toggle" role="group" aria-label="Periodo de facturación">
+            <button class="on" type="button" data-period="monthly">Mensual</button>
+            <button type="button" data-period="annual">Anual <small>−20%</small></button>
+          </div>
+          <span class="note" style="margin:0">Cancela cuando quieras. Sin permanencia.</span>
+        </div>
+
+        <div class="pro-plans">
+          <div class="pro-card">
+            <h2>Gratis</h2>
+            <p class="pro-price"><strong>0 €</strong><span>/ siempre</span></p>
+            <ul class="pro-feats">
+              <li><span class="pro-feat-icon" aria-hidden="true">✓</span><span><strong>Manuales completos</strong><small>Pasos, piezas y comentarios.</small></span></li>
+              <li><span class="pro-feat-icon" aria-hidden="true">✓</span><span><strong>Veredicto y antes de empezar</strong><small>Lo esencial, sin registro.</small></span></li>
+              <li><span class="pro-feat-icon" aria-hidden="true">✓</span><span><strong>Guardar y seguir repos</strong><small>Tu lista, en cualquier dispositivo.</small></span></li>
+            </ul>
+            <button class="btn pro-btn" type="button">Ya es mi plan</button>
+            <p class="pro-foot">El catálogo gratis no se va a ir a ninguna parte.</p>
+          </div>
+
+          <div class="pro-card pro-card-pro">
+            <span class="pro-badge">Más popular</span>
+            <h2>Pro</h2>
+            <p class="pro-price"><strong data-monthly="9 €" data-annual="86 €">9 €</strong><span data-monthly="/ mes" data-annual="/ año">/ mes</span></p>
+            <p class="pro-feats-lead">Incluye todo lo de Gratis y además</p>
+            <ul class="pro-feats pro-feats-pro">
+              <li><span class="pro-feat-icon" aria-hidden="true">✓</span><span><strong>Deep Inspection ilimitado</strong><small>Todos los hallazgos y el plan de arreglo.</small></span></li>
+              <li><span class="pro-feat-icon" aria-hidden="true">✓</span><span><strong>Guías en PDF</strong><small>Para cada manual, con checklist y QR.</small></span></li>
+              <li><span class="pro-feat-icon" aria-hidden="true">✓</span><span><strong>Sin anuncios y chat con IA</strong><small>Pregunta sobre el manual que tienes delante.</small></span></li>
+            </ul>
+            <button class="btn btn-go pro-btn" type="button">Hacerme Pro</button>
+            <p class="pro-foot">Pago único mensual o anual. IVA incluido.</p>
+          </div>
+
+          <div class="pro-card pro-card-team">
+            <span class="pro-badge pro-badge-soon">Pronto</span>
+            <h2>Equipo</h2>
+            <p class="pro-price"><strong>—</strong><span>/ por asiento</span></p>
+            <ul class="pro-feats">
+              <li><span class="pro-feat-icon" aria-hidden="true">◆</span><span><strong>Todo lo de Pro</strong><small>Para cada persona del equipo.</small></span></li>
+              <li><span class="pro-feat-icon" aria-hidden="true">◆</span><span><strong>Repos y notas compartidas</strong><small>Un sitio para los manuales internos.</small></span></li>
+              <li><span class="pro-feat-icon" aria-hidden="true">◆</span><span><strong>Facturación y SSO</strong><small>Cuando esté disponible.</small></span></li>
+            </ul>
+            <button class="btn pro-btn" type="button" disabled>Avísame</button>
+            <p class="pro-foot">Aún no está a la venta. Déjanos tu email y te avisamos.</p>
+          </div>
+        </div>
+
+        <div class="pro-preview">
+          <div class="pro-preview-text">
+            <p class="eyebrow">Lo que recibes</p>
+            <h2>Un PDF para cada manual Pro.</h2>
+            <p>La misma hoja de instrucciones, pero impresa: pasos, piezas, avisos y el código listo para copiar.</p>
+            <ol>
+              <li><span>1</span>Portada con el veredicto y las piezas</li>
+              <li><span>2</span>Los pasos exactos, con los comandos</li>
+              <li><span>3</span>Checklist final y QR al manual vivo</li>
+            </ol>
+          </div>
+          <div class="pro-preview-pages" aria-hidden="true">
+            <div class="pro-page pro-page-1">
+              <div class="sk-brand"><i class="sk-logo"></i><i class="sk-line sk-w60"></i></div>
+              <i class="sk-title"></i>
+              <div class="sk-chips"><i class="sk-chip sk-dark"></i><i class="sk-chip"></i><i class="sk-chip sk-orange"></i></div>
+              <div class="sk-facts"><i></i><i></i><i></i><i></i></div>
+              <i class="sk-head"></i>
+              <i class="sk-line sk-w90"></i><i class="sk-line sk-w80"></i>
+              <i class="sk-code sk-tall"></i>
+              <div class="sk-foot"><i class="sk-qr"></i><i class="sk-line sk-w60"></i></div>
+            </div>
+            <div class="pro-page pro-page-2">
+              <div class="sk-brand"><i class="sk-logo"></i><i class="sk-line sk-w50"></i></div>
+              <i class="sk-head sk-small"></i>
+              <i class="sk-line sk-w80"></i><i class="sk-line sk-w90"></i>
+              <i class="sk-code"></i>
+              <i class="sk-line sk-w70"></i><i class="sk-line sk-w80"></i>
+              <div class="sk-systems"><i class="sk-on"></i><i></i><i></i></div>
+              <i class="sk-line sk-w50"></i>
+            </div>
+            <div class="pro-page pro-page-3">
+              <div class="sk-brand"><i class="sk-logo"></i><i class="sk-line sk-w50"></i></div>
+              <i class="sk-head sk-small"></i>
+              <i class="sk-line sk-w90"></i>
+              <div class="sk-chips"><i class="sk-chip sk-orange"></i><i class="sk-chip sk-blue"></i><i class="sk-chip sk-yellow"></i></div>
+              <div class="sk-facts"><i></i><i></i><i></i><i></i></div>
+              <i class="sk-line sk-w80"></i><i class="sk-line sk-w60"></i>
+              <div class="sk-foot"><i class="sk-qr"></i><i class="sk-line sk-w50"></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec sec-tint" id="faq">
+      <div class="wrap">
+        <div class="how-head">
+          <p class="eyebrow">Preguntas frecuentes</p>
+          <h2 class="display-md">Lo que todo el mundo pregunta.</h2>
+        </div>
+        <div class="how-faq">
+          <details open>
+            <summary>¿De dónde salen los manuales?</summary>
+            <div class="how-a"><p>Los escribe una persona que ha conseguido instalar el proyecto, con ayuda de su README, sus issues y sus scripts. Cada paso se prueba antes de publicarlo.</p></div>
+          </details>
+          <details>
+            <summary>¿Los manuales son gratis?</summary>
+            <div class="how-a"><p>Sí. Todos los manuales y el veredicto se pueden leer sin pagar. Pro añade Deep Inspection completo, los PDF y quita la publicidad.</p></div>
+          </details>
+          <details>
+            <summary>¿Qué es Deep Inspection?</summary>
+            <div class="how-a"><p>Un análisis del repositorio que busca bloqueantes, riesgos y mejoras antes de que empieces. Te dice qué revisar primero y enlaza a la evidencia.</p></div>
+          </details>
+          <details>
+            <summary>He encontrado un error. ¿Cómo lo reporto?</summary>
+            <div class="how-a"><p>Usa el botón de reportar problema en cualquier manual. Cuéntanos el comando, el error y tu sistema operativo; lo revisamos y actualizamos el manual.</p></div>
+          </details>
+        </div>
+
+        <div class="how-cta">
+          <h2 class="display-md">¿Tu repo no está en el catálogo?</h2>
+          <p>Pídelo y lo convertimos en un manual paso a paso. Si ya lo has instalado, también puedes escribir la primera versión.</p>
+          <div class="how-cta-btns">
+            <a class="btn btn-go" href="#componentes">Añadir mi repo</a>
+            <a class="btn" href="#pro">Ver Pro</a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="sec" id="componentes">
+      <div class="wrap">
+        <div class="how-head">
+          <p class="eyebrow">Sistema de diseño</p>
+          <h2 class="display-md">Todo el kit, a la vista.</h2>
+          <p class="lead">Tipografía, color, botones, estados, formularios, avisos, tablas y diálogos. Cada pieza sale de <code>global.css</code>, sin retoques.</p>
+        </div>
+
+        <div class="chips" style="margin:-8px 0 26px">
+          <a class="chip ghost" href="#kit-tipografia">Tipografía y color</a>
+          <a class="chip ghost" href="#kit-botones">Botones y controles</a>
+          <a class="chip ghost" href="#kit-estados">Sellos y estados</a>
+          <a class="chip ghost" href="#kit-avisos">Avisos</a>
+          <a class="chip ghost" href="#kit-formularios">Formularios</a>
+          <a class="chip ghost" href="#kit-tablas">Tablas</a>
+          <a class="chip ghost" href="#kit-ads">Anuncios</a>
+          <a class="chip ghost" href="#kit-dialogos">Diálogos</a>
+          <a class="chip ghost" href="#kit-empezar">Empezar</a>
+        </div>
+
+        <div class="panel" id="kit-tipografia">
+          <div class="panel-head">
+            <h3>Tipografía y color</h3>
+            <span class="note">Escala, familias y tokens</span>
+          </div>
+          <div class="demo-grid">
+            <div class="demo-stack">
+              <h3 class="display" style="font-size:clamp(42px,5.6vw,64px)">Display.</h3>
+              <h3 class="display-md">Display md.</h3>
+              <p class="lead" style="margin:0">Lead: la entradilla que explica de qué va todo esto sin rodeos.</p>
+              <p class="note" style="margin:0">Note: el detalle pequeño que evita una pregunta.</p>
+              <p class="mono" style="margin:0">monospace · 1.840 instalaciones · v2.4.0</p>
+              <div class="demo-row">
+                <code>npm install</code>
+                <code>STUDIO_PORT=8000</code>
+                <span class="eyebrow" style="margin:0">Eyebrow</span>
+              </div>
+            </div>
+            <div class="swatches">
+              <div class="swatch"><i style="background:var(--paper)"></i><b>--paper</b><span>#f2f3f5</span></div>
+              <div class="swatch"><i style="background:var(--sheet)"></i><b>--sheet</b><span>#ffffff</span></div>
+              <div class="swatch"><i style="background:var(--ink)"></i><b>--ink</b><span>#15161a</span></div>
+              <div class="swatch"><i style="background:var(--pencil)"></i><b>--pencil</b><span>#5f6470</span></div>
+              <div class="swatch"><i style="background:var(--line)"></i><b>--line</b><span>#dfe2e8</span></div>
+              <div class="swatch"><i style="background:var(--wrench)"></i><b>--wrench</b><span>#ff6b2c</span></div>
+              <div class="swatch"><i style="background:var(--yes)"></i><b>--yes</b><span>#2fd394</span></div>
+              <div class="swatch"><i style="background:var(--maybe)"></i><b>--maybe</b><span>#ffc53d</span></div>
+              <div class="swatch"><i style="background:var(--no)"></i><b>--no</b><span>#ff5a5f</span></div>
+              <div class="swatch"><i style="background:var(--sky)"></i><b>--sky</b><span>#a9d8ff</span></div>
+              <div class="swatch"><i style="background:var(--steel)"></i><b>--steel</b><span>#7d879b</span></div>
+              <div class="swatch"><i style="background:var(--code)"></i><b>--code</b><span>#15161a</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" id="kit-botones">
+          <div class="panel-head">
+            <h3>Botones y controles</h3>
+            <span class="note">Jerarquía, estados y grupos</span>
+          </div>
+          <p class="facts-h">Botones</p>
+          <div class="demo-row">
+            <button class="btn btn-go" type="button">Empezar gratis</button>
+            <button class="btn" type="button">Ver demo</button>
+            <button class="btn btn-sm" type="button">Pequeño</button>
+            <button class="btn" type="button" disabled>Deshabilitado</button>
+            <button class="btn done" type="button">✓ Copiado</button>
+            <button class="btn" type="button"><span class="spinner" aria-hidden="true"></span> Instalando</button>
+            <button class="btn star-btn" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l3 6.6 7.2.8-5.4 4.9 1.5 7.1L12 17.8 5.7 21.4l1.5-7.1L1.8 9.4 9 8.6z"/></svg>
+              Estrella
+            </button>
+            <a class="btn" href="#pro">Enlace con forma de botón</a>
+            <button class="link" type="button">Enlace de texto</button>
+          </div>
+
+          <p class="facts-h" style="margin-top:20px">Grupos y selectores</p>
+          <div class="demo-row">
+            <div class="seg" role="group" aria-label="Sistema operativo">
+              <button type="button" class="on">macOS</button>
+              <button type="button">Linux</button>
+              <button type="button">Windows</button>
+            </div>
+            <div class="picker" role="group" aria-label="Dificultad">
+              <button type="button" class="on">Todas</button>
+              <button type="button">Fácil</button>
+              <button type="button">Media</button>
+              <button type="button">Difícil</button>
+            </div>
+            <div class="view-switch" role="group" aria-label="Vista">
+              <button type="button" aria-current="page">Todos <span class="count">128</span></button>
+              <button type="button">Rising <span class="count">12</span></button>
+            </div>
+          </div>
+          <div class="demo-row">
+            <div class="dl-systems" role="group" aria-label="Sistema">
+              <button type="button" class="on">macOS</button>
+              <button type="button">Linux</button>
+              <button type="button">Windows</button>
+            </div>
+            <div class="pro-toggle" role="group" aria-label="Periodo">
+              <button type="button" class="on" data-period="monthly">Mensual</button>
+              <button type="button" data-period="annual">Anual <small>−20%</small></button>
+            </div>
+            <button class="chat-example on" type="button" data-chat-open>¿Cómo instalo sin Docker?</button>
+            <button class="chat-example" type="button" data-chat-open>¿Qué variables son obligatorias?</button>
+          </div>
+        </div>
+
+        <div class="panel" id="kit-estados">
+          <div class="panel-head">
+            <h3>Sellos, etiquetas y estados</h3>
+            <span class="note">Verde, ámbar, rojo, azul y gris</span>
+          </div>
+
+          <div class="demo-row" style="align-items:flex-end;padding-top:8px">
+            <span class="sticker sticker-yes" style="position:static;rotate:-4deg;animation:none">Funciona<small>probado</small></span>
+            <span class="sticker sticker-maybe" style="position:static;rotate:2deg;animation:none">Con matices<small>lee antes</small></span>
+            <span class="sticker sticker-no" style="position:static;rotate:-2deg;animation:none">No funciona<small>en Windows</small></span>
+          </div>
+
+          <ul class="how-verdicts" style="margin-top:22px">
+            <li class="how-verdict">
+              <span class="fit-stamp" style="background:var(--yes)" aria-hidden="true">✓</span>
+              <p><b>Funciona.</b><br>Con Docker y 4 GB de RAM.</p>
+            </li>
+            <li class="how-verdict">
+              <span class="fit-stamp" style="background:var(--maybe)" aria-hidden="true">~</span>
+              <p><b>Funciona con matices.</b><br>Necesita un servicio de pago.</p>
+            </li>
+            <li class="how-verdict">
+              <span class="fit-stamp" style="background:var(--no)" aria-hidden="true">×</span>
+              <p><b>No funciona.</b><br>Solo para Linux x86.</p>
+            </li>
+          </ul>
+
+          <p class="facts-h" style="margin-top:22px">Etiquetas</p>
+          <div class="chips">
+            <span class="chip">TypeScript</span>
+            <span class="chip ghost">Docker</span>
+            <a class="chip ghost" href="#componentes">MIT</a>
+            <span class="chip ghost">Postgres 15</span>
+            <span class="chip status-pill st-try">Lo voy a probar</span>
+            <span class="chip status-pill st-installed">Instalado</span>
+            <span class="chip status-pill st-dropped">Descartado</span>
+          </div>
+          <div class="chips">
+            <span class="method method-recommended">Recomendado</span>
+            <span class="method method-alternative">Alternativa</span>
+            <span class="method method-optional">Opcional</span>
+            <span class="method method-library">Librería</span>
+            <span class="private-tag">Privado</span>
+            <span class="secret">Secreto</span>
+            <span class="optional">Opcional</span>
+            <span class="insp-tag b-blocker">Bloqueante</span>
+            <span class="insp-tag b-important">Importante</span>
+            <span class="insp-tag b-improvement">Mejora</span>
+            <span class="insp-tag b-pass">Pasada</span>
+            <span class="insp-tag b-unchecked">Sin comprobar</span>
+            <span class="ai-tag">AI</span>
+            <span class="rel rel-new"><span class="rel-dot"></span><code>v2.4.0</code></span>
+          </div>
+        </div>
+
+        <div class="panel" id="kit-avisos">
+          <div class="panel-head">
+            <h3>Avisos y mensajes</h3>
+            <span class="note">Cinco niveles de atención</span>
+          </div>
+          <div class="demo-grid">
+            <div class="demo-stack">
+              <div class="tip" style="margin-top:0">Sin Docker puedes usar Node 20 y pnpm 9; necesitarás Postgres 15 aparte.</div>
+              <p class="warn" style="margin:0">⚠ Nunca subas <code>.env</code> a Git: contiene secretos.</p>
+              <p class="gone-line">Este manual ya no se actualiza. Usa la versión nueva de <code>supabase/supabase</code>.</p>
+              <p class="start-heads"><span class="start-heads-tag">Necesitas</span> Docker 24+, 2 puertos libres y 4 GB de RAM.</p>
+              <p class="key-error">No se pudo verificar la licencia del repositorio.</p>
+            </div>
+            <div class="demo-stack">
+              <p class="pro-thanks">✓ Ya eres Pro. Todo desbloqueado en este navegador.</p>
+              <p class="pro-thanks pro-pending">⏳ Pago pendiente. Revisa tu email para completar la activación.</p>
+              <p class="pro-joined">✓ Pro activo hasta el 17 de enero de 2027.</p>
+              <p class="insp-tri-limited">Vista limitada: 3 de 12 hallazgos. Desbloquea el informe completo con Pro.</p>
+              <p class="community"><span class="community-ok">✓</span> <b>1.840</b> lo instalaron · <b>412</b> lo guardaron · <a href="#">¿Te funcionó?</a></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" id="kit-formularios">
+          <div class="panel-head">
+            <h3>Formularios</h3>
+            <span class="note">Newsletter, repo y microcopy</span>
+          </div>
+          <div class="demo-grid">
+            <form class="nl-form" style="margin:0" onsubmit="return false">
+              <label class="nl-label" for="kit-email">Un manual nuevo cada semana</label>
+              <div class="nl-row">
+                <input id="kit-email" type="email" placeholder="tu@email.com">
+                <button class="btn btn-go" type="submit">Suscribirme</button>
+              </div>
+              <p class="nl-note">Sin spam. Baja cuando quieras.</p>
+            </form>
+            <div class="demo-stack">
+              <form class="addr addr-sm" style="margin:0" onsubmit="return false">
+                <label class="addr-bar">
+                  <span class="addr-host"><b>git</b>manual.dev/</span>
+                  <input type="text" placeholder="owner/repo" aria-label="Repositorio">
+                </label>
+                <button class="btn btn-go" type="submit">Abrir</button>
+                <p class="addr-error" role="alert">No encontramos ese repositorio. Revisa el nombre.</p>
+              </form>
+              <p class="try" style="margin:0">Prueba: <a href="#componentes">supabase/supabase</a> <a href="#componentes">n8n-io/n8n</a></p>
+              <p class="trick" style="margin:0">Antes: <s>leer 40 READMEs</s> · Ahora: <b>un manual</b> · <a href="#faq">Cómo funciona</a></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" id="kit-tablas">
+          <div class="panel-head">
+            <h3>Tablas y datos</h3>
+            <span class="note">Documentación y especificaciones</span>
+          </div>
+          <div class="demo-grid">
+            <div class="doc-table-wrap" style="margin:0">
+              <table class="doc-table">
+                <thead>
+                  <tr><th>Variable</th><th>Obligatoria</th><th>Valor de ejemplo</th></tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row"><code>POSTGRES_PASSWORD</code></th><td><span class="required">Requerida</span></td><td>una contraseña larga</td></tr>
+                  <tr><th scope="row"><code>STUDIO_PORT</code></th><td><span class="muted">Opcional</span></td><td><code>8000</code></td></tr>
+                  <tr><th scope="row"><code>JWT_SECRET</code></th><td><span class="required">Requerida</span></td><td>cadena aleatoria</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <dl class="spec">
+              <div><dt>Dificultad</dt><dd>Media</dd></div>
+              <div><dt>Tiempo</dt><dd>12 minutos</dd></div>
+              <div><dt>Sistema</dt><dd>Docker</dd></div>
+              <div><dt>Lenguaje</dt><dd>TypeScript</dd></div>
+              <div><dt>Licencia</dt><dd>MIT</dd></div>
+              <div><dt>Estrellas</dt><dd>72.4k</dd></div>
+            </dl>
+          </div>
+        </div>
+
+        <div class="panel" id="kit-ads">
+          <div class="panel-head">
+            <h3>Anuncios y patrocinio</h3>
+            <span class="note">Los dos formatos</span>
+          </div>
+          <div class="demo-row" style="align-items:flex-start">
+            <div class="ad">
+              <div class="ad-sponsor">
+                <a class="ad-sp-link" href="#componentes">
+                  <div class="ad-sp-img" style="display:grid;place-items:center;background:var(--ink);color:var(--sheet);font:800 24px/1 var(--display);letter-spacing:-.03em" aria-hidden="true"><span>tu<span style="color:var(--wrench)">.</span>marca</span></div>
+                  <p class="ad-sp-text"><b>Tu producto delante de 40.000 devs.</b> Un patrocinio por semana, sin pop-ups y con el estilo de la casa.</p>
+                </a>
+                <div class="ad-sp-foot">
+                  <span class="ad-sp-tag">Ad</span>
+                  <span>Patrocinado</span>
+                  <a href="#componentes">Patrocina este hueco</a>
+                </div>
+              </div>
+            </div>
+            <div class="ad">
+              <div class="ad-fallback">
+                <span class="ad-fallback-tag">Sin anuncios</span>
+                <span class="ad-fallback-box" aria-hidden="true">
+                  <svg width="40" height="40" viewBox="0 0 32 32"><rect x="7" y="10" width="18" height="16" rx="3" fill="#ff6b2c" stroke="#15161a" stroke-width="2.4"/><path d="M12 10l4-5 4 5M13 21l2 2 4-5" fill="none" stroke="#15161a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <p class="ad-fallback-h">Menos anuncios.<br>Más manuales.</p>
+                <p>GitManual es gratis gracias a quien lo patrocina. Con Pro desaparece publicidad y espacio reservado.</p>
+                <div class="ad-fallback-links">
+                  <a class="btn btn-sm btn-go" href="#pro">Hazte Pro</a>
+                  <a class="btn btn-sm" href="#componentes">Patrocina</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" id="kit-dialogos">
+          <div class="panel-head">
+            <h3>Diálogos y chat</h3>
+            <span class="note">Overlays y drawer lateral</span>
+          </div>
+          <div class="demo-grid">
+            <div class="demo-stack">
+              <p class="note" style="margin:0">Un formulario modal para reportar un problema, la guía PDF y el chat con la IA del manual. Todos se abren de verdad.</p>
+              <div class="demo-row">
+                <button class="btn btn-go" type="button" data-dialog="reportDialog">Reportar un problema</button>
+                <button class="btn" type="button" data-dialog="pdfDialog">Abrir guía PDF</button>
+                <button class="btn" type="button" data-chat-open>Preguntar a la IA</button>
+              </div>
+            </div>
+            <div class="side-card">
+              <h3>Detalles que ya están resueltos</h3>
+              <ul class="hints">
+                <li>El chat empuja el contenido en pantallas anchas y se vuelve hoja en el móvil.</li>
+                <li>Los diálogos cierran con Esc, con la ✕ o pulsando fuera.</li>
+                <li>La guía PDF recuerda el sistema elegido.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" id="kit-empezar">
+          <div class="panel-head">
+            <h3>Empezar y desbloquear</h3>
+            <span class="note">Formas de entrar y de pagar</span>
+          </div>
+          <div class="start">
+            <h2 class="start-h">Start here</h2>
+            <div class="start-grid">
+              <a class="door best" href="#manual">
+                <span class="door-tag">Recomendado</span>
+                <b>Docker Compose</b>
+                <span class="door-sub">4 pasos · 12 min · sin instalar Node</span>
+              </a>
+              <a class="door" href="#manual">
+                <span class="door-tag">Alternativa</span>
+                <b>Desde fuente</b>
+                <span class="door-sub">Node 20 + pnpm 9 + Postgres 15</span>
+              </a>
+              <a class="door" href="#manual">
+                <span class="door-tag">Descarga</span>
+                <b>Imagen lista</b>
+                <span class="door-sub">Linux · amd64 · 1.2 GB</span>
+              </a>
+            </div>
+            <p class="start-more">¿No hay método para tu sistema? <a href="#faq">Pídelo aquí</a></p>
+            <p class="start-heads"><span class="start-heads-tag">Necesitas</span> Docker 24+ y 4 GB de RAM. No hace falta cuenta.</p>
+            <div class="start-script">
+              <p class="note">O pega esto en tu terminal para arrancarlo del tirón:</p>
+              <div class="code">
+                <pre>docker run -d --name supabase -p 5432:5432 -p 8000:8000 supabase/supabase</pre>
+                <button class="copy" type="button">Copiar</button>
+              </div>
+            </div>
+          </div>
+
+          <p class="facts-h" style="margin-top:28px">Unlock</p>
+          <div class="unlock">
+            <div class="unlock-card unlock-once">
+              <p class="unlock-for">Este repo, una vez</p>
+              <p class="unlock-price">4 € <small>pago único</small></p>
+              <p class="unlock-what">Desbloquea este manual para siempre.</p>
+              <ul class="unlock-list">
+                <li>Guía PDF y Deep Inspection</li>
+                <li>Sin anuncios en este repo</li>
+                <li>Actualizaciones incluidas</li>
+              </ul>
+              <button class="btn btn-go" type="button">Desbloquear por 4 €</button>
+            </div>
+            <div class="unlock-card">
+              <p class="unlock-for">Todo GitManual</p>
+              <p class="unlock-price">9 € <small>/ mes</small></p>
+              <p class="unlock-what">Todos los repos, todos los extra.</p>
+              <ul class="unlock-list">
+                <li>Todo desbloqueado, sin límites</li>
+                <li>Cero anuncios en todo el sitio</li>
+                <li>Chat con IA en cada manual</li>
+              </ul>
+              <button class="btn" type="button">Hacerme Pro</button>
+            </div>
+            <p class="unlock-tax">Precios con IVA incluido. El plan Pro se cobra mensual o anual; cancela cuando quieras.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="wordmark" href="#top" aria-label="gitmanual, inicio">
+            <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+              <rect x="7" y="10" width="18" height="16" rx="3" fill="#ff6b2c" stroke="#15161a" stroke-width="2.4"/>
+              <path d="M7 15h18" stroke="#15161a" stroke-width="2.4"/>
+              <path d="M12 10l4-5 4 5" fill="none" stroke="#15161a" stroke-width="2.4" stroke-linejoin="round"/>
+              <path d="M13 21l2 2 4-5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            gitmanual
+          </a>
+          <p>Manuales de instalación para proyectos open source. Hechos a mano, probados y con el veredicto por delante.</p>
+          <div class="footer-help">
+            <button class="link footer-report" type="button" data-dialog="reportDialog">¿Algo no funciona? Cuéntanoslo</button>
+          </div>
+          <form class="nl-form nl-foot" onsubmit="return false">
+            <label class="nl-label" for="footer-email">Un manual nuevo cada semana</label>
+            <div class="nl-row">
+              <input id="footer-email" type="email" placeholder="tu@email.com">
+              <button class="btn btn-go" type="submit">Suscribirme</button>
+            </div>
+            <p class="nl-note">Sin spam. Baja cuando quieras.</p>
+          </form>
+        </div>
+        <div class="footer-col">
+          <h2>Explorar</h2>
+          <a href="#manuales">Manuales</a>
+          <a href="#rising">Rising</a>
+          <a href="#sistemas">Sistemas</a>
+          <a href="#inspection">Deep Inspection</a>
+          <a href="#pro">Pro</a>
+        </div>
+        <div class="footer-col">
+          <h2>Proyecto</h2>
+          <a href="#componentes">Sistema de diseño</a>
+          <a href="#faq">Preguntas frecuentes</a>
+          <a href="#componentes">APIs y developers</a>
+          <a href="#componentes">Patrocinar</a>
+          <a href="#componentes">Añadir un manual</a>
+        </div>
+      </div>
+      <div class="footer-base">
+        <span>© 2026 gitmanual. Hecho con papel, tinta y bastantes tazas de café.</span>
+        <div class="footer-legal">
+          <a href="#faq">Privacidad</a>
+          <a href="#faq">Términos</a>
+          <a href="#faq">Contacto</a>
+          <a href="#top">Volver arriba ↑</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <button class="chat-fab" id="chatFab" type="button" aria-controls="chatDrawer" aria-expanded="false">
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.2 6.3L21 10l-6.8 1.7L12 18l-2.2-6.3L3 10l6.8-1.7z"/></svg>
+    Pregunta al manual
+    <span class="ai-tag">AI</span>
+    <span class="chat-new">Nuevo</span>
+  </button>
+  <div class="chat-scrim" id="chatScrim"></div>
+  <aside class="chat-drawer" id="chatDrawer" aria-label="Chat con la IA del manual">
+    <div class="chat-drawer-head">
+      <h2>
+        <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.2 6.3L21 10l-6.8 1.7L12 18l-2.2-6.3L3 10l6.8-1.7z"/></svg>
+        Pregunta al manual <span class="ai-tag">AI</span>
+      </h2>
+      <button class="chat-close" type="button" aria-label="Cerrar chat">×</button>
+    </div>
+    <div class="chat-drawer-body">
+      <p class="chat-intro">Respuestas basadas solo en este manual. Si no está en la página, te lo dirá.</p>
+      <div class="chat-log" id="chatLog">
+        <p class="chat-q">¿Puedo instalarlo sin Docker?</p>
+        <div class="chat-a">
+          <p class="chat-reading">Leyendo <code>README.md</code> y <code>docker-compose.yml</code></p>
+          <div class="prose"><p>Docker es el método recomendado, pero puedes usar <strong>Node 20 + pnpm 9</strong> con Postgres 15. Necesitarás definir <code>DATABASE_URL</code> y <code>JWT_SECRET</code>.</p></div>
+          <div class="chat-code">
+            <p class="risk">⚠ Comando con riesgo: cambia las contraseñas antes de ejecutarlo en producción.</p>
+            <div class="code">
+              <pre>cp .env.example .env
+docker compose up -d</pre>
+              <button class="copy" type="button">Copiar</button>
+            </div>
+          </div>
+          <div class="chat-cite">
+            <p><strong>Fuente:</strong> README.md · sección «Local development»</p>
+            <p>Actualizado hace 2 días</p>
+          </div>
+        </div>
+      </div>
+      <form class="chat-form" id="chatForm">
+        <textarea id="chatInput" rows="2" placeholder="Pregunta lo que quieras sobre esta instalación…" aria-label="Mensaje"></textarea>
+        <div class="chat-form-bar">
+          <span class="chat-hint">Enter para enviar · Shift+Enter línea nueva</span>
+          <button class="btn btn-sm btn-go" type="submit">Enviar</button>
+        </div>
+      </form>
+      <p class="chat-left">Respuestas generadas por IA. Puede equivocarse.</p>
+    </div>
+  </aside>
+
+  <dialog class="contact rp-dialog" id="reportDialog" aria-labelledby="reportTitle">
+    <div class="contact-box">
+      <div class="contact-head">
+        <div>
+          <h2 id="reportTitle">Reportar un problema</h2>
+          <p>Cuéntanos qué falló y lo revisamos.</p>
+        </div>
+        <button class="contact-close" type="button" aria-label="Cerrar" data-close>×</button>
+      </div>
+      <form class="rp-body" method="dialog">
+        <fieldset class="rp-kinds">
+          <legend>Tipo de problema</legend>
+          <label class="on"><input type="radio" name="kind" checked> Comando roto</label>
+          <label><input type="radio" name="kind"> Paso que falta</label>
+          <label><input type="radio" name="kind"> Enlace caído</label>
+          <label><input type="radio" name="kind"> Otro</label>
+        </fieldset>
+        <label class="rp-field">
+          <span>Repositorio <span class="rp-req">*</span></span>
+          <input type="text" value="supabase/supabase" required>
+        </label>
+        <label class="rp-field">
+          <span>Comando o error <small>Pégalo tal cual</small></span>
+          <textarea class="rp-code" rows="3">docker compose up -d
+Error: port 5432 is already allocated</textarea>
+        </label>
+        <div class="rp-pair">
+          <label class="rp-field">
+            <span>Tu sistema</span>
+            <select>
+              <option>macOS 15</option>
+              <option>Ubuntu 24.04</option>
+              <option>Debian 12</option>
+            </select>
+          </label>
+          <label class="rp-field">
+            <span>Email <small>Opcional</small></span>
+            <input type="email" placeholder="tu@email.com">
+          </label>
+        </div>
+        <input class="rp-trap" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <div class="rp-foot">
+          <button class="btn btn-go" type="submit">Enviar reporte</button>
+          <button class="btn" type="button" data-close>Cancelar</button>
+          <small>Solo lo usamos para revisar el manual.</small>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog class="contact pdf-dialog" id="pdfDialog" aria-labelledby="pdfTitle">
+    <div class="contact-box">
+      <div class="contact-head">
+        <div>
+          <h2 id="pdfTitle">Guía paso a paso</h2>
+          <p>supabase/supabase · PDF de 4 páginas</p>
+        </div>
+        <button class="contact-close" type="button" aria-label="Cerrar" data-close>×</button>
+      </div>
+      <div class="pdf-body">
+        <div class="pdf-side">
+          <p class="pdf-label">Qué incluye</p>
+          <ul class="pdf-inside">
+            <li><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M4 12l5 5L20 6"/></svg>Los 4 pasos, con sus comandos</li>
+            <li><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M4 12l5 5L20 6"/></svg>Tabla de variables y avisos</li>
+            <li><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M4 12l5 5L20 6"/></svg>Checklist final y QR al manual</li>
+          </ul>
+          <p class="pdf-label" style="margin-top:18px">Para</p>
+          <ul class="pdf-for">
+            <li>Docker</li>
+            <li>macOS</li>
+            <li>Linux</li>
+          </ul>
+        </div>
+        <div class="pdf-preview" aria-hidden="true">
+          <div class="pdf-sheet pdf-sheet-3">
+            <span>3 / 4</span>
+            <b>Checklist</b>
+            <i></i><i class="pdf-short"></i>
+            <i class="pdf-tag"></i>
+            <em>Antes de producción</em>
+            <i class="pdf-code"></i>
+            <div class="pdf-qr"></div>
+          </div>
+          <div class="pdf-sheet pdf-sheet-2">
+            <span>2 / 4</span>
+            <b>Variables</b>
+            <div class="pdf-grid"><i></i><i></i><i></i><i></i></div>
+            <i class="pdf-code"></i>
+            <i></i><i class="pdf-short"></i>
+            <em>Configurar .env</em>
+          </div>
+          <div class="pdf-sheet pdf-sheet-1">
+            <span>1 / 4</span>
+            <b>Supabase</b>
+            <em>Instalar en local<small>4 pasos · 12 min</small></em>
+            <i class="pdf-tag"></i>
+            <i></i><i class="pdf-short"></i>
+            <i class="pdf-code"></i>
+            <div class="pdf-qr"></div>
+          </div>
+        </div>
+      </div>
+      <div class="pdf-foot">
+        <div class="pdf-system">
+          <p>Sistema:</p>
+          <div class="dl-systems" role="group" aria-label="Sistema del PDF">
+            <button type="button" class="on">macOS</button>
+            <button type="button">Linux</button>
+            <button type="button">Windows</button>
+          </div>
+          <label class="pdf-remember"><input type="checkbox"> Recordar mi sistema</label>
+        </div>
+        <div class="pdf-actions">
+          <button class="btn btn-go" type="button">Descargar PDF</button>
+          <button class="btn" type="button" data-close>Ahora no</button>
+        </div>
+        <p class="pdf-note">La guía se genera al momento. El QR enlaza siempre a la última versión.</p>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+    (() => {
+      const $ = (s, r = document) => r.querySelector(s);
+      const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+      $('.launch-x')?.addEventListener('click', () => $('#launch')?.remove());
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+        const t = document.activeElement;
+        if (t && ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
+        e.preventDefault();
+        $('#site-search')?.focus();
+      });
+
+      $('#repoForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        $('#manual')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      $$('.seg, .picker, .view-switch, .dl-systems').forEach((group) => {
+        const items = $$(':scope > button, :scope > a', group);
+        items.forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            if (btn.tagName === 'A') e.preventDefault();
+            items.forEach((b) => {
+              const on = b === btn;
+              b.classList.toggle('on', on);
+              if (group.classList.contains('view-switch')) {
+                if (on) b.setAttribute('aria-current', 'page');
+                else b.removeAttribute('aria-current');
+              }
+            });
+          });
+        });
+      });
+
+      $$('.tabs [data-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tabs = btn.closest('.tabs');
+          $$('[data-tab]', tabs).forEach((b) => {
+            const on = b === btn;
+            b.classList.toggle('on', on);
+            b.setAttribute('aria-selected', String(on));
+            const panel = document.getElementById(b.dataset.tab);
+            if (panel) panel.hidden = !on;
+          });
+        });
+      });
+
+      $$('.pro-toggle').forEach((toggle) => {
+        $$('button', toggle).forEach((btn) => {
+          btn.addEventListener('click', () => {
+            $$('button', toggle).forEach((b) => b.classList.toggle('on', b === btn));
+            const annual = btn.dataset.period === 'annual';
+            $$('.pro-price strong').forEach((el) => {
+              if (el.dataset.monthly) el.textContent = annual ? el.dataset.annual : el.dataset.monthly;
+            });
+            $$('.pro-price span').forEach((el) => {
+              if (el.dataset.monthly) el.textContent = annual ? el.dataset.annual : el.dataset.monthly;
+            });
+          });
+        });
+      });
+
+      async function writeClipboard(text) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          let ok = false;
+          try { ok = document.execCommand('copy'); } catch { ok = false; }
+          ta.remove();
+          return ok;
+        }
+      }
+
+      $$('.copy').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const text = btn.closest('.code')?.querySelector('pre')?.textContent ?? '';
+          const ok = await writeClipboard(text);
+          const old = btn.textContent;
+          btn.textContent = ok ? 'Copiado' : 'Error';
+          btn.classList.toggle('done', ok);
+          clearTimeout(btn._reset);
+          btn._reset = setTimeout(() => {
+            btn.textContent = old;
+            btn.classList.remove('done');
+          }, 1600);
+        });
+      });
+
+      /* --- Filtros del catálogo --- */
+      const grid = $('#shelf-grid');
+      const cards = $$('[data-card]');
+      const ghostLi = $('[data-ghost]');
+      const emptyLi = $('#shelfEmpty');
+      const countEl = $('#shelf-count');
+      const qEl = $('#filter-q');
+      const sysEl = $('#filter-system');
+      const diffEl = $('#filter-difficulty');
+      const langEl = $('#filter-language');
+      const sortEl = $('#filter-sort');
+
+      function applyFilters() {
+        if (!grid) return;
+        const q = (qEl?.value || '').trim().toLowerCase();
+        const sys = sysEl?.value || '';
+        const diff = diffEl?.value || '';
+        const lang = langEl?.value || '';
+        let visible = 0;
+        cards.forEach((card) => {
+          const match =
+            (!q || card.dataset.name.toLowerCase().includes(q) || card.dataset.desc.toLowerCase().includes(q)) &&
+            (!sys || card.dataset.system === sys) &&
+            (!diff || card.dataset.difficulty === diff) &&
+            (!lang || card.dataset.language === lang);
+          const li = card.closest('li');
+          if (li) li.hidden = !match;
+          if (match) visible += 1;
+        });
+        if (ghostLi) ghostLi.hidden = Boolean(q || sys || diff || lang);
+        if (emptyLi) emptyLi.hidden = visible !== 0;
+        if (countEl) countEl.textContent = `${visible} ${visible === 1 ? 'manual' : 'manuales'}`;
+      }
+
+      function sortCards() {
+        if (!grid) return;
+        const mode = sortEl?.value || '';
+        const sorted = [...cards].sort((a, b) => {
+          if (mode === 'stars') return Number(b.dataset.stars) - Number(a.dataset.stars);
+          if (mode === 'difficulty') return Number(a.dataset.difficulty) - Number(b.dataset.difficulty);
+          return 0;
+        });
+        sorted.forEach((card) => {
+          const li = card.closest('li');
+          if (li) grid.insertBefore(li, ghostLi || emptyLi || null);
+        });
+      }
+
+      function clearFilters() {
+        [qEl, sysEl, diffEl, langEl, sortEl].forEach((el) => { if (el) el.value = ''; });
+        sortCards();
+        applyFilters();
+      }
+
+      qEl?.addEventListener('input', applyFilters);
+      sysEl?.addEventListener('change', applyFilters);
+      diffEl?.addEventListener('change', applyFilters);
+      langEl?.addEventListener('change', applyFilters);
+      sortEl?.addEventListener('change', () => { sortCards(); applyFilters(); });
+      $('#clear-filters')?.addEventListener('click', (e) => { e.preventDefault(); clearFilters(); });
+      $('#empty-clear')?.addEventListener('click', clearFilters);
+
+      $('#navSearchForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (qEl) qEl.value = $('#site-search')?.value || '';
+        applyFilters();
+        $('#manuales')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      /* --- Diálogos --- */
+      $$('[data-dialog]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const dialog = document.getElementById(btn.dataset.dialog);
+          if (dialog && typeof dialog.showModal === 'function') dialog.showModal();
+        });
+      });
+      $$('dialog').forEach((dialog) => {
+        dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
+      });
+      $$('[data-close]').forEach((btn) => {
+        btn.addEventListener('click', () => btn.closest('dialog')?.close());
+      });
+      $$('.rp-kinds').forEach((fieldset) => {
+        $$('input[type="radio"]', fieldset).forEach((radio) => {
+          radio.addEventListener('change', () => {
+            $$('label', fieldset).forEach((label) => label.classList.toggle('on', Boolean(label.querySelector('input')?.checked)));
+          });
+        });
+      });
+
+      /* --- Chat --- */
+      const drawer = $('#chatDrawer');
+      const scrim = $('#chatScrim');
+      const fab = $('#chatFab');
+      const chatLog = $('#chatLog');
+      const chatForm = $('#chatForm');
+      const chatInput = $('#chatInput');
+
+      function openChat() {
+        if (!drawer) return;
+        drawer.classList.add('open');
+        scrim?.classList.add('open');
+        document.documentElement.classList.add('chat-open');
+        if (fab) { fab.hidden = true; fab.setAttribute('aria-expanded', 'true'); }
+        chatInput?.focus();
+      }
+      function closeChat() {
+        if (!drawer) return;
+        drawer.classList.remove('open');
+        scrim?.classList.remove('open');
+        document.documentElement.classList.remove('chat-open');
+        if (fab) { fab.hidden = false; fab.setAttribute('aria-expanded', 'false'); }
+      }
+      function sendChat() {
+        if (!chatLog || !chatInput) return;
+        const text = chatInput.value.trim();
+        if (!text) return;
+        const q = document.createElement('p');
+        q.className = 'chat-q';
+        q.textContent = text;
+        chatLog.appendChild(q);
+        const a = document.createElement('div');
+        a.className = 'chat-a';
+        const prose = document.createElement('div');
+        prose.className = 'prose';
+        const p = document.createElement('p');
+        p.textContent = 'En esta demo no hay backend: en la app real respondería con los pasos de este manual y citaría la sección exacta.';
+        prose.appendChild(p);
+        a.appendChild(prose);
+        chatLog.appendChild(a);
+        chatInput.value = '';
+        chatLog.scrollTop = chatLog.scrollHeight;
+      }
+
+      fab?.addEventListener('click', openChat);
+      $$('[data-chat-open]').forEach((btn) => btn.addEventListener('click', openChat));
+      $('.chat-close')?.addEventListener('click', closeChat);
+      scrim?.addEventListener('click', closeChat);
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && drawer?.classList.contains('open')) closeChat();
+      });
+      chatForm?.addEventListener('submit', (e) => { e.preventDefault(); sendChat(); });
+      chatInput?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); }
+      });
+      $$('.chat-example').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (chatInput) { chatInput.value = btn.textContent.trim(); chatInput.focus(); }
+        });
+      });
+
+      /* Atajos para revisar estados: ?abrir=chat | reporte | pdf */
+      const abrir = new URLSearchParams(location.search).get('abrir');
+      if (abrir === 'chat') openChat();
+      if (abrir === 'reporte') $('#reportDialog')?.showModal();
+      if (abrir === 'pdf') $('#pdfDialog')?.showModal();
+    })();
+  </script>
+</body>
+</html>
