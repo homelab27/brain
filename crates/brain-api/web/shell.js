@@ -1,6 +1,21 @@
 "use strict";
 
-document.getElementById("footer-year").textContent = String(new Date().getFullYear());
+const footerYear = document.getElementById("footer-year");
+if (footerYear) footerYear.textContent = String(new Date().getFullYear());
+
+const launch = document.getElementById("launch");
+launch?.querySelector(".launch-x")?.addEventListener("click", () => launch.remove());
+
+const navSearchInput = document.querySelector(".nav-search input");
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+  const target = event.target;
+  if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+  const input = navSearchInput && navSearchInput.offsetParent !== null ? navSearchInput : document.getElementById("query");
+  if (!input) return;
+  event.preventDefault();
+  input.focus();
+});
 
 const theme = document.getElementById("theme");
 

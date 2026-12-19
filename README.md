@@ -16,7 +16,7 @@ Wiki markdown local-first, multiproyecto y multiagente. Cada cerebro es un repos
 
 ## Estado
 
-Versión 2.0.0 (2026-12-19): pivote markdown-first sobre el método de Karpathy (`raw/`, wiki markdown, `AGENTS.md`, `index.md`, `log.md`, git). El almacén SQLite 1.x se exporta con `brain export`; el historial completo está en el [CHANGELOG](CHANGELOG.md) y la decisión en el [ADR 0020](docs/adr/0020-markdown-first.md).
+Versión 2.1.0 (2026-12-19): Brain Web estrena el sistema de diseño de gitmanual (`global.css` y fuentes Archivo/IBM Plex Mono locales, portada, catálogo en tarjetas/tabla y ayuda integrada con el mismo tema) sobre el pivote markdown-first de 2.0.0 (`raw/`, wiki markdown, `AGENTS.md`, `index.md`, `log.md`, git). El almacén SQLite 1.x se exporta con `brain export`; el historial completo está en el [CHANGELOG](CHANGELOG.md) y la decisión en el [ADR 0020](docs/adr/0020-markdown-first.md).
 
 ```bash
 brain init
@@ -72,7 +72,7 @@ Sin plugin, cualquier agente puede trabajar directamente sobre el repositorio ma
 
 ## Verificación
 
-27 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS. Guía completa en [`docs/USO.md`](docs/USO.md).
+29 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS. Guía completa en [`docs/USO.md`](docs/USO.md).
 
 ## Documentación
 

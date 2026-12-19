@@ -99,6 +99,8 @@ brain --brain homelab-27 web --addr 127.0.0.1:8788
 
 Abre `http://127.0.0.1:8788`: catálogo, búsqueda y detalle sin token. Solo escucha en loopback y rechaza orígenes externos. `/ayuda` sirve la guía y la referencia del CLI.
 
+La interfaz usa el sistema de diseño de gitmanual: `global.css` como base y capas `app.css`/`help.css`, con fuentes Archivo e IBM Plex Mono servidas localmente desde `/fonts/` (licencias OFL en `/fonts/licenses`). La portada incluye búsqueda global en cabecera, catálogo por tipo en tarjetas o tabla y detalle en diálogo; el tema claro/oscuro se conserva.
+
 ## 9. Exportar SQLite legado (1.x)
 
 ```bash

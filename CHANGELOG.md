@@ -2,6 +2,13 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git y en `docs/adr/`.
 
+## 2.1.0
+
+- Brain Web adopta el sistema de diseño de gitmanual: `/global.css` se sirve en local y las páginas cargan encima `app.css` y `help.css` con sus tokens, tipografía (Archivo e IBM Plex Mono locales con licencias OFL) y componentes (cabecera sticky, botones `.btn`, chips, paneles, formularios y diálogo `.contact`).
+- El buscador estrena portada con hero y diagrama (`brain-jar.png`), búsqueda global en cabecera, catálogo con vista de tarjetas/tabla, detalle en diálogo ampliado, pie de tres columnas y botón flotante de búsqueda. Los tipos 2.0 (`incidencia`, `doc`, `session`) tienen chip y color propios.
+- La ayuda (`/ayuda`) usa el mismo tema y mantiene los comandos 2.0 (`doctor`, `items`, exportación). La CSP permite imágenes `data:` usadas por el CSS.
+- Portado desde la rama de diseño web 1.7.0 y adaptado a markdown-first 2.0.
+
 ## 2.0.0
 
 - **BREAKING CHANGE:** pivote markdown-first. La fuente de verdad son ficheros markdown en un repo git por cerebro (`~/.brain/brains/<slug>/`: `AGENTS.md`, `brain.toml`, `raw/`, `wiki/index.md`, `wiki/log.md`, `wiki/pages/`, `wiki/sessions/`, `wiki/attachments/`). SQLite pasa a índice FTS5 derivado y reconstruible en `.brain/index.sqlite`; sin embeddings ni migraciones de esquema.
