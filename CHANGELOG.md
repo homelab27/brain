@@ -2,6 +2,11 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git y en `docs/adr/`.
 
+## 1.7.0
+
+- `brain web` abre automáticamente la web en el navegador por defecto (`open`/`cmd start`/`xdg-open`).
+- Si el puerto está ocupado por otra sesión previa de `brain web`, el proceso anterior se detiene y el servidor arranca de nuevo; si lo ocupa otro proceso, se avisa del conflicto sin matarlo.
+
 ## 1.6.0
 
 - Auto-relación best-effort al guardar (`remember`, `decision`, `discovery`, `correction`) en MCP, API y CLI: guarda el embedding del item nuevo, crea relación `related_to` (`origin=curator`) por similitud alta o etiqueta compartida y propuesta Curator para similitud intermedia. Config `[auto_relate]` opt-in (`enabled = false` por defecto); sin embeddings configurados, sin perfil o con el proveedor caído la relación se crea por etiquetas compartidas.

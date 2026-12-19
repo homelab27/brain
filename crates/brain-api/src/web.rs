@@ -41,9 +41,18 @@ pub async fn serve_web_with_help(
     if !addr.ip().is_loopback() {
         anyhow::bail!("la web solo puede escuchar en loopback: {addr}");
     }
-    let listener = tokio::net::TcpListener::bind(addr).await?;
+    let listener = match tokio::net::TcpListener::bind(addr).await {
+        Ok(listener) => listener,
+        Err(err) => {
+            free_port_from_previous_brain(addr).await?;
+            let listener = tokio::net::TcpListener::bind(addr).await.map_err(|_| err)?;
+            println!("Puerto ocupado por otra sesión de brain: proceso detenido y puerto liberado");
+            listener
+        }
+    };
     let host = listener.local_addr()?.to_string();
     println!("Brain web en http://{host}");
+    open_in_browser(&host);
     axum::serve(
         listener,
         router(
@@ -57,6 +66,74 @@ pub async fn serve_web_with_help(
     )
     .await?;
     Ok(())
+}
+
+/// Si el puerto está ocupado por un proceso `brain` previo, lo mata; si lo ocupa
+/// otro proceso, devuelve error sin matar nada.
+async fn free_port_from_previous_brain(addr: SocketAddr) -> anyhow::Result<()> {
+    use tokio::net::TcpStream;
+
+    if TcpStream::connect(addr).await.is_err() {
+        // El bind falló pero el puerto no acepta conexiones: no hay nada que liberar.
+        anyhow::bail!("no se puede escuchar en {addr}");
+    }
+    let port = addr.port();
+    let lsof = std::process::Command::new("lsof")
+        .args(["-ti", &format!("tcp:{port}"), "-sTCP:LISTEN"])
+        .output()?;
+    let stdout = String::from_utf8_lossy(&lsof.stdout).into_owned();
+    let pids: Vec<&str> = stdout
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    if pids.is_empty() {
+        anyhow::bail!("el puerto {port} lo ocupa un proceso que no es brain; usa otro puerto");
+    }
+    let all_brain = pids.iter().all(|&pid| {
+        std::process::Command::new("ps")
+            .args(["-p", pid, "-o", "comm="])
+            .output()
+            .map(|out| {
+                String::from_utf8_lossy(&out.stdout)
+                    .trim()
+                    .trim_start_matches("-")
+                    .rsplit('/')
+                    .next()
+                    .is_some_and(|comm| comm == "brain")
+            })
+            .unwrap_or(false)
+    });
+    if !all_brain {
+        anyhow::bail!("el puerto {port} lo ocupa un proceso que no es brain; usa otro puerto");
+    }
+    for pid in pids {
+        let status = std::process::Command::new("kill").arg(pid).status()?;
+        if !status.success() {
+            anyhow::bail!("no se pudo detener el proceso brain {pid}");
+        }
+    }
+    // Espera breve a que el SO libere el puerto.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    Ok(())
+}
+
+fn open_in_browser(host: &str) {
+    let url = format!("http://{host}");
+    let ok = match std::env::consts::OS {
+        "macos" => std::process::Command::new("open").arg(&url).spawn().is_ok(),
+        "windows" => std::process::Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .spawn()
+            .is_ok(),
+        _ => std::process::Command::new("xdg-open")
+            .arg(&url)
+            .spawn()
+            .is_ok(),
+    };
+    if !ok {
+        println!("Abre {url} en tu navegador");
+    }
 }
 
 fn router(state: WebState, host: String) -> Router {
@@ -444,6 +521,20 @@ mod tests {
                 .unwrap();
             assert_eq!(response.status(), expected);
         }
+    }
+
+    #[tokio::test]
+    async fn free_port_refuses_non_brain_process() {
+        // Ocupa un puerto con un proceso que NO es brain (un listener TCP propio).
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr: SocketAddr = listener.local_addr().unwrap();
+        let result = free_port_from_previous_brain(addr).await;
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("un proceso que no es brain")
+        );
     }
 
     #[tokio::test]
