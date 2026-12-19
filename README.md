@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="crates/brain-api/web/favicon.svg" width="96" height="96" alt="Logo de Brain">
+</p>
+
 # Brain
 
 Wiki markdown local-first, multiproyecto y multiagente. Cada cerebro es un repositorio git de ficheros markdown: cualquier agente los lee y escribe sin integración. Brain añade capas finas y opcionales encima: CLI, MCP sobre STDIO, hook de sesión acotado y buscador web de solo lectura.

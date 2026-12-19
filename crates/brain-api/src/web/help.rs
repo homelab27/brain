@@ -90,13 +90,17 @@ fn render_guide(source: &str) -> (String, String) {
                 dest_url,
                 title,
                 id,
-            }) if dest_url.as_ref() == "agent-bridge.md" => Event::Start(Tag::Link {
-                link_type,
-                dest_url: "https://github.com/homelab27/brain/blob/main/docs/agent-bridge.md"
+            }) if !dest_url.contains("://") && dest_url.ends_with(".md") => {
+                Event::Start(Tag::Link {
+                    link_type,
+                    dest_url: format!(
+                        "https://github.com/homelab27/brain/blob/main/docs/{dest_url}"
+                    )
                     .into(),
-                title,
-                id,
-            }),
+                    title,
+                    id,
+                })
+            }
             event => event,
         });
         html::push_html(&mut guide, events);
