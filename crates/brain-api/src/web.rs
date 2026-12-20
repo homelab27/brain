@@ -1,4 +1,9 @@
-use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{
+    collections::{BTreeSet, HashSet},
+    net::SocketAddr,
+    path::PathBuf,
+    sync::Arc,
+};
 
 use axum::{
     Json, Router,
@@ -9,7 +14,7 @@ use axum::{
     routing::get,
 };
 use brain_core::BrainError;
-use brain_storage::{BrainStore, SearchOptions};
+use brain_storage::{BrainStore, PageFilter, SearchOptions};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -212,6 +217,7 @@ fn router(state: WebState, host: String) -> Router {
         .route("/data/brains/{brain}/search", get(search))
         .route("/data/brains/{brain}/items", get(catalog))
         .route("/data/brains/{brain}/items/{item}", get(item))
+        .route("/data/brains/{brain}/graph", get(graph))
         .layer(middleware::from_fn_with_state(host, local_browser))
         .with_state(state)
 }
@@ -411,6 +417,78 @@ async fn item(
     })))
 }
 
+#[derive(Deserialize)]
+struct GraphQuery {
+    status: Option<String>,
+}
+
+async fn graph(
+    State(state): State<WebState>,
+    Path(brain): Path<String>,
+    Query(query): Query<GraphQuery>,
+) -> ApiResult<Value> {
+    let store = BrainStore::new(state.brains_root.clone());
+    let repo = open_active(&store, &brain)?;
+    // shortcut: filtrado solo por status; añadir tipo/tags si la web pide filtros de grafo.
+    let include_all = match query.status.as_deref() {
+        None | Some("") | Some("active") => false,
+        Some("all") => true,
+        Some(otro) => {
+            return Err(api_error(BrainError::Invalid(format!(
+                "status de grafo inválido: '{otro}'; usa active (por defecto) o all"
+            ))));
+        }
+    };
+    let pages = repo.list_pages(&PageFilter::default()).map_err(api_error)?;
+    let mut selected: Vec<&brain_storage::Page> = pages
+        .iter()
+        .filter(|page| include_all || page.status == "active")
+        .collect();
+    selected.sort_by(|a, b| a.id.cmp(&b.id));
+    let valid: HashSet<String> = selected.iter().map(|page| page.id.clone()).collect();
+    let nodes: Vec<_> = selected
+        .iter()
+        .map(|page| {
+            json!({
+                "id": page.id,
+                "kind": page.kind,
+                "title": page.title,
+                "status": page.status,
+            })
+        })
+        .collect();
+    let mut seen = BTreeSet::new();
+    let mut edges: Vec<Value> = Vec::new();
+    for page in &pages {
+        if !include_all && page.status != "active" {
+            continue;
+        }
+        let mut targets: Vec<(String, &str)> = page
+            .related
+            .iter()
+            .map(|relation| (relation.target.clone(), relation.kind.as_str()))
+            .collect();
+        targets.extend(
+            brain_storage::extract_wiki_links(&page.body)
+                .into_iter()
+                .map(|target| (target, "wiki_link")),
+        );
+        for (target, kind) in targets {
+            // Dedup no dirigido: el SVG pinta aristas sin flechas.
+            let mut pair = [page.id.clone(), target.clone()];
+            pair.sort();
+            if target == page.id
+                || !valid.contains(&target)
+                || !seen.insert((pair[0].clone(), pair[1].clone()))
+            {
+                continue;
+            }
+            edges.push(json!({"source": page.id, "target": target, "type": kind}));
+        }
+    }
+    Ok(Json(json!({"nodes": nodes, "edges": edges})))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -429,7 +507,8 @@ mod tests {
             .create("Demo", Some("demo"), "knowledge", "", None, false)
             .unwrap();
         repo.create_page(
-            Page::new("memory", "SQLite BM25", "contenido BM25", vec!["db".into()]),
+            Page::new("memory", "SQLite BM25", "contenido BM25", vec!["db".into()])
+                .with_related("related_to", "otra-p-gina"),
             "ingest",
             "uno",
         )
@@ -439,6 +518,45 @@ mod tests {
             "ingest",
             "dos",
         )
+        .unwrap();
+        let state = WebState {
+            brains_root: root,
+            default_brain: Some("demo".into()),
+            command_help: vec![CommandHelp {
+                command: "brain web".into(),
+                help: "Usage: brain web [OPTIONS]".into(),
+            }]
+            .into(),
+        };
+        (router(state, HOST.into()), dir)
+    }
+
+    /// Setup con: relación a slug inexistente, auto-arista y página archivada con relación.
+    fn setup_with_orphan() -> (Router, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("brains");
+        let store = BrainStore::new(root.clone());
+        let mut repo = store
+            .create("Demo", Some("demo"), "knowledge", "", None, false)
+            .unwrap();
+        repo.create_page(
+            Page::new("memory", "Huérfana", "contenido", vec![])
+                .with_related("related_to", "fantasma")
+                .with_related("related_to", "hu- rfana"),
+            "ingest",
+            "hu-rfana",
+        )
+        .unwrap();
+        repo.create_page(
+            Page::new("wiki", "Archivada", "texto", vec![]).with_related("related_to", "hu-rfana"),
+            "ingest",
+            "archivada",
+        )
+        .unwrap();
+        repo.update_page("archivada", "archivada para el test", |page| {
+            page.status = "archived".into();
+            Ok(())
+        })
         .unwrap();
         let state = WebState {
             brains_root: root,
@@ -541,6 +659,110 @@ mod tests {
         let filtered = get_json(&app, "/data/brains/demo/items?kind=wiki").await;
         assert_eq!(filtered.as_array().unwrap().len(), 1);
         assert_eq!(filtered[0]["kind"], "wiki");
+    }
+
+    #[tokio::test]
+    async fn graph_devuelve_nodos_y_aristas() {
+        let (app, _dir) = setup();
+        let body = get_json(&app, "/data/brains/demo/graph").await;
+        let nodes = body["nodes"].as_array().unwrap();
+        assert_eq!(nodes.len(), 2);
+        assert_eq!(nodes[0]["status"], "active");
+        assert!(nodes.iter().any(|node| node["kind"] == "wiki"));
+        let edges = body["edges"].as_array().unwrap();
+        assert_eq!(edges.len(), 1);
+        assert_eq!(edges[0]["source"], "sqlite-bm25");
+        assert_eq!(edges[0]["target"], "otra-p-gina");
+        assert_eq!(edges[0]["type"], "related_to");
+    }
+
+    #[tokio::test]
+    async fn graph_devuelve_aristas_de_wiki_links() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("brains");
+        let store = BrainStore::new(root.clone());
+        let mut repo = store
+            .create("Demo", Some("demo"), "knowledge", "", None, false)
+            .unwrap();
+        repo.create_page(
+            Page::new("wiki", "Origen", "ver [[destino]]", vec![]),
+            "ingest",
+            "origen",
+        )
+        .unwrap();
+        repo.create_page(
+            Page::new("wiki", "Destino", "texto", vec![]),
+            "ingest",
+            "destino",
+        )
+        .unwrap();
+        let state = WebState {
+            brains_root: root,
+            default_brain: Some("demo".into()),
+            command_help: vec![CommandHelp {
+                command: "brain web".into(),
+                help: "Usage: brain web [OPTIONS]".into(),
+            }]
+            .into(),
+        };
+        let app = router(state, HOST.into());
+        let body = get_json(&app, "/data/brains/demo/graph").await;
+        let edges = body["edges"].as_array().unwrap();
+        assert_eq!(edges.len(), 1);
+        assert_eq!(edges[0]["source"], "origen");
+        assert_eq!(edges[0]["target"], "destino");
+        assert_eq!(edges[0]["type"], "wiki_link");
+    }
+
+    #[tokio::test]
+    async fn graph_descarta_aristas_huerfanas_y_auto_aristas() {
+        let (app, _dir) = setup_with_orphan();
+        let body = get_json(&app, "/data/brains/demo/graph").await;
+        // "hu-rfana" → "fantasma" (huérfana) y "hu-rfana" → "hu-rfana" (auto) caen;
+        // queda la arista archivada → hu-rfana que pasa el filtro solo con status=all.
+        assert_eq!(body["edges"].as_array().unwrap().len(), 0);
+        let todo = get_json(&app, "/data/brains/demo/graph?status=all").await;
+        assert_eq!(todo["edges"].as_array().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn graph_filtra_por_status() {
+        let (app, _dir) = setup_with_orphan();
+        let activos = get_json(&app, "/data/brains/demo/graph").await;
+        assert_eq!(activos["nodes"].as_array().unwrap().len(), 1);
+        let todo = get_json(&app, "/data/brains/demo/graph?status=all").await;
+        assert_eq!(todo["nodes"].as_array().unwrap().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn graph_rechaza_brain_inexistente() {
+        let (app, _dir) = setup();
+        let response = app
+            .oneshot(
+                request("/data/brains/nada/graph")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn graph_rechaza_status_desconocido() {
+        let (app, _dir) = setup();
+        for query in ["?status=ALL", "?status=archived", "?status=nada"] {
+            let response = app
+                .clone()
+                .oneshot(
+                    request(&format!("/data/brains/demo/graph{query}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{query}");
+        }
     }
 
     #[tokio::test]

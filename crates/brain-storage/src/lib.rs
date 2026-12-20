@@ -10,5 +10,5 @@ pub use page::{
 };
 pub use repo::{
     BrainMeta, BrainRepo, BrainStore, DoctorFinding, PageFilter, PageSummary, SearchHit,
-    SearchOptions, init_brain_dir,
+    SearchOptions, extract_wiki_links, init_brain_dir,
 };

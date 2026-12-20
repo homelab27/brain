@@ -1458,7 +1458,7 @@ fn attachment_name(target: &str) -> Option<String> {
     }
 }
 
-fn extract_wiki_links(body: &str) -> Vec<String> {
+pub fn extract_wiki_links(body: &str) -> Vec<String> {
     let mut links = Vec::new();
     let mut rest = body;
     while let Some(start) = rest.find("[[") {
