@@ -39,7 +39,7 @@ Fuente de verdad: markdown en `~/.brain/brains/brain/` (`AGENTS.md`, `wiki/index
 - Relaciones: `[[slug]]` o `related` en frontmatter (`related_to`, `supersedes`, `contradicts`, `derived_from`, `governed_by`, `documented_by`, `solves`, `documents`, `supports`); no hay tools de relaciones en 2.x.
 - Doctor: `brain_doctor` / `brain --brain brain doctor`; comprueba índice, enlaces, frontmatter, fechas, adjuntos, log y almacén.
 - Cierre: `brain_session_summary` / `brain --brain brain session summary --done "…" --pending "…" --close` con hecho y pendiente.
-- Hook Claude Code: `SessionStart` inyecta contexto y `Stop` bloquea una vez si no hubo escritura en Brain; si bloquea, guarda o responde «nada que guardar».
+- Hook de sesión: `SessionStart` inyecta contexto y `Stop` bloquea una vez si no hubo escritura en Brain; si bloquea, guarda o responde «nada que guardar» (Claude Code, Qoder, Codex, Qwen, CommandCode y GitHub Copilot; OpenCode solo contexto).
 - En 2.x no hay relations CRUD, scanner, symbols, impact, embeddings, curator, jobs ni daemon. Archivar o borrar exige confirmación explícita.
 - Reglas completas por agente: `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.config/opencode/AGENTS.md`, `~/.dsh/AGENTS.md` y `~/.qwen/QWEN.md`.
 <!-- brain:end -->

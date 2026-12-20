@@ -764,11 +764,7 @@ fn run_hook(
             println!("{}", serde_json::to_string(&payload)?);
         }
         "end" | "stop" => {
-            let payload = if copilot {
-                json!({})
-            } else {
-                stop_payload(store, config, cli_brain)
-            };
+            let payload = stop_payload(store, config, cli_brain);
             println!("{}", serde_json::to_string(&payload)?);
         }
         other => bail!("evento de hook desconocido: {other} (usa start o stop)"),
@@ -806,6 +802,7 @@ fn stop_payload(store: &BrainStore, config: &Config, cli_brain: Option<&str>) ->
     };
     if input
         .get("stop_hook_active")
+        .or_else(|| input.get("stopHookActive"))
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false)
     {
@@ -813,6 +810,7 @@ fn stop_payload(store: &BrainStore, config: &Config, cli_brain: Option<&str>) ->
     }
     let Some(transcript_path) = input
         .get("transcript_path")
+        .or_else(|| input.get("transcriptPath"))
         .and_then(serde_json::Value::as_str)
     else {
         return json!({});
@@ -855,6 +853,13 @@ fn scan_transcript(
         };
         if value["type"] == "response_item" {
             scan_codex_item(&value, line_no, brain_root, &mut seen, &mut scan);
+            continue;
+        }
+        if matches!(
+            value["type"].as_str(),
+            Some("assistant.message") | Some("tool.execution_start")
+        ) {
+            scan_copilot_event(&value, line_no, brain_root, &mut seen, &mut scan);
             continue;
         }
         let message = &value["message"];
@@ -957,6 +962,109 @@ fn scan_codex_item(
             }
         }
         _ => {}
+    }
+}
+
+fn scan_copilot_event(
+    value: &serde_json::Value,
+    line_no: usize,
+    brain_root: Option<&std::path::Path>,
+    seen: &mut HashSet<String>,
+    scan: &mut SessionScan,
+) {
+    let data = &value["data"];
+    match value["type"].as_str() {
+        Some("assistant.message") => {
+            let id = data["messageId"]
+                .as_str()
+                .or_else(|| value["id"].as_str())
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("line-{line_no}"));
+            if seen.insert(id) {
+                scan.assistant_messages += 1;
+            }
+            if let Some(requests) = data["toolRequests"].as_array() {
+                for request in requests {
+                    if let Some(call_id) = request["toolCallId"].as_str() {
+                        seen.insert(call_id.to_string());
+                    }
+                    scan_tool_call(
+                        request["name"].as_str().unwrap_or(""),
+                        &request["arguments"],
+                        brain_root,
+                        scan,
+                    );
+                }
+            }
+        }
+        Some("tool.execution_start") => {
+            let id = data["toolCallId"]
+                .as_str()
+                .or_else(|| value["id"].as_str())
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("line-{line_no}"));
+            if seen.insert(id) {
+                scan.assistant_messages += 1;
+            }
+            let tool_name = data["mcpToolName"]
+                .as_str()
+                .or_else(|| data["toolName"].as_str())
+                .unwrap_or("");
+            scan_tool_call(tool_name, &data["arguments"], brain_root, scan);
+            if let Some(server) = data["mcpServerName"].as_str()
+                && let Some(tool) = data["mcpToolName"].as_str()
+            {
+                scan_tool_call(
+                    &format!("{server}__{tool}"),
+                    &data["arguments"],
+                    brain_root,
+                    scan,
+                );
+            }
+        }
+        _ => {}
+    }
+}
+
+fn scan_tool_call(
+    name: &str,
+    arguments: &serde_json::Value,
+    brain_root: Option<&std::path::Path>,
+    scan: &mut SessionScan,
+) {
+    let text = arguments
+        .as_str()
+        .map(str::to_string)
+        .unwrap_or_else(|| arguments.to_string());
+    let parsed = arguments
+        .as_str()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok());
+    let command = arguments["command"]
+        .as_str()
+        .or_else(|| parsed.as_ref().and_then(|value| value["command"].as_str()))
+        .unwrap_or("");
+    if is_brain_write_tool(name) || text_has_brain_write(&text) || shell_has_brain_write(command) {
+        scan.wrote_brain = true;
+    }
+    if matches!(
+        name,
+        "Write"
+            | "Edit"
+            | "MultiEdit"
+            | "NotebookEdit"
+            | "apply_patch"
+            | "write_file"
+            | "edit_file"
+            | "edit"
+            | "create"
+            | "str_replace_editor"
+    ) || text.contains("apply_patch")
+        || text.contains("*** Begin Patch")
+    {
+        scan.edited_files = true;
+        if text_touches_brain_file(&text, brain_root) {
+            scan.wrote_brain = true;
+        }
     }
 }
 

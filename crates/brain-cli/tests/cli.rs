@@ -423,6 +423,112 @@ fn hook_stop_entiende_transcript_codex() {
 }
 
 #[test]
+fn hook_stop_entiende_transcript_copilot() {
+    let (dir, home) = setup();
+    let start = brain(
+        &home,
+        &[
+            "--brain", "homelab", "hook", "start", "--format", "copilot", "--budget", "200",
+        ],
+    );
+    assert_ok(&start);
+    let payload: Value = serde_json::from_slice(&start.stdout).unwrap();
+    assert!(
+        payload["additionalContext"]
+            .as_str()
+            .is_some_and(|text| text.contains("Homelab"))
+    );
+
+    let message = |id: &str| {
+        json!({
+            "type": "assistant.message",
+            "id": format!("e-{id}"),
+            "data": {"messageId": id, "content": "hola"}
+        })
+    };
+    let tool = |id: &str, name: &str, arguments: Value| {
+        json!({
+            "type": "tool.execution_start",
+            "id": format!("e-{id}"),
+            "data": {"toolCallId": id, "toolName": name, "arguments": arguments}
+        })
+    };
+    let write = |name: &str, lines: &[Value]| {
+        let path = dir.path().join(name);
+        let body = lines
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n";
+        std::fs::write(&path, body).unwrap();
+        path
+    };
+    let stop = |path: &std::path::Path| {
+        let payload = json!({
+            "sessionId": "p1",
+            "transcriptPath": path,
+            "stop_hook_active": false,
+            "cwd": home
+        });
+        let output = brain_stdin(
+            &home,
+            &["--brain", "homelab", "hook", "stop", "--format", "copilot"],
+            &payload.to_string(),
+        );
+        assert_ok(&output);
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+
+    let plain = write(
+        "copilot-plain.jsonl",
+        &[message("m1"), message("m2"), message("m3")],
+    );
+    assert_eq!(stop(&plain)["decision"], "block");
+
+    let written = write(
+        "copilot-written.jsonl",
+        &[
+            message("m1"),
+            tool("t1", "mcp__brain__brain_remember", json!({"text": "dato"})),
+        ],
+    );
+    assert!(stop(&written).get("decision").is_none());
+
+    let bash_write = write(
+        "copilot-bash-write.jsonl",
+        &[
+            message("m1"),
+            tool(
+                "t1",
+                "bash",
+                json!({"command": "brain --brain homelab remember dato"}),
+            ),
+        ],
+    );
+    assert!(stop(&bash_write).get("decision").is_none());
+
+    let edited = write(
+        "copilot-edited.jsonl",
+        &[message("m1"), tool("t1", "edit", json!({"path": "/tmp/x"}))],
+    );
+    assert_eq!(stop(&edited)["decision"], "block");
+
+    let brain_edit = write(
+        "copilot-brain-edit.jsonl",
+        &[
+            message("m1"),
+            tool(
+                "t1",
+                "edit",
+                json!({"path": "/.brain/brains/homelab/wiki/pages/x.md"}),
+            ),
+        ],
+    );
+    assert!(stop(&brain_edit).get("decision").is_none());
+}
+
+#[test]
 fn doctor_detecta_problemas_de_pagina_adjuntos_y_almacen() {
     let (_dir, home) = setup();
     let page = home.join("brains/homelab/wiki/pages/rota.md");
