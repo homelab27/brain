@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="crates/brain-api/web/favicon.svg" width="96" height="96" alt="Logo de Brain">
+  <img src="brain-logos/brain-serio-256.png" width="128" alt="Logo de Brain">
 </p>
 
 # Brain
@@ -77,6 +77,7 @@ Sin plugin, cualquier agente puede trabajar directamente sobre el repositorio ma
 ## Documentación
 
 - [Guía de uso](docs/USO.md) — cerebros, páginas, búsqueda, contexto, sesiones, MCP, web y exportación.
+- [Instalación por agente](docs/INSTALACION-AGENTES.md) — MCP, hooks e instrucciones de usuario y proyecto para Claude Code, Qoder, Codex, Qwen, OpenCode, CommandCode, dsh y GitHub Copilot.
 - [ADR 0020](docs/adr/0020-markdown-first.md) — decisión markdown-first y sus consecuencias.
 - [Claude Desktop](docs/claude-desktop.md) — un servidor MCP global, un cerebro por Project.
 - [Agent Bridge](docs/agent-bridge.md) — retirada del instalador multi-harness y vía de integración vigente.
