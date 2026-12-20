@@ -430,17 +430,25 @@ async fn graph(
     let store = BrainStore::new(state.brains_root.clone());
     let repo = open_active(&store, &brain)?;
     // shortcut: filtrado solo por status; añadir tipo/tags si la web pide filtros de grafo.
-    let include_all = query.status.as_deref() == Some("all");
+    let include_all = match query.status.as_deref() {
+        None | Some("") | Some("active") => false,
+        Some("all") => true,
+        Some(otro) => {
+            return Err(api_error(BrainError::Invalid(format!(
+                "status de grafo inválido: '{otro}'; usa active (por defecto) o all"
+            ))));
+        }
+    };
     let pages = repo.list_pages(&PageFilter::default()).map_err(api_error)?;
-    let valid: HashSet<String> = pages
+    let mut selected: Vec<&brain_storage::Page> = pages
         .iter()
         .filter(|page| include_all || page.status == "active")
-        .map(|page| page.id.clone())
         .collect();
-    let nodes: Vec<_> = valid
+    selected.sort_by(|a, b| a.id.cmp(&b.id));
+    let valid: HashSet<String> = selected.iter().map(|page| page.id.clone()).collect();
+    let nodes: Vec<_> = selected
         .iter()
-        .map(|id| {
-            let page = pages.iter().find(|page| page.id == *id).unwrap();
+        .map(|page| {
             json!({
                 "id": page.id,
                 "kind": page.kind,
@@ -466,9 +474,12 @@ async fn graph(
                 .map(|target| (target, "wiki_link")),
         );
         for (target, kind) in targets {
+            // Dedup no dirigido: el SVG pinta aristas sin flechas.
+            let mut pair = [page.id.clone(), target.clone()];
+            pair.sort();
             if target == page.id
                 || !valid.contains(&target)
-                || !seen.insert((page.id.clone(), target.clone()))
+                || !seen.insert((pair[0].clone(), pair[1].clone()))
             {
                 continue;
             }
@@ -735,6 +746,23 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn graph_rechaza_status_desconocido() {
+        let (app, _dir) = setup();
+        for query in ["?status=ALL", "?status=archived", "?status=nada"] {
+            let response = app
+                .clone()
+                .oneshot(
+                    request(&format!("/data/brains/demo/graph{query}"))
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{query}");
+        }
     }
 
     #[tokio::test]

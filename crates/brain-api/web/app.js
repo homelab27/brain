@@ -208,19 +208,58 @@ function computeForces(nodes, edges, iterations) {
       const cap = 30;
       const vx = Math.max(-cap, Math.min(cap, fx[i] * 0.85));
       const vy = Math.max(-cap, Math.min(cap, fy[i] * 0.85));
-      positions[i].x = Math.max(20, Math.min(880, positions[i].x + vx));
-      positions[i].y = Math.max(14, Math.min(506, positions[i].y + vy));
+      positions[i].x = Math.max(-200, Math.min(1100, positions[i].x + vx));
+      positions[i].y = Math.max(-200, Math.min(720, positions[i].y + vy));
     }
   }
   return positions;
 }
 
-// Devuelve un SVG con el grafo, o null si no hay nodos.
+const GRAPH_EDGE_STYLES = {
+  related_to: { label: "Relacionado con", style: "edge-related" },
+  wiki_link: { label: "Enlaza en el texto", style: "edge-wiki" },
+  documents: { label: "Documenta", style: "edge-documents" },
+  solves: { label: "Resuelve", style: "edge-solves" },
+  supports: { label: "Apoya", style: "edge-supports" },
+  contradicts: { label: "Contradice", style: "edge-contradicts" },
+  supersedes: { label: "Sustituye", style: "edge-supersedes" },
+  derived_from: { label: "Derivado de", style: "edge-derived" },
+  governed_by: { label: "Regulado por", style: "edge-governed" },
+};
+const graphEdgeMeta = (type) => GRAPH_EDGE_STYLES[type] || GRAPH_EDGE_STYLES.related_to;
+
+function fitGraph(svg, positions, zoomState) {
+  if (!positions.length) return;
+  const xs = positions.map((p) => p.x);
+  const ys = positions.map((p) => p.y);
+  const minX = Math.min(...xs) - 60, maxX = Math.max(...xs) + 60;
+  const minY = Math.min(...ys) - 50, maxY = Math.max(...ys) + 40;
+  const rect = svg.getBoundingClientRect();
+  const width = Math.max(rect.width, 10);
+  const height = Math.max(rect.height, 10);
+  const scale = Math.min(width / (maxX - minX), height / (maxY - minY), 1.6);
+  zoomState.k = Math.max(0.1, scale);
+  zoomState.x = width / 2 - ((minX + maxX) / 2) * zoomState.k;
+  zoomState.y = height / 2 - ((minY + maxY) / 2) * zoomState.k;
+  svg.dataset.zoom = String(zoomState.k);
+  svg.dataset.zoomX = String(zoomState.x);
+  svg.dataset.zoomY = String(zoomState.y);
+  applyGraphZoom(svg, zoomState);
+}
+
+function applyGraphZoom(svg, zoomState) {
+  svg.setAttribute("viewBox", `${-zoomState.x / zoomState.k} ${-zoomState.y / zoomState.k} ${svg.clientWidth / zoomState.k} ${svg.clientHeight / zoomState.k}`);
+  svg.querySelectorAll(".graph-label").forEach((text) => {
+    text.style.fontSize = `${Math.max(10, Math.min(14, 11 / zoomState.k))}px`;
+  });
+}
+
+// Devuelve un SVG con el grafo interactivo, o null si no hay nodos.
 function renderGraphSvg(data, base) {
   if (!data.nodes.length) return null;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 900 520");
-  svg.setAttribute("role", "img");
+  svg.setAttribute("role", "application");
   svg.classList.add("graph-view");
 
   const edgesGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -237,80 +276,326 @@ function renderGraphSvg(data, base) {
     const first = positions[index.get(edge.source)];
     const second = positions[index.get(edge.target)];
     if (!first || !second) continue;
-    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    line.setAttribute("x1", first.x);
-    line.setAttribute("y1", first.y);
-    line.setAttribute("x2", second.x);
-    line.setAttribute("y2", second.y);
-    line.setAttribute("class", "graph-edge");
-    line.dataset.source = edge.source;
-    line.dataset.target = edge.target;
-    edgesGroup.append(line);
+    const meta = graphEdgeMeta(edge.type);
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    // Curva cuadrática suave entre extremos.
+    const mx = (first.x + second.x) / 2 - (second.y - first.y) * 0.12;
+    const my = (first.y + second.y) / 2 + (second.x - first.x) * 0.12;
+    path.setAttribute("d", `M${first.x} ${first.y} Q${mx} ${my} ${second.x} ${second.y}`);
+    path.setAttribute("class", `graph-edge ${meta.style}`);
+    path.dataset.source = edge.source;
+    path.dataset.target = edge.target;
+    path.dataset.type = edge.type;
+    edgesGroup.append(path);
   }
 
   for (let i = 0; i < data.nodes.length; i++) {
     const node = data.nodes[i];
     const position = positions[i];
     const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
-    group.setAttribute("class", `graph-node kind-${node.kind}${node.status === "archived" ? " is-archived" : ""}`);
+    group.setAttribute(
+      "class",
+      `graph-node kind-${node.kind}${node.status !== "active" ? " is-archived" : ""}`,
+    );
     group.dataset.id = node.id;
     group.setAttribute("transform", `translate(${position.x} ${position.y})`);
     const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    circle.setAttribute("r", 4 + (degree.get(node.id) || 0) * 2);
+    circle.setAttribute("r", 6 + (degree.get(node.id) || 0) * 1.5);
     const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
-    text.setAttribute("dx", 6);
+    text.setAttribute("class", "graph-label");
+    text.setAttribute("dx", 0);
     text.setAttribute("dy", 4);
-    const title = node.title.length > 24 ? `${node.title.slice(0, 23)}…` : node.title;
+    const title = node.title.length > 28 ? `${node.title.slice(0, 27)}…` : node.title;
     text.textContent = title;
     group.append(circle, text);
     group.setAttribute("tabindex", "0");
     group.setAttribute("role", "button");
     group.setAttribute("aria-label", node.title);
-    group.addEventListener("click", () => openDetail(base, node.id));
+    group.addEventListener("click", () => openGraphCard(base, node.id));
     group.addEventListener("keydown", (event) => {
       if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        openDetail(base, node.id);
+        openGraphCard(base, node.id);
       }
     });
     group.addEventListener("pointerenter", () => highlight(node.id, true));
     group.addEventListener("pointerleave", () => highlight(node.id, false));
+    // Arrastrar el nodo individual.
+    group.addEventListener("pointerdown", (event) => {
+      event.stopPropagation();
+      const start = { x: event.clientX, y: event.clientY, nx: position.x, ny: position.y };
+      try { group.setPointerCapture(event.pointerId); } catch { /* dispatch sintético */ }
+      group.classList.add("dragging");
+      const move = (moveEvent) => {
+        const scale = Number(svg.dataset.zoom) || 1;
+        const dx = (moveEvent.clientX - start.x) / scale;
+        const dy = (moveEvent.clientY - start.y) / scale;
+        position.x = start.nx + dx;
+        position.y = start.ny + dy;
+        group.setAttribute("transform", `translate(${position.x} ${position.y})`);
+        redrawEdgesFrom(node.id);
+      };
+      const up = () => {
+        try { group.releasePointerCapture(event.pointerId); } catch { /* dispatch sintético */ }
+        group.classList.remove("dragging");
+        group.removeEventListener("pointermove", move);
+        group.removeEventListener("pointerup", up);
+      };
+      group.addEventListener("pointermove", move);
+      group.addEventListener("pointerup", up);
+    });
     nodesGroup.append(group);
   }
 
-  function highlight(id, on) {
-    for (const group of nodesGroup.children) {
-      const neighbor =
-        group.dataset.id === id ||
-        data.edges.some(
-          (edge) =>
-            (edge.source === id && edge.target === group.dataset.id) ||
-            (edge.target === id && edge.source === group.dataset.id),
-        );
-      group.classList.toggle("dim", on && !neighbor);
-      group.classList.toggle("lit", on && group.dataset.id === id);
-    }
-    for (const line of edgesGroup.children) {
-      const touched = line.dataset.source === id || line.dataset.target === id;
-      line.classList.toggle("lit", on && touched);
-      line.classList.toggle("dim", on && !touched);
-    }
-  }
+  const zoomState = () => ({
+    k: Number(svg.dataset.zoom) || 1,
+    x: Number(svg.dataset.zoomX) || 0,
+    y: Number(svg.dataset.zoomY) || 0,
+  });
+  const setZoom = (state) => {
+    svg.dataset.zoom = String(state.k);
+    svg.dataset.zoomX = String(state.x);
+    svg.dataset.zoomY = String(state.y);
+    applyGraphZoom(svg, state);
+  };
+  svg.addEventListener("wheel", (event) => {
+    event.preventDefault();
+    const rect = svg.getBoundingClientRect();
+    const state = zoomState();
+    const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15;
+    const pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    const world = { x: (pointer.x - state.x) / state.k, y: (pointer.y - state.y) / state.k };
+    state.k = Math.max(0.08, Math.min(4, state.k * factor));
+    state.x = pointer.x - world.x * state.k;
+    state.y = pointer.y - world.y * state.k;
+    setZoom(state);
+    svg.dispatchEvent(new CustomEvent("graphzoom", { detail: { k: state.k } }));
+  }, { passive: false });
+
+  let pan = null;
+  svg.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    pan = { px: event.clientX, py: event.clientY, x: zoomState().x, y: zoomState().y };
+    svg.setPointerCapture(event.pointerId);
+    svg.classList.add("grabbing");
+  });
+  svg.addEventListener("pointermove", (event) => {
+    if (!pan) return;
+    const state = zoomState();
+    state.x = pan.x + (event.clientX - pan.px);
+    state.y = pan.y + (event.clientY - pan.py);
+    setZoom(state);
+  });
+  svg.addEventListener("pointerup", (event) => {
+    if (svg.releasePointerCapture) svg.releasePointerCapture(event.pointerId);
+    pan = null;
+    svg.classList.remove("grabbing");
+  });
 
   svg.append(edgesGroup, nodesGroup);
+  svg.dataset.zoom = "1";
+  svg.dataset.zoomX = "0";
+  svg.dataset.zoomY = "0";
   return svg;
+
+  // Redibuja las aristas tocadas por un nodo arrastrado.
+  function redrawEdgesFrom(id) {
+    for (const path of edgesGroup.children) {
+      if (path.dataset.source !== id && path.dataset.target !== id) continue;
+      const first = positions[index.get(path.dataset.source)];
+      const second = positions[index.get(path.dataset.target)];
+      if (!first || !second) continue;
+      const mx = (first.x + second.x) / 2 - (second.y - first.y) * 0.12;
+      const my = (first.y + second.y) / 2 + (second.x - first.x) * 0.12;
+      path.setAttribute("d", `M${first.x} ${first.y} Q${mx} ${my} ${second.x} ${second.y}`);
+    }
+  }
+}
+
+// Panel lateral de detalle del grafo: reutiliza el endpoint de item existente.
+function openGraphCard(base, id) {
+  const panel = document.getElementById("graph-card");
+  if (!panel) {
+    openDetail(base, id);
+    return;
+  }
+  panel.replaceChildren();
+  panel.hidden = false;
+  panel.append(graphCardSkeleton("Cargando…"));
+  const request = new AbortController();
+  graphRequest?.abort();
+  graphRequest = request;
+  get(`${base}/items/${encodeURIComponent(id)}`, request.signal)
+    .then((item) => {
+      if (request.signal.aborted) return;
+      panel.replaceChildren(graphCardBody(item, id));
+    })
+    .catch(() => {
+      if (!request.signal.aborted) panel.replaceChildren(graphCardSkeleton("No se pudo cargar el registro."));
+    });
+}
+
+function graphCardSkeleton(message) {
+  const box = element("div", "graph-card-box", "");
+  box.append(element("p", "graph-card-loading", message));
+  return box;
+}
+
+function graphCardBody(item, id) {
+  const box = element("div", "graph-card-box", "");
+  const close = element("button", "graph-card-close", "×");
+  close.type = "button";
+  close.setAttribute("aria-label", "Cerrar panel");
+  close.addEventListener("click", closeGraphCard);
+  const chip = element("span", kindClass(item.kind), kinds.get(item.kind) || item.kind);
+  const statusLabel = { archived: "Archivado", superseded: "Sustituido" }[item.status] || "Activo";
+  const status = element("span", item.status === "active" ? "table-status ok" : "table-status archived", statusLabel);
+  const head = element("div", "graph-card-meta", "");
+  head.append(chip, status);
+  box.append(close, head);
+  const title = element("h3", "graph-card-title", item.title);
+  box.append(title);
+  if (item.summary) box.append(element("p", "graph-card-summary", item.summary));
+  if (item.content) box.append(element("pre", "graph-card-content", item.content));
+  const open = element("button", "graph-card-open", "Abrir ficha completa →");
+  open.type = "button";
+  open.addEventListener("click", () => openDetail(lastBase, id));
+  box.append(open);
+  return box;
+}
+
+function closeGraphCard() {
+  const panel = document.getElementById("graph-card");
+  if (panel) {
+    panel.hidden = true;
+    panel.replaceChildren();
+  }
+  graphRequest?.abort();
+}
+
+// Devuelve un contenedor con leyenda, controles de zoom y el SVG; null si no hay nodos.
+function renderGraphView(data, base) {
+  if (!data.nodes.length) return null;
+  const wrap = element("div", "graph-frame", "");
+  wrap.id = "graph-frame";
+
+  const head = element("div", "graph-head", "");
+  const heading = element("div", "graph-head-text", "");
+  const label = element("p", "graph-title", "Red de conocimiento");
+  label.id = "graph-heading";
+  heading.append(label);
+  const detail = element("p", "graph-detail", `${data.nodes.length} nodos · ${data.edges.length} relaciones`);
+  heading.append(detail);
+  const actions = element("div", "graph-actions", "");
+  const zoomOut = element("button", "graph-zoom", "−");
+  zoomOut.type = "button";
+  zoomOut.setAttribute("aria-label", "Alejar");
+  const zoomValue = element("span", "graph-zoom-value", "100%");
+  const zoomIn = element("button", "graph-zoom", "+");
+  zoomIn.type = "button";
+  zoomIn.setAttribute("aria-label", "Acercar");
+  const reset = element("button", "graph-zoom-reset", "⟲");
+  reset.type = "button";
+  reset.setAttribute("aria-label", "Ajustar el grafo a la vista");
+  actions.append(zoomOut, zoomValue, zoomIn, reset);
+  head.append(heading, actions);
+
+  const layout = element("div", "graph-layout", "");
+  const stage = element("div", "graph-stage", "");
+  const hint = element("p", "graph-hint", "Arrastra para mover · rueda para acercar · click en nodo para ficha");
+  const svg = renderGraphSvg(data, base);
+  if (!svg) return null;
+  stage.append(svg);
+  layout.append(stage);
+
+  const aside = element("aside", "graph-aside", "");
+  aside.id = "graph-card";
+  aside.hidden = true;
+  layout.append(aside);
+
+  const legendKinds = [...new Set(data.nodes.map((node) => node.kind))];
+  const edgeTypes = [...new Set(data.edges.map((edge) => edge.type))];
+  const legend = element("div", "graph-legend", "");
+  const kindsTitle = element("p", "graph-legend-title", "Elementos");
+  legend.append(kindsTitle);
+  for (const kind of legendKinds) {
+    const row = element("span", "graph-legend-row", "");
+    row.append(element("i", `graph-dot kind-${kind}`, ""));
+    row.append(document.createTextNode(kinds.get(kind) || kind));
+    legend.append(row);
+  }
+  if (edgeTypes.length) {
+    const edgesTitle = element("p", "graph-legend-title", "Relaciones");
+    legend.append(edgesTitle);
+    for (const type of edgeTypes) {
+      const meta = graphEdgeMeta(type);
+      const row = element("span", "graph-legend-row", "");
+      const line = element("i", `graph-line ${meta.style}`, "");
+      row.append(line);
+      row.append(document.createTextNode(meta.label));
+      legend.append(row);
+    }
+  }
+  layout.append(legend);
+
+  wrap.append(head, layout, hint);
+
+  const zoomLabel = () => {
+    zoomValue.textContent = `${Math.round((Number(svg.dataset.zoom) || 1) * 100)}%`;
+  };
+  const nudgeZoom = (factor) => {
+    graphScaleTo(svg, factor, svg.getBoundingClientRect());
+    zoomLabel();
+  };
+  zoomIn.addEventListener("click", () => nudgeZoom(1.2));
+  zoomOut.addEventListener("click", () => nudgeZoom(1 / 1.2));
+  reset.addEventListener("click", () => {
+    fitGraph(svg, positionsFor(svg), { k: 1, x: 0, y: 0 });
+    zoomLabel();
+  });
+  svg.addEventListener("graphzoom", zoomLabel);
+  requestAnimationFrame(() => {
+    fitGraph(svg, positionsFor(svg), { k: 1, x: 0, y: 0 });
+    zoomLabel();
+  });
+  return wrap;
+}
+
+// Utilidades de zoom compartidas con los handlers del SVG.
+function graphScaleTo(svg, factor, rect) {
+  const state = {
+    k: Number(svg.dataset.zoom) || 1,
+    x: Number(svg.dataset.zoomX) || 0,
+    y: Number(svg.dataset.zoomY) || 0,
+  };
+  const previous = state.k;
+  state.k = Math.max(0.08, Math.min(4, state.k * factor));
+  state.x = rect.width / 2 - (rect.width / 2 - state.x) * (state.k / previous);
+  state.y = rect.height / 2 - (rect.height / 2 - state.y) * (state.k / previous);
+  svg.dataset.zoom = String(state.k);
+  svg.dataset.zoomX = String(state.x);
+  svg.dataset.zoomY = String(state.y);
+  applyGraphZoom(svg, state);
+  return state.k;
+}
+
+function positionsFor(svg) {
+  return Array.from(svg.querySelectorAll(".graph-node")).map((group) => {
+    const [x, y] = (group.getAttribute("transform") || "translate(0 0)").match(/-?[\d.]+/g)?.map(Number) || [0, 0];
+    return { x, y };
+  });
 }
 
 function renderGraph(data, base) {
-  const svg = renderGraphSvg(data, base);
-  if (!svg) {
+  const view = renderGraphView(data, base);
+  if (!view) {
     showStatus("Sin relaciones que mostrar.");
     results.replaceChildren();
     return;
   }
   showStatus("");
   results.className = "result-list graph-wrap";
-  results.replaceChildren(svg);
+  results.replaceChildren(view);
 }
 
 function renderCatalog(entries, base) {

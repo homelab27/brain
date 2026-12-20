@@ -284,40 +284,139 @@ main { flex: 1; }
 
 /* --- Grafo de relaciones --- */
 .graph-wrap { margin-top: 0; }
-.graph-view {
-  width: 100%;
-  height: 520px;
+.graph-frame {
   border: 1px solid var(--line, #e5e1d8);
-  border-radius: 14px;
+  border-radius: 18px;
   background: var(--paper);
-  shape-rendering: geometricPrecision;
+  overflow: hidden;
 }
-.graph-edge { stroke: var(--ink); stroke-opacity: .15; }
-.graph-edge.lit { stroke-opacity: .55; }
+.graph-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px 10px;
+}
+.graph-title { margin: 0; font-weight: 600; font-size: 15px; color: var(--ink); }
+.graph-detail { margin: 2px 0 0; font-size: 12px; color: var(--muted, #6b7280); }
+.graph-actions { display: flex; align-items: center; gap: 6px; }
+.graph-actions button {
+  min-width: 30px; height: 30px; padding: 0 8px;
+  border: 1px solid var(--line, #e5e1d8); border-radius: 8px;
+  background: transparent; color: var(--ink); cursor: pointer;
+  font: inherit; line-height: 1;
+}
+.graph-actions button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.graph-zoom-value { min-width: 46px; text-align: center; font-size: 12px; color: var(--muted, #6b7280); }
+.graph-layout { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 0; }
+.graph-card:not([hidden]) + .graph-legend, .graph-layout.has-card .graph-legend { display: none; }
+.graph-stage { position: relative; min-height: 560px; }
+.graph-view {
+  width: 100%; height: 560px;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+.graph-view.grabbing { cursor: grabbing; }
+.graph-hint { margin: 0; padding: 8px 18px 12px; font-size: 11px; color: var(--muted, #6b7280); }
+
+.graph-edge { fill: none; stroke: var(--ink); stroke-opacity: .18; stroke-width: 1.2; }
+.graph-edge.edge-wiki { stroke-dasharray: 3 3; stroke-opacity: .12; }
+.graph-edge.edge-documents { stroke: #4c9aff; stroke-opacity: .55; stroke-width: 1.8; }
+.graph-edge.edge-solves { stroke: #22b07d; }
+.graph-edge.edge-supports { stroke: #22b07d; }
+.graph-edge.edge-contradicts { stroke: #e5484d; stroke-dasharray: 5 4; }
+.graph-edge.edge-supersedes { stroke: #f5a623; stroke-dasharray: 5 4; }
+.graph-edge.edge-derived { stroke: #b07cff; stroke-dasharray: 5 4; }
+.graph-edge.edge-governed { stroke: #8a9bab; }
+.graph-edge.lit { stroke-opacity: .8; stroke-width: 2; }
 .graph-edge.dim { stroke-opacity: .03; }
+
 .graph-node { cursor: pointer; outline: none; }
 .graph-node circle {
   fill: var(--paper);
   stroke: var(--ink);
   stroke-width: 1.5;
 }
-.graph-node.kind-wiki circle { fill: var(--kind-wiki); }
-.graph-node.kind-memory circle { fill: var(--kind-memory); }
-.graph-node.kind-decision circle { fill: var(--kind-decision); }
-.graph-node.kind-discovery circle { fill: var(--kind-discovery); }
-.graph-node.kind-correction circle { fill: var(--kind-correction); }
-.graph-node.kind-incidencia circle { fill: var(--kind-incidencia); }
-.graph-node.kind-doc circle { fill: var(--kind-doc); }
-.graph-node.kind-session circle { fill: var(--kind-session); }
+.graph-node.kind-wiki circle { fill: var(--kind-wiki); stroke: #1f6fdd; }
+.graph-node.kind-memory circle { fill: var(--kind-memory); stroke: #4b8b1f; }
+.graph-node.kind-decision circle { fill: var(--kind-decision); stroke: #d4561f; }
+.graph-node.kind-discovery circle { fill: var(--kind-discovery); stroke: #7a5cd6; }
+.graph-node.kind-correction circle { fill: var(--kind-correction); stroke: #d45674; }
+.graph-node.kind-incidencia circle { fill: var(--kind-incidencia); stroke: #c99a17; }
+.graph-node.kind-doc circle { fill: var(--kind-doc); stroke: #6a7889; }
+.graph-node.kind-session circle { fill: var(--kind-session); stroke: #1f9e83; }
 .graph-node.is-archived circle { opacity: .35; }
-.graph-node text {
-  font-family: inherit;
+.graph-node circle { transition: r .15s ease; }
+.graph-label {
   font-size: 11px;
   fill: var(--ink);
   paint-order: stroke;
   stroke: var(--paper);
   stroke-width: 3px;
   pointer-events: none;
+  text-anchor: middle;
 }
-.graph-node.lit circle { stroke-width: 3; }
+.graph-node.lit circle { stroke-width: 3; filter: drop-shadow(0 0 4px color-mix(in srgb, var(--ink) 35%, transparent)); }
 .graph-node.dim { opacity: .12; }
+.graph-node:not(.lit):hover circle { stroke-width: 2.5; }
+
+/* Panel de ficha lateral */
+.graph-aside {
+  border-left: 1px solid var(--line, #e5e1d8);
+  background: color-mix(in srgb, var(--paper) 96%, var(--ink) 4%);
+  max-height: 560px;
+  overflow: auto;
+}
+.graph-card-box { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.graph-card-close {
+  align-self: flex-end;
+  width: 28px; height: 28px;
+  border: 1px solid var(--line, #e5e1d8); border-radius: 8px;
+  background: transparent; color: var(--ink); cursor: pointer; font-size: 16px; line-height: 1;
+}
+.graph-card-meta { display: flex; gap: 8px; align-items: center; }
+.graph-card-title { margin: 0; font-size: 17px; color: var(--ink); }
+.graph-card-summary { margin: 0; font-size: 13px; color: var(--muted, #6b7280); }
+.graph-card-content {
+  margin: 0; font-size: 12px; max-height: 260px; overflow: auto;
+  white-space: pre-wrap; word-break: break-word;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  padding: 10px; border-radius: 10px;
+}
+.graph-card-open {
+  align-self: flex-start;
+  border: none; background: var(--ink); color: var(--paper);
+  border-radius: 10px; padding: 8px 14px; cursor: pointer; font: inherit; font-size: 13px;
+}
+.graph-card-loading { color: var(--muted, #6b7280); font-size: 13px; }
+
+/* Leyenda */
+.graph-legend { padding: 14px 16px 16px; border-top: 1px solid var(--line, #e5e1d8); display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.graph-legend-title {
+  margin: 0 0 2px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+  color: var(--muted, #6b7280); width: 100%;
+}
+.graph-legend-row { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink); }
+.graph-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.graph-dot.kind-wiki { background: var(--kind-wiki); }
+.graph-dot.kind-memory { background: var(--kind-memory); }
+.graph-dot.kind-decision { background: var(--kind-decision); }
+.graph-dot.kind-discovery { background: var(--kind-discovery); }
+.graph-dot.kind-correction { background: var(--kind-correction); }
+.graph-dot.kind-incidencia { background: var(--kind-incidencia); }
+.graph-dot.kind-doc { background: var(--kind-doc); }
+.graph-dot.kind-session { background: var(--kind-session); }
+.graph-line { width: 18px; height: 0; border-top: 2px solid var(--ink); display: inline-block; }
+.graph-line.edge-wiki { border-top-style: dashed; opacity: .4; }
+.graph-line.edge-documents { border-color: #4c9aff; }
+.graph-line.edge-solves, .graph-line.edge-supports { border-color: #22b07d; }
+.graph-line.edge-contradicts { border-color: #e5484d; border-top-style: dashed; }
+.graph-line.edge-supersedes { border-color: #f5a623; border-top-style: dashed; }
+.graph-line.edge-derived { border-color: #b07cff; border-top-style: dashed; }
+.graph-line.edge-governed { border-color: #8a9bab; }
+
+@media (max-width: 900px) {
+  .graph-layout { grid-template-columns: minmax(0, 1fr); }
+  .graph-aside { border-left: none; border-top: 1px solid var(--line, #e5e1d8); max-height: none; }
+}

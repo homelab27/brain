@@ -2,6 +2,12 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git y en `docs/adr/`.
 
+## 2.3.0
+
+- `brain web` estrena vista **Grafo** en el catálogo: red de conocimiento del brain con nodos por página (color por tipo, tamaño por grado) y aristas por relación (`related` del frontmatter y `[[wiki-links]]` del cuerpo, con estilos y leyenda por tipo de relación).
+- Grafo interactivo: arrastre para mover el lienzo, rueda y botones de zoom con porcentaje, ajuste automático a la vista, nodos arrastrables y panel lateral con la ficha del registro (chip de tipo, estado, resumen, contenido y salto a la ficha completa).
+- Nuevo endpoint `GET /data/brains/{brain}/graph` (solo lectura, `status=active|all`; otros valores devuelven 400).
+
 ## 2.2.0
 
 - `brain web` abre automáticamente la web en el navegador por defecto (`open`/`cmd start`/`xdg-open`).
