@@ -611,3 +611,159 @@ Debe imprimir JSON con `additionalContext`.
 4. MCP: pide al agente `brain_context` o `brain_search` y comprueba que responde.
 
 5. Hook de cierre: si el agente lo soporta, comprueba que `Stop` devuelve `decision: "block"` cuando una sesión con trabajo no escribió en Brain, y que responde `{}` cuando ya escribió o cuando es un reintento (`stop_hook_active: true`).
+
+## 7. Migración de Brain 1.x a 2.x
+
+La versión 2.0 es un cambio incompatible: Brain deja de usar SQLite como almacén de conocimiento y pasa a repositorios git de markdown. No hay migración de esquema in-place; se exporta el contenido de `brain.db` a cerebros markdown y se actualizan los agentes.
+
+> **Importante:** no borres `~/.brain/brain.db` hasta verificar la exportación. El comando `brain export` no modifica ni borra la base de datos original.
+
+### 7.1 Antes de migrar
+
+1. Detén procesos de Brain 1.x que puedan escribir en la base de datos (`daemon`, `watch`, `sync`, jobs o la API `serve`).
+2. Haz copia de seguridad de datos y configuración:
+
+```bash
+cp -p ~/.brain/brain.db ~/.brain/brain.db.bak-$(date +%Y%m%d)
+cp -p ~/.brain/config.toml ~/.brain/config.toml.bak-$(date +%Y%m%d) 2>/dev/null || true
+cp -p /Users/destroyer/.local/bin/brain /Users/destroyer/.local/bin/brain.bak-1.x
+cp -p ~/.codex/hooks.json ~/.codex/hooks.json.bak-$(date +%Y%m%d) 2>/dev/null || true
+```
+
+Si ya existe `~/.brain/brains/`, guárdala antes de exportar encima:
+
+```bash
+mv ~/.brain/brains ~/.brain/brains.bak-$(date +%Y%m%d)
+```
+
+3. Instala el binario 2.x y comprueba la versión:
+
+```bash
+brain --version   # debe mostrar 2.x
+```
+
+### 7.2 Exportar el conocimiento
+
+Prueba primero en un directorio temporal para inspeccionar el resultado sin tocar el almacén activo:
+
+```bash
+brain export --db ~/.brain/brain.db --out /tmp/brains-v2
+find /tmp/brains-v2 -maxdepth 3 -type f | head -30
+```
+
+Revisa que aparezcan los cerebros esperados con `AGENTS.md`, `brain.toml` y `wiki/`. Si el resultado es correcto, exporta a la ruta definitiva:
+
+```bash
+brain export --db ~/.brain/brain.db --out ~/.brain/brains
+```
+
+Opciones útiles:
+
+- `--no-git` evita inicializar git en cada cerebro exportado.
+- Si `brain.db` está en otra ruta, cambia `--db`.
+- Si quieres exportar un solo cerebro, usa `brain --brain <slug> export --db ~/.brain/brain.db --out ~/.brain/brains --no-git`.
+
+Qué se migra:
+
+- Cerebros, ítems, etiquetas, relaciones, detalles por tipo, fuentes, sesiones y adjuntos.
+- Los tipos antiguos `card`, `specification` y `rule` pasan a `wiki` conservando `legacy_type`.
+- Los ítems borrados se omiten.
+
+Qué no se migra:
+
+- Embeddings y búsqueda vectorial.
+- Grafo de código, scanner, jobs, doctor/curator y context packs.
+- Artefactos derivados de SQLite 1.x.
+
+La fuente de verdad queda en `~/.brain/brains/<slug>/`:
+
+```text
+AGENTS.md
+brain.toml
+raw/
+wiki/index.md
+wiki/log.md
+wiki/pages/
+wiki/sessions/
+wiki/attachments/
+```
+
+### 7.3 Verificar el resultado
+
+```bash
+brain list
+brain --brain <slug> doctor
+brain --brain <slug> context --budget 3000
+brain --brain <slug> search "consulta de prueba"
+```
+
+Revisa también el repositorio git del cerebro:
+
+```bash
+git -C ~/.brain/brains/<slug> status
+git -C ~/.brain/brains/<slug> log --oneline -5
+```
+
+Si `doctor` devuelve hallazgos, corrige enlaces, frontmatter, fechas, adjuntos o `default_brain` antes de seguir. `brain.db` debe permanecer como respaldo hasta que el cerebro 2.x esté validado.
+
+### 7.4 Actualizar agentes y hooks
+
+El subcomando `brain agents` de 1.x ya no existe en 2.x. Revisa todas las configuraciones de agente y sustituye:
+
+- `brain agents hook start` → `brain hook start`
+- `brain agents hook end` → `brain hook stop`
+- `brain agents hook stop` → `brain hook stop`
+- `brain agents install` → configuración manual por agente de la sección 3 de esta guía.
+
+Revisa especialmente:
+
+- Claude Code: actualiza el plugin (`claude plugin marketplace update homelab27` y `claude plugin update brain@homelab27`) y elimina hooks antiguos que llamen a `agents hook`.
+- Codex: `~/.codex/hooks.json`.
+- Qoder: `.qoder/settings.json` o `~/.qoder/settings.json`.
+- Qwen: `~/.qwen/settings.json`.
+- OpenCode: `.opencode/plugins/brain.js` o `~/.config/opencode/plugins/brain.js`.
+- CommandCode: `~/.commandcode/settings.json`.
+- GitHub Copilot: `~/.copilot/hooks/*.json` o `.github/hooks/*.json`.
+- dsh: MCP en `~/.dsh/profiles/<perfil>/cordis.patch.yml`.
+
+El MCP de 2.x sigue siendo STDIO con el mismo formato:
+
+```json
+{
+  "mcpServers": {
+    "brain": {
+      "command": "/Users/destroyer/.local/bin/brain",
+      "args": ["--brain", "<slug>", "mcp"]
+    }
+  }
+}
+```
+
+### 7.5 Actualizar instrucciones de proyecto
+
+En el `AGENTS.md` o `CLAUDE.md` del proyecto:
+
+1. Añade `BRAIN_USE: local` y `BRAIN_SLUG: <slug>`.
+2. Sustituye comandos 1.x por los de 2.x (`context`, `search`, `session start|summary`, `hook`, `remember`, `decision`, `discovery`, `correction`, `update`).
+3. Elimina referencias a `brain agents`, TUI, API `serve`, daemon, `watch`, `sync`, `backup`, `migrate`, embeddings, curator y jobs.
+4. Mantén el protocolo de arranque, búsqueda, escritura y cierre de la sección 5 de esta guía.
+
+### 7.6 Funciones retiradas y sustitutos
+
+| 1.x | 2.x |
+|---|---|
+| SQLite `~/.brain/brain.db` como verdad | Markdown en `~/.brain/brains/<slug>/` + git |
+| `brain agents` | Configuración manual por agente (sección 3) |
+| `brain serve` (API REST) | `brain web` (solo lectura, loopback) |
+| `brain daemon`, `watch`, `sync` | Git en cada cerebro |
+| `brain backup` | Copias git / remoto git del cerebro |
+| `brain migrate` | `brain export` desde SQLite 1.x |
+| Embeddings / búsqueda híbrida | FTS5/BM25 local (`brain search`) |
+| Scanner, grafo de código, curator, jobs | `rg`, git y páginas markdown |
+
+### 7.7 Rollback y cierre
+
+- Si la exportación falla antes de escribir conocimiento nuevo, conserva `brain.db`, restaura el binario anterior desde `brain.bak-1.x` y las configuraciones con sus backups.
+- No uses a la vez Brain 1.x y 2.x sobre los mismos datos esperando ver cambios cruzados: elige un punto de corte.
+- Cuando el cerebro 2.x esté validado, puedes archivar `brain.db` y `~/.brain/brains.bak-*` como respaldo; no los borres sin confirmación.
+- Para respaldo a partir de 2.x, usa git: configura un remoto por cerebro o copia el repositorio `~/.brain/brains/<slug>/`.

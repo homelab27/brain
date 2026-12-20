@@ -8,6 +8,7 @@ Historial de versiones. Las release publicadas corresponden a las etiquetas `v*`
 - Plugin de OpenCode corregido para llamar a `brain hook start` en lugar del subcomando retirado `brain agents hook start`.
 - Hooks `SessionStart`/`Stop` documentados y configurados para Qwen, CommandCode y GitHub Copilot; Claude actualiza el plugin a 2.3.1.
 - Guía de instalación por agente (`docs/INSTALACION-AGENTES.md`) con MCP, hooks e instrucciones de usuario y proyecto; README usa el logo del proyecto.
+- La guía incluye migración de Brain 1.x a 2.x (`brain export`, verificación, hooks retirados, rollback y funciones sustituidas).
 
 ## 2.3.0
 
