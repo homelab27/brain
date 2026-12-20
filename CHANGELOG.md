@@ -2,6 +2,11 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git y en `docs/adr/`.
 
+## 2.2.0
+
+- `brain web` abre automáticamente la web en el navegador por defecto (`open`/`cmd start`/`xdg-open`).
+- Si el puerto está ocupado por otra sesión previa de `brain web`, el proceso anterior se detiene y el servidor arranca de nuevo; si lo ocupa otro proceso, se avisa del conflicto sin matarlo.
+
 ## 2.1.0
 
 - Brain Web adopta el sistema de diseño de gitmanual: `/global.css` se sirve en local y las páginas cargan encima `app.css` y `help.css` con sus tokens, tipografía (Archivo e IBM Plex Mono locales con licencias OFL) y componentes (cabecera sticky, botones `.btn`, chips, paneles, formularios y diálogo `.contact`).
