@@ -86,6 +86,13 @@ pub struct PageSummary {
     pub status: String,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct CommitInfo {
+    pub hash: String,
+    pub date: String,
+    pub message: String,
+}
+
 impl From<&Page> for PageSummary {
     fn from(page: &Page) -> Self {
         Self {
@@ -427,6 +434,7 @@ impl BrainRepo {
         fs::write(&path, render_page(&page)?)?;
         self.update_index(&page)?;
         self.log_append(log_kind, log_summary)?;
+        self.git_autocommit(&format!("feat(ingest): {} {}", page.kind, page.id));
         Ok(page)
     }
 
@@ -453,7 +461,127 @@ impl BrainRepo {
         fs::write(&path, render_page(&page)?)?;
         self.update_index(&page)?;
         self.log_append("ingest", log_summary)?;
+        self.git_autocommit(&format!(
+            "feat(ingest): actualiza {} {}",
+            page.kind, page.id
+        ));
         Ok(page)
+    }
+
+    fn git_autocommit(&self, message: &str) {
+        if !self.root.join(".git").exists() {
+            return;
+        }
+        if run_git_output(&self.root, &["add", "-A"]).is_err() {
+            return;
+        }
+        if run_git_output(&self.root, &["diff", "--cached", "--quiet"]).is_ok() {
+            return;
+        }
+        let _ = run_git_output(
+            &self.root,
+            &[
+                "-c",
+                "user.name=Brain",
+                "-c",
+                "user.email=brain@local",
+                "commit",
+                "-q",
+                "-m",
+                message,
+            ],
+        );
+    }
+
+    fn page_rel_path(&self, id: &str) -> Result<String, BrainError> {
+        if validate_slug(id).is_err() {
+            return Err(BrainError::Invalid(format!(
+                "id de página inválido: '{id}'"
+            )));
+        }
+        for (dir, prefix) in [
+            (self.pages_dir(), "wiki/pages"),
+            (self.sessions_dir(), "wiki/sessions"),
+        ] {
+            if dir.join(format!("{id}.md")).is_file() {
+                return Ok(format!("{prefix}/{id}.md"));
+            }
+        }
+        Err(BrainError::NotFound(format!("página '{id}'")))
+    }
+
+    pub fn page_history(&self, id: &str, limit: usize) -> Result<Vec<CommitInfo>, BrainError> {
+        let rel = self.page_rel_path(id)?;
+        if !self.root.join(".git").exists() {
+            return Ok(Vec::new());
+        }
+        if run_git_output(&self.root, &["rev-parse", "--verify", "-q", "HEAD"]).is_err() {
+            return Ok(Vec::new());
+        }
+        let limit = if limit == 0 { 20 } else { limit };
+        let count = format!("-n{limit}");
+        let format = "--format=%H\x1f%aI\x1f%s\x1e";
+        let output = run_git_output(&self.root, &["log", "--follow", &count, format, "--", &rel])?;
+        let mut commits = Vec::new();
+        for record in output.split('\x1e') {
+            let record = record.trim();
+            if record.is_empty() {
+                continue;
+            }
+            let mut fields = record.splitn(3, '\x1f');
+            let hash = fields.next().unwrap_or("").to_string();
+            let date = fields.next().unwrap_or("").to_string();
+            let message = fields.next().unwrap_or("").to_string();
+            if hash.is_empty() {
+                continue;
+            }
+            commits.push(CommitInfo {
+                hash,
+                date,
+                message,
+            });
+        }
+        Ok(commits)
+    }
+
+    pub fn page_diff(&self, id: &str, rev: &str) -> Result<String, BrainError> {
+        let rel = self.page_rel_path(id)?;
+        let rev = rev.trim();
+        if rev.is_empty() || rev.starts_with('-') {
+            return Err(BrainError::Invalid(format!("revisión inválida: '{rev}'")));
+        }
+        if !self.root.join(".git").exists() {
+            return Err(BrainError::Invalid(
+                "el cerebro no es un repositorio git".into(),
+            ));
+        }
+        run_git_output(&self.root, &["show", "--no-color", rev, "--", &rel])
+            .map_err(|error| BrainError::Invalid(format!("revisión '{rev}' no válida: {error}")))
+    }
+
+    pub fn backlinks(&self, id: &str) -> Result<Vec<PageSummary>, BrainError> {
+        if validate_slug(id).is_err() {
+            return Err(BrainError::Invalid(format!(
+                "id de página inválido: '{id}'"
+            )));
+        }
+        if !self.page_exists(id) {
+            return Err(BrainError::NotFound(format!("página '{id}'")));
+        }
+        let mut links = Vec::new();
+        for page in self.list_pages(&PageFilter::default())? {
+            if page.id == id {
+                continue;
+            }
+            let by_relation = page.related.iter().any(|relation| relation.target == id);
+            let by_link = extract_wiki_links(&page.body)
+                .iter()
+                .any(|target| target == id);
+            if by_relation || by_link {
+                links.push(PageSummary::from(&page));
+            }
+        }
+        Ok(links)
     }
 
     pub fn get_page(&self, id: &str) -> Result<Page, BrainError> {
@@ -1214,6 +1342,25 @@ pub fn run_git(dir: &Path, args: &[&str]) -> bool {
         .output()
         .map(|output| output.status.success())
         .unwrap_or(false)
+}
+
+/// Ejecuta git en el repo y devuelve stdout; los fallos incluyen stderr.
+pub fn run_git_output(dir: &Path, args: &[&str]) -> Result<String, BrainError> {
+    let output = std::process::Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let detail = if stderr.is_empty() { stdout } else { stderr };
+        return Err(BrainError::Storage(format!(
+            "git {}: {detail}",
+            args.join(" ")
+        )));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 fn index_is_older(db_path: &Path, repo: &BrainRepo) -> bool {

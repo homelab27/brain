@@ -2,6 +2,13 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git y en `docs/adr/`.
 
+## 2.4.0
+
+- `brain history <id>`: historial git de una página (`--limit`, `--diff <rev>`, `--json`).
+- `brain links <id>`: backlinks por `[[wiki-links]]` y `related` del frontmatter (`--json`).
+- Auto-commit al crear/actualizar páginas cuando el cerebro es repo git (identidad `Brain <brain@local>`, sin commits vacíos).
+- `run_git_output` en `brain-storage` captura stdout/stderr para errores claros.
+
 ## 2.3.1
 
 - `brain hook stop` reconoce el transcript de Codex (`response_item` con `message`/`function_call`/`custom_tool_call`) y el de GitHub Copilot (`events.jsonl` con `assistant.message`/`tool.execution_start`), además del formato Claude, y detecta escrituras en Brain vía MCP, shell o `apply_patch`.

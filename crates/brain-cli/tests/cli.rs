@@ -589,3 +589,149 @@ fn listado_y_archivado() {
     let brains: Value = serde_json::from_slice(&list.stdout).unwrap();
     assert_eq!(brains[0]["status"], "archived");
 }
+
+#[test]
+fn history_y_links() {
+    let (_dir, home) = setup();
+    let create = brain(
+        &home,
+        &[
+            "create",
+            "ConGit",
+            "--slug",
+            "congit",
+            "--kind",
+            "knowledge",
+            "--no-git",
+        ],
+    );
+    assert_ok(&create);
+    let repo_dir = home.join("brains/congit");
+    for args in [
+        vec!["init", "-q"],
+        vec!["add", "-A"],
+        vec![
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@local",
+            "commit",
+            "-q",
+            "-m",
+            "inicio",
+        ],
+    ] {
+        let status = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&repo_dir)
+            .args(&args)
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+
+    let a = brain(
+        &home,
+        &[
+            "--brain", "congit", "remember", "Dato A", "--title", "Alpha",
+        ],
+    );
+    assert_ok(&a);
+    let a_id = String::from_utf8_lossy(&a.stdout).trim().to_string();
+    let update = brain(
+        &home,
+        &[
+            "--brain",
+            "congit",
+            "update",
+            &a_id,
+            "--summary",
+            "resumen actualizado",
+        ],
+    );
+    assert_ok(&update);
+
+    let history = brain(&home, &["--brain", "congit", "history", &a_id, "--json"]);
+    assert_ok(&history);
+    let commits: Value = serde_json::from_slice(&history.stdout).unwrap();
+    let commits = commits.as_array().unwrap();
+    assert!(commits.len() >= 2, "{commits:?}");
+    assert!(
+        commits[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("actualiza")
+    );
+    let rev = commits[0]["hash"].as_str().unwrap();
+    let diff = brain(
+        &home,
+        &["--brain", "congit", "history", &a_id, "--diff", rev],
+    );
+    assert_ok(&diff);
+    assert!(String::from_utf8_lossy(&diff.stdout).contains("resumen actualizado"));
+    let bad = brain(
+        &home,
+        &["--brain", "congit", "history", &a_id, "--diff", "no-existe"],
+    );
+    assert!(!bad.status.success());
+
+    let b = brain(
+        &home,
+        &[
+            "--brain",
+            "congit",
+            "remember",
+            &format!("Enlaza [[{a_id}]] y related"),
+            "--title",
+            "Beta",
+        ],
+    );
+    assert_ok(&b);
+    let c = brain(
+        &home,
+        &[
+            "--brain",
+            "congit",
+            "remember",
+            "Solo related",
+            "--title",
+            "Gamma",
+        ],
+    );
+    assert_ok(&c);
+    let c_id = String::from_utf8_lossy(&c.stdout).trim().to_string();
+    let relate = brain(
+        &home,
+        &["--brain", "congit", "update", &c_id, "--relate", &a_id],
+    );
+    assert_ok(&relate);
+
+    let links = brain(&home, &["--brain", "congit", "links", &a_id, "--json"]);
+    assert_ok(&links);
+    let links: Value = serde_json::from_slice(&links.stdout).unwrap();
+    let ids: Vec<&str> = links
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|page| page["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 2, "{ids:?}");
+    assert!(ids.contains(&"beta") && ids.contains(&"gamma"), "{ids:?}");
+
+    // Cerebro sin git: history vacío, no error.
+    let a_home = brain(
+        &home,
+        &[
+            "--brain", "homelab", "remember", "Sin git", "--title", "Plain",
+        ],
+    );
+    assert_ok(&a_home);
+    let plain_id = String::from_utf8_lossy(&a_home.stdout).trim().to_string();
+    let history = brain(
+        &home,
+        &["--brain", "homelab", "history", &plain_id, "--json"],
+    );
+    assert_ok(&history);
+    let commits: Value = serde_json::from_slice(&history.stdout).unwrap();
+    assert!(commits.as_array().unwrap().is_empty());
+}

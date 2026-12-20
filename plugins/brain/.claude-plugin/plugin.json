@@ -1,6 +1,6 @@
 {
   "name": "brain",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "description": "Brain: wiki markdown local-first para memoria, conocimiento y contexto entre agentes. MCP, hook de sesión y skills.",
   "author": {
     "name": "homelab27",
