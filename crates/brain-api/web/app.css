@@ -281,3 +281,43 @@ main { flex: 1; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 }
+
+/* --- Grafo de relaciones --- */
+.graph-wrap { margin-top: 0; }
+.graph-view {
+  width: 100%;
+  height: 520px;
+  border: 1px solid var(--line, #e5e1d8);
+  border-radius: 14px;
+  background: var(--paper);
+  shape-rendering: geometricPrecision;
+}
+.graph-edge { stroke: var(--ink); stroke-opacity: .15; }
+.graph-edge.lit { stroke-opacity: .55; }
+.graph-edge.dim { stroke-opacity: .03; }
+.graph-node { cursor: pointer; outline: none; }
+.graph-node circle {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.graph-node.kind-wiki circle { fill: var(--kind-wiki); }
+.graph-node.kind-memory circle { fill: var(--kind-memory); }
+.graph-node.kind-decision circle { fill: var(--kind-decision); }
+.graph-node.kind-discovery circle { fill: var(--kind-discovery); }
+.graph-node.kind-correction circle { fill: var(--kind-correction); }
+.graph-node.kind-incidencia circle { fill: var(--kind-incidencia); }
+.graph-node.kind-doc circle { fill: var(--kind-doc); }
+.graph-node.kind-session circle { fill: var(--kind-session); }
+.graph-node.is-archived circle { opacity: .35; }
+.graph-node text {
+  font-family: inherit;
+  font-size: 11px;
+  fill: var(--ink);
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 3px;
+  pointer-events: none;
+}
+.graph-node.lit circle { stroke-width: 3; }
+.graph-node.dim { opacity: .12; }

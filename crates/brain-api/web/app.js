@@ -28,6 +28,7 @@ let currentView = "cards";
 let lastHits = [];
 let lastBase = "";
 let searching = false;
+let graphRequest;
 
 function showStatus(message) {
   statusNode.textContent = message;
@@ -153,6 +154,165 @@ async function openDetail(base, id) {
 
 detail.addEventListener("close", () => detailRequest?.abort());
 
+// --- Grafo de relaciones ---
+
+// Simulación de fuerzas: repulsión O(n²), atracción de aristas y centrado.
+// Pura: no muta entradas; devuelve [{x, y}] alineado con nodes.
+function computeForces(nodes, edges, iterations) {
+  const count = nodes.length;
+  if (!count) return [];
+  const k = 60;
+  const k2 = k * k;
+  const random = (seed) => {
+    // Determinista: cuadrícula 12 columnas centrada en el lienzo.
+    const columns = 12;
+    return {
+      x: 450 + ((seed % columns) - columns / 2 + 0.5) * 70,
+      y: 260 + (Math.floor(seed / columns) - 6 + 0.5) * 70,
+    };
+  };
+  const positions = nodes.map((_, seed) => random(seed));
+  const index = new Map(nodes.map((node, i) => [node.id, i]));
+  for (let step = 0; step < iterations; step++) {
+    const fx = new Array(count).fill(0);
+    const fy = new Array(count).fill(0);
+    for (let first = 0; first < count; first++) {
+      for (let second = first + 1; second < count; second++) {
+        const dx = positions[first].x - positions[second].x;
+        const dy = positions[first].y - positions[second].y;
+        const distance = Math.max(Math.hypot(dx, dy), 1);
+        const strength = k2 / distance;
+        fx[first] += (dx / distance) * strength;
+        fy[first] += (dy / distance) * strength;
+        fx[second] -= (dx / distance) * strength;
+        fy[second] -= (dy / distance) * strength;
+      }
+    }
+    for (const edge of edges) {
+      const first = index.get(edge.source);
+      const second = index.get(edge.target);
+      if (first === undefined || second === undefined) continue;
+      const dx = positions[second].x - positions[first].x;
+      const dy = positions[second].y - positions[first].y;
+      const distance = Math.max(Math.hypot(dx, dy), 1);
+      const strength = distance * distance / k;
+      fx[first] += (dx / distance) * strength;
+      fy[first] += (dy / distance) * strength;
+      fx[second] -= (dx / distance) * strength;
+      fy[second] -= (dy / distance) * strength;
+    }
+    for (let i = 0; i < count; i++) {
+      // Centrado débil hacia el centro del lienzo; clamp evita divergencia.
+      fx[i] += (450 - positions[i].x) * 0.01;
+      fy[i] += (260 - positions[i].y) * 0.01;
+      const cap = 30;
+      const vx = Math.max(-cap, Math.min(cap, fx[i] * 0.85));
+      const vy = Math.max(-cap, Math.min(cap, fy[i] * 0.85));
+      positions[i].x = Math.max(20, Math.min(880, positions[i].x + vx));
+      positions[i].y = Math.max(14, Math.min(506, positions[i].y + vy));
+    }
+  }
+  return positions;
+}
+
+// Devuelve un SVG con el grafo, o null si no hay nodos.
+function renderGraphSvg(data, base) {
+  if (!data.nodes.length) return null;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 900 520");
+  svg.setAttribute("role", "img");
+  svg.classList.add("graph-view");
+
+  const edgesGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  const nodesGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  const positions = computeForces(data.nodes, data.edges, 300);
+  const index = new Map(data.nodes.map((node, i) => [node.id, i]));
+  const degree = new Map(data.nodes.map((node) => [node.id, 0]));
+  for (const edge of data.edges) {
+    degree.set(edge.source, degree.get(edge.source) + 1);
+    degree.set(edge.target, degree.get(edge.target) + 1);
+  }
+
+  for (const edge of data.edges) {
+    const first = positions[index.get(edge.source)];
+    const second = positions[index.get(edge.target)];
+    if (!first || !second) continue;
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("x1", first.x);
+    line.setAttribute("y1", first.y);
+    line.setAttribute("x2", second.x);
+    line.setAttribute("y2", second.y);
+    line.setAttribute("class", "graph-edge");
+    line.dataset.source = edge.source;
+    line.dataset.target = edge.target;
+    edgesGroup.append(line);
+  }
+
+  for (let i = 0; i < data.nodes.length; i++) {
+    const node = data.nodes[i];
+    const position = positions[i];
+    const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    group.setAttribute("class", `graph-node kind-${node.kind}${node.status === "archived" ? " is-archived" : ""}`);
+    group.dataset.id = node.id;
+    group.setAttribute("transform", `translate(${position.x} ${position.y})`);
+    const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    circle.setAttribute("r", 4 + (degree.get(node.id) || 0) * 2);
+    const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    text.setAttribute("dx", 6);
+    text.setAttribute("dy", 4);
+    const title = node.title.length > 24 ? `${node.title.slice(0, 23)}…` : node.title;
+    text.textContent = title;
+    group.append(circle, text);
+    group.setAttribute("tabindex", "0");
+    group.setAttribute("role", "button");
+    group.setAttribute("aria-label", node.title);
+    group.addEventListener("click", () => openDetail(base, node.id));
+    group.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openDetail(base, node.id);
+      }
+    });
+    group.addEventListener("pointerenter", () => highlight(node.id, true));
+    group.addEventListener("pointerleave", () => highlight(node.id, false));
+    nodesGroup.append(group);
+  }
+
+  function highlight(id, on) {
+    for (const group of nodesGroup.children) {
+      const neighbor =
+        group.dataset.id === id ||
+        data.edges.some(
+          (edge) =>
+            (edge.source === id && edge.target === group.dataset.id) ||
+            (edge.target === id && edge.source === group.dataset.id),
+        );
+      group.classList.toggle("dim", on && !neighbor);
+      group.classList.toggle("lit", on && group.dataset.id === id);
+    }
+    for (const line of edgesGroup.children) {
+      const touched = line.dataset.source === id || line.dataset.target === id;
+      line.classList.toggle("lit", on && touched);
+      line.classList.toggle("dim", on && !touched);
+    }
+  }
+
+  svg.append(edgesGroup, nodesGroup);
+  return svg;
+}
+
+function renderGraph(data, base) {
+  const svg = renderGraphSvg(data, base);
+  if (!svg) {
+    showStatus("Sin relaciones que mostrar.");
+    results.replaceChildren();
+    return;
+  }
+  showStatus("");
+  results.className = "result-list graph-wrap";
+  results.replaceChildren(svg);
+}
+
 function renderCatalog(entries, base) {
   const groups = new Map();
   for (const entry of entries) {
@@ -198,7 +358,7 @@ function renderEntries() {
 }
 
 function setView(view) {
-  currentView = view === "table" ? "table" : "cards";
+  currentView = ["cards", "table", "graph"].includes(view) ? view : "cards";
   for (const button of viewButtons) {
     const active = button.dataset.view === currentView;
     button.classList.toggle("on", active);
@@ -209,7 +369,7 @@ function setView(view) {
   } catch {
     // La vista sigue activa en la página actual.
   }
-  if (lastBase) renderEntries();
+  if (lastBase) loadEntries();
 }
 
 function syncQuery(value) {
@@ -219,17 +379,35 @@ function syncQuery(value) {
 
 async function loadEntries() {
   listRequest?.abort();
+  graphRequest?.abort();
   results.replaceChildren();
   catalog.replaceChildren();
   count.textContent = "0";
   countLabel.textContent = "resultados";
   count.removeAttribute("aria-label");
   searching = Boolean(currentQuery);
-  heading.textContent = searching ? "Resultados" : "Catálogo";
-  backToCatalog.hidden = !searching;
+  heading.textContent = currentView === "graph" ? "Grafo" : (searching ? "Resultados" : "Catálogo");
+  backToCatalog.hidden = !searching || currentView === "graph";
   const request = new AbortController();
   listRequest = request;
   const base = `/data/brains/${encodeURIComponent(brain.value)}`;
+
+  if (currentView === "graph") {
+    showStatus("Cargando grafo…");
+    try {
+      const data = await get(`${base}/graph`, request.signal);
+      if (request.signal.aborted) return;
+      lastBase = base;
+      renderGraph(data, base);
+      count.textContent = String(data.nodes.length);
+      count.setAttribute("aria-label", `${data.nodes.length} nodos en el grafo`);
+      countLabel.textContent = `nodos · ${data.edges.length} relaciones`;
+    } catch (error) {
+      if (!request.signal.aborted) showStatus(error.message);
+    }
+    return;
+  }
+
   const parameters = new URLSearchParams();
   if (searching) parameters.set("q", currentQuery);
   if (kind.value) parameters.set("kind", kind.value);
@@ -301,7 +479,7 @@ for (const button of viewButtons) {
 }
 try {
   const savedView = localStorage.getItem("brain-view");
-  if (savedView === "table" || savedView === "cards") currentView = savedView;
+  if (["table", "cards", "graph"].includes(savedView)) currentView = savedView;
 } catch {
   // Vista por defecto.
 }

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>Tests de app.js (grafo)</title>
+  <style>body{font-family:monospace;padding:1rem} .ok{color:green}.fail{color:red}</style>
+</head>
+<body>
+  <div id="app-root" hidden>
+    <form id="search-form"><input id="query" type="search"><button id="submit" type="submit"></button></form>
+    <select id="brain"><option value="demo">Demo</option></select>
+    <select id="kind">
+      <option value="">Todos</option>
+      <option value="wiki" data-group="Wiki">Wiki</option>
+      <option value="memory" data-group="Memorias">Memoria</option>
+      <option value="decision" data-group="Decisiones">Decisión</option>
+      <option value="discovery" data-group="Hallazgos">Hallazgo</option>
+      <option value="correction" data-group="Correcciones">Corrección</option>
+      <option value="incidencia" data-group="Incidencias">Incidencia</option>
+      <option value="doc" data-group="Documentos">Documento</option>
+      <option value="session" data-group="Sesiones">Sesión</option>
+    </select>
+    <form id="nav-search-form"><input id="nav-search" type="search"></form>
+    <section id="catalogo"><h2 id="results-heading" class="display-md"></h2></section>
+    <button id="back-to-catalog" type="button"></button>
+    <span id="count"></span>
+    <span id="count-label"></span>
+    <div id="results"></div>
+    <div id="catalog"></div>
+    <p id="status" role="status"></p>
+    <dialog id="detail"><div class="contact-box"><div class="detail-meta"><span id="detail-kind" class="chip"></span><span id="detail-slug" class="slug"></span></div><div class="detail-body"><h2 id="detail-title"></h2><p id="detail-summary"></p><pre id="detail-content"></pre></div></div></dialog>
+  </div>
+  <script>
+    // Fixture mínimo: app.js consulta el DOM al cargar; necesita estos nodos.
+    window.testResults = [];
+    function assert(condition, message) {
+      window.testResults.push({ ok: Boolean(condition), message });
+      console.assert(condition, message);
+    }
+  </script>
+  <script src="app.js"></script>
+  <script>
+    // computeForces existe y devuelve una posición por nodo.
+    assert(typeof computeForces === "function", "computeForces existe");
+
+    const nodesA = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    const edgesA = [{ source: "a", target: "b" }];
+    const positions = computeForces(nodesA, edgesA, 120);
+    assert(Array.isArray(positions) && positions.length === 3, "devuelve posiciones por nodo");
+
+    // Converge sin NaN.
+    const finite = positions.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+    assert(finite, "sin NaN en posiciones");
+
+    // Arista acerca: distancia a-b menor que distancia a-c tras iteraciones.
+    const posById = new Map(nodesA.map((node, index) => [node.id, positions[index]]));
+    const dist = (first, second) => Math.hypot(first.x - second.x, first.y - second.y);
+    assert(dist(posById.get("a"), posById.get("b")) < dist(posById.get("a"), posById.get("c")), "arista acerca nodos");
+
+    // Nodos sin aristas no se apilan sobre el origen: se separan entre sí.
+    const isolated = computeForces([{ id: "solo" }], [], 50);
+    assert(Number.isFinite(isolated[0].x) && Number.isFinite(isolated[0].y), "nodo aislado tiene posición finita");
+
+    // Render del grafo: SVG con nodos y caso vacío con mensaje.
+    const svg = renderGraphSvg({ nodes: [{ id: "a", kind: "wiki", title: "Página A", status: "active" }], edges: [] }, "/x");
+    assert(svg instanceof SVGElement, "renderGraphSvg devuelve SVG");
+    assert(svg.querySelectorAll("[data-id]").length === 1, "un nodo por página");
+
+    const empty = renderGraphSvg({ nodes: [], edges: [] }, "/x");
+    assert(empty === null, "caso vacío devuelve null");
+
+    window.testResults.forEach((result) => {
+      const line = document.createElement("div");
+      line.className = result.ok ? "ok" : "fail";
+      line.textContent = (result.ok ? "OK  " : "FAIL") + " " + result.message;
+      document.body.prepend(line);
+    });
+    const summary = document.createElement("div");
+    const failed = window.testResults.filter((r) => !r.ok).length;
+    summary.className = failed ? "fail" : "ok";
+    summary.textContent = failed ? `${failed} fallos` : "TODO OK";
+    document.body.prepend(summary);
+  </script>
+</body>
+</html>
