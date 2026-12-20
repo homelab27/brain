@@ -187,6 +187,23 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Muestra el historial git de una página
+    History {
+        item: String,
+        #[arg(long, default_value_t = 20)]
+        limit: usize,
+        /// Muestra el diff de una revisión
+        #[arg(long)]
+        diff: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Lista páginas que enlazan a una página
+    Links {
+        item: String,
+        #[arg(long)]
+        json: bool,
+    },
     /// Imprime contexto acotado: índice + log reciente + última sesión
     Context {
         /// Tarea o motivo de la sesión
@@ -591,6 +608,46 @@ fn run() -> Result<()> {
             }
             if !findings.is_empty() {
                 std::process::exit(1);
+            }
+        }
+        Command::History {
+            item,
+            limit,
+            diff,
+            json,
+        } => {
+            let repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            if let Some(rev) = diff {
+                let output = repo.page_diff(&item, &rev)?;
+                print!("{output}");
+                if !output.ends_with('\n') {
+                    println!();
+                }
+            } else {
+                let commits = repo.page_history(&item, limit)?;
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&commits)?);
+                } else if commits.is_empty() {
+                    println!("Sin historial.");
+                } else {
+                    for commit in commits {
+                        let short: String = commit.hash.chars().take(7).collect();
+                        println!("{short}\t{}\t{}", commit.date, commit.message);
+                    }
+                }
+            }
+        }
+        Command::Links { item, json } => {
+            let repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            let links = repo.backlinks(&item)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&links)?);
+            } else if links.is_empty() {
+                println!("Sin backlinks.");
+            } else {
+                for link in links {
+                    println!("{}\t{}\t{}", link.id, link.kind, link.title);
+                }
             }
         }
         Command::Context { task, budget } => {
