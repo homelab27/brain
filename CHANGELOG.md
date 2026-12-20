@@ -2,6 +2,12 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git y en `docs/adr/`.
 
+## 2.3.1
+
+- `brain hook stop` reconoce el transcript de Codex (`response_item` con `message`/`function_call`/`custom_tool_call`) además del formato Claude, y detecta escrituras en Brain vía MCP, shell o `apply_patch`.
+- Plugin de OpenCode corregido para llamar a `brain hook start` en lugar del subcomando retirado `brain agents hook start`.
+- Hooks `SessionStart`/`Stop` documentados y configurados para Qwen y CommandCode; Claude actualiza el plugin a 2.3.1.
+
 ## 2.3.0
 
 - `brain web` estrena vista **Grafo** en el catálogo: red de conocimiento del brain con nodos por página (color por tipo, tamaño por grado) y aristas por relación (`related` del frontmatter y `[[wiki-links]]` del cuerpo, con estilos y leyenda por tipo de relación).

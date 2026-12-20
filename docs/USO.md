@@ -80,7 +80,7 @@ brain --brain homelab-27 hook start --budget 3000
 brain --brain homelab-27 hook stop < hook-input.json
 ```
 
-El hook `start` imprime JSON con `hookSpecificOutput.additionalContext` (formato Claude) o `additionalContext` (`--format copilot`). El hook `stop` (alias `end`) lee por stdin el JSON de Claude Code con `transcript_path` y `stop_hook_active`. Si la sesión tuvo al menos 3 mensajes de asistente o editó ficheros, no escribió en Brain (MCP, CLI o markdown) y no es un reintento (`stop_hook_active`), devuelve `decision: block` una sola vez con la instrucción de guardar o responder «nada que guardar». En el resto de casos devuelve `{}`. Solo aplica a Claude Code; en harnesses sin hooks, el protocolo de `AGENTS.md` y MCP sigue siendo presión por prompt.
+El hook `start` imprime JSON con `hookSpecificOutput.additionalContext` (formato Claude) o `additionalContext` (`--format copilot`). El hook `stop` (alias `end`) lee por stdin el JSON del harness con `transcript_path` y `stop_hook_active` (Claude Code, Qoder, Codex, Qwen y CommandCode). Reconoce transcripts Claude (`type: assistant`) y Codex (`response_item` con `message`/`function_call`/`custom_tool_call`). Si la sesión tuvo al menos 3 mensajes de asistente o editó ficheros, no escribió en Brain (MCP, CLI o markdown) y no es un reintento (`stop_hook_active`), devuelve `decision: block` una sola vez con la instrucción de guardar o responder «nada que guardar». En el resto de casos devuelve `{}`. OpenCode solo dispone de hook de contexto (`ctx.session.hook("context")`); en harnesses sin hooks, el protocolo de `AGENTS.md` y MCP sigue siendo presión por prompt.
 
 ## 7. MCP sobre STDIO
 

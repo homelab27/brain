@@ -329,6 +329,100 @@ fn hook_stop_bloquea_una_vez_si_la_sesion_tiene_sustancia_sin_escritura() {
 }
 
 #[test]
+fn hook_stop_entiende_transcript_codex() {
+    let (dir, home) = setup();
+    let assistant = |id: &str| {
+        json!({
+            "type": "response_item",
+            "payload": {
+                "type": "message",
+                "id": id,
+                "role": "assistant",
+                "content": [{"type": "output_text", "text": "hola"}]
+            }
+        })
+    };
+    let call = |id: &str, name: &str, input: &str| {
+        json!({
+            "type": "response_item",
+            "payload": {"type": "custom_tool_call", "id": id, "name": name, "input": input}
+        })
+    };
+    let write = |name: &str, lines: &[Value]| {
+        let path = dir.path().join(name);
+        let body = lines
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n";
+        std::fs::write(&path, body).unwrap();
+        path
+    };
+    let stop = |path: &std::path::Path| {
+        let payload = json!({
+            "session_id": "c1",
+            "transcript_path": path,
+            "stop_hook_active": false,
+            "cwd": home
+        });
+        let output = brain_stdin(
+            &home,
+            &["--brain", "homelab", "hook", "stop"],
+            &payload.to_string(),
+        );
+        assert_ok(&output);
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+
+    let plain = write(
+        "codex-plain.jsonl",
+        &[
+            assistant("m1"),
+            call("t1", "exec", "text(await tools.exec_command({cmd:\"ls\"}))"),
+            assistant("m2"),
+        ],
+    );
+    assert_eq!(stop(&plain)["decision"], "block");
+
+    let written = write(
+        "codex-written.jsonl",
+        &[
+            assistant("m1"),
+            call(
+                "t1",
+                "exec",
+                "text(await tools.mcp__brain__brain_remember({text:\"dato\"}))",
+            ),
+            assistant("m2"),
+        ],
+    );
+    assert!(stop(&written).get("decision").is_none());
+
+    let patch = write(
+        "codex-patch.jsonl",
+        &[
+            assistant("m1"),
+            call("t1", "exec", "await tools.apply_patch(\"*** Begin Patch\")"),
+        ],
+    );
+    assert_eq!(stop(&patch)["decision"], "block");
+
+    let brain_patch = write(
+        "codex-brain-patch.jsonl",
+        &[
+            assistant("m1"),
+            call(
+                "t1",
+                "exec",
+                "await tools.apply_patch(\"*** Update File: /.brain/brains/homelab/wiki/pages/x.md\")",
+            ),
+        ],
+    );
+    assert!(stop(&brain_patch).get("decision").is_none());
+}
+
+#[test]
 fn doctor_detecta_problemas_de_pagina_adjuntos_y_almacen() {
     let (_dir, home) = setup();
     let page = home.join("brains/homelab/wiki/pages/rota.md");

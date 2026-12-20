@@ -853,6 +853,10 @@ fn scan_transcript(
         let Ok(value) = serde_json::from_str::<serde_json::Value>(&line) else {
             continue;
         };
+        if value["type"] == "response_item" {
+            scan_codex_item(&value, line_no, brain_root, &mut seen, &mut scan);
+            continue;
+        }
         let message = &value["message"];
         let is_assistant = value["type"] == "assistant" || message["role"] == "assistant";
         if !is_assistant {
@@ -894,6 +898,79 @@ fn scan_transcript(
         }
     }
     Ok(scan)
+}
+
+fn scan_codex_item(
+    value: &serde_json::Value,
+    line_no: usize,
+    brain_root: Option<&std::path::Path>,
+    seen: &mut HashSet<String>,
+    scan: &mut SessionScan,
+) {
+    let payload = &value["payload"];
+    let kind = payload["type"].as_str().unwrap_or("");
+    match kind {
+        "message" if payload["role"] == "assistant" => {
+            let id = payload["id"]
+                .as_str()
+                .or_else(|| value["id"].as_str())
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("line-{line_no}"));
+            if seen.insert(id) {
+                scan.assistant_messages += 1;
+            }
+        }
+        "function_call" | "custom_tool_call" => {
+            let id = payload["id"]
+                .as_str()
+                .or_else(|| payload["call_id"].as_str())
+                .map(str::to_string)
+                .unwrap_or_else(|| format!("line-{line_no}"));
+            if seen.insert(id) {
+                scan.assistant_messages += 1;
+            }
+            let name = payload["name"].as_str().unwrap_or("");
+            let namespace = payload["namespace"].as_str().unwrap_or("");
+            let full_name = if namespace.is_empty() {
+                name.to_string()
+            } else {
+                format!("{namespace}__{name}")
+            };
+            let text = payload["arguments"]
+                .as_str()
+                .or_else(|| payload["input"].as_str())
+                .unwrap_or("");
+            if is_brain_write_tool(name)
+                || is_brain_write_tool(&full_name)
+                || text_has_brain_write(text)
+            {
+                scan.wrote_brain = true;
+            }
+            if matches!(name, "apply_patch" | "write_file" | "edit_file")
+                || text.contains("apply_patch")
+                || text.contains("*** Begin Patch")
+            {
+                scan.edited_files = true;
+                if text_touches_brain_file(text, brain_root) {
+                    scan.wrote_brain = true;
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn text_has_brain_write(text: &str) -> bool {
+    let calls_tool = BRAIN_WRITE_TOOLS.iter().any(|tool| {
+        text.match_indices(tool)
+            .any(|(index, _)| text[index + tool.len()..].trim_start().starts_with('('))
+    });
+    calls_tool || shell_has_brain_write(&text.replace('`', " "))
+}
+
+fn text_touches_brain_file(text: &str, brain_root: Option<&std::path::Path>) -> bool {
+    brain_root.is_some_and(|root| text.contains(root.to_string_lossy().as_ref()))
+        || text.contains("/.brain/brains/")
 }
 
 fn is_brain_write_tool(name: &str) -> bool {
