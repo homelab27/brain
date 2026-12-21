@@ -21,3 +21,9 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tests del plugin DSH
+        working-directory: plugins/dsh-brain-local
+        run: node --test
