@@ -2,6 +2,15 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git y en `docs/adr/`.
 
+## 2.5.0
+
+- Plugin nativo de Brain para DeepSeek Harness (`plugins/dsh-brain-local`): bundle Cordis host-only para DSH 0.3.0-rc.4.
+  - `agent/created` inyecta `brain --brain <slug> context --budget <n>` si el `AGENTS.md` del proyecto declara `BRAIN_USE: local`; no inyecta en subagentes ni con `BRAIN_USE: remoto`.
+  - `agent/turn-stopping` recuerda una sola vez guardar en Brain si hubo trabajo sin escritura; detecta tools `brain_*` de escritura, `write`/`edit`/`apply_patch` sobre `~/.brain/brains/<slug>/` y comandos `brain` de escritura por shell. Sin transcript.
+  - Config: `budget`, `timeoutMs`, `reminder`, `binary`, `slug`, `brainHome` y `enabled`.
+  - 13 tests con `node --test`; guía de instalación en `docs/INSTALACION-AGENTES.md` y en `plugins/dsh-brain-local/README.md`.
+- Los plugins de Claude (`brain`) y DSH (`dsh-brain-local`) comparten la versión 2.5.0.
+
 ## 2.4.0
 
 - `brain history <id>`: historial git de una página (`--limit`, `--diff <rev>`, `--json`).

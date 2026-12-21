@@ -16,7 +16,7 @@ Wiki markdown local-first, multiproyecto y multiagente. Cada cerebro es un repos
 
 ## Estado
 
-Versión 2.4.0 (2026-12-20): añade `brain history` (historial y diff git de una página), `brain links` (backlinks) y auto-commit al escribir páginas en cerebros con git. Incluye el grafo de relaciones en Brain Web (2.3.0) y el sistema de diseño de gitmanual sobre el pivote markdown-first de 2.0.0 (`raw/`, wiki markdown, `AGENTS.md`, `index.md`, `log.md`, git). El almacén SQLite 1.x se exporta con `brain export`; el historial completo está en el [CHANGELOG](CHANGELOG.md) y la decisión en el [ADR 0020](docs/adr/0020-markdown-first.md).
+Versión 2.5.0 (2026-12-21): añade el plugin nativo de DeepSeek Harness (`plugins/dsh-brain-local`), con contexto automático al iniciar sesión y recordatorio de cierre. Incluye de 2.4.0 `brain history` (historial y diff git de una página), `brain links` (backlinks) y auto-commit al escribir páginas en cerebros con git. Incluye el grafo de relaciones en Brain Web (2.3.0) y el sistema de diseño de gitmanual sobre el pivote markdown-first de 2.0.0 (`raw/`, wiki markdown, `AGENTS.md`, `index.md`, `log.md`, git). El almacén SQLite 1.x se exporta con `brain export`; el historial completo está en el [CHANGELOG](CHANGELOG.md) y la decisión en el [ADR 0020](docs/adr/0020-markdown-first.md).
 
 ```bash
 brain init
@@ -62,6 +62,10 @@ claude plugin install brain@homelab27 --scope user
 ```
 
 En Claude Desktop: `Customize > Plugins > Add > Add marketplace` con `homelab27/brain`. El hook de sesión inyecta `index.md`, las últimas entradas de `log.md` y la última sesión dentro de `--budget`. Detalles en [`plugins/brain/README.md`](plugins/brain/README.md).
+
+## Plugin de DeepSeek Harness
+
+`plugins/dsh-brain-local` es un bundle Cordis host-only para DSH 0.3.0-rc.4: inyecta el contexto de Brain en `agent/created` (si el proyecto declara `BRAIN_USE: local` en su `AGENTS.md`) y recuerda una vez al cerrar el turno si hubo trabajo sin escritura en Brain. No usa transcript. Instalación y configuración en [`plugins/dsh-brain-local/README.md`](plugins/dsh-brain-local/README.md).
 
 Sin plugin, cualquier agente puede trabajar directamente sobre el repositorio markdown leyendo su `AGENTS.md`.
 

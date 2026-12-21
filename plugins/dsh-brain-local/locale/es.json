@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Brain local para DSH",
+    "description": "Inyecta el contexto de Brain al iniciar la sesión y recuerda documentar al cerrar si no hubo escritura en Brain.",
+    "detail": "docs/DETAIL.md"
+  }
+}

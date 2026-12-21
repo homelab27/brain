@@ -354,7 +354,15 @@ Si CommandCode pide confianza para hooks nuevos, acepta el aviso del proyecto; n
 
 ### 3.7 dsh (DeepSeek Harness)
 
-dsh no expone hooks `SessionStart`/`Stop` tipo Claude. Se integra por MCP y por plugins cordis:
+dsh no expone hooks `SessionStart`/`Stop` nativos tipo Claude. Se integra por MCP y por un plugin nativo Cordis:
+
+- Plugin nativo `plugins/dsh-brain-local` (bundle Cordis host-only para DSH 0.3.0-rc.4): inyecta `brain --brain <slug> context --budget <n>` al crear el agente si el `AGENTS.md` del proyecto declara `BRAIN_USE: local`, y recuerda una sola vez al cerrar el turno si hubo trabajo sin escritura en Brain. No usa transcript. Instalar desde **Plugins** de DSH o con:
+
+  ```bash
+  dsh plugin --profile desktop add link:/Users/destroyer/Homelab/proyectos/Brain/plugins/dsh-brain-local
+  ```
+
+  Configuración y límites: [`plugins/dsh-brain-local/README.md`](../plugins/dsh-brain-local/README.md).
 
 - MCP en el perfil activo, por ejemplo `~/.dsh/profiles/desktop/cordis.patch.yml`:
 

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Brain local for DSH",
+    "description": "Injects the Brain context when a session starts and reminds you to document at close if nothing was written to Brain.",
+    "detail": "docs/DETAIL.md"
+  }
+}
