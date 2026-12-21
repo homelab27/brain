@@ -80,26 +80,26 @@ function makeAgent(cwd, header = {}) {
   }
 }
 
-test('parseBrainDirectives: lee las directivas y rechaza la plantilla y remoto', () => {
+test('parseBrainDirectives: lee las directivas y rechaza la plantilla y valores no locales', () => {
   assert.deepEqual(parseBrainDirectives(LOCAL_AGENTS), { use: 'local', slug: 'brain' })
   assert.deepEqual(parseBrainDirectives('- **BRAIN_USE:** local\n- **BRAIN_SLUG:** mi-brain'), {
     use: 'local',
     slug: 'mi-brain',
   })
-  assert.equal(parseBrainDirectives('**BRAIN_USE:** local | remoto\n**BRAIN_SLUG:** brain'), null)
-  assert.equal(parseBrainDirectives('**BRAIN_USE:** remoto\n**BRAIN_SLUG:** brain'), null)
+  assert.equal(parseBrainDirectives('**BRAIN_USE:** local | otro\n**BRAIN_SLUG:** brain'), null)
+  assert.equal(parseBrainDirectives('**BRAIN_USE:** otro\n**BRAIN_SLUG:** brain'), null)
   assert.equal(parseBrainDirectives('nada de brain'), null)
   assert.equal(parseBrainDirectives('**BRAIN_USE:** local').slug, undefined)
 })
 
-test('resolveBrainTarget: sube al AGENTS.md del proyecto y respeta remoto/ausencia', async (t) => {
+test('resolveBrainTarget: sube al AGENTS.md del proyecto y respeta valor no local/ausencia', async (t) => {
   const dir = await makeProject(t)
   const nested = join(dir, 'packages', 'x')
   await mkdir(nested, { recursive: true })
   assert.deepEqual(await resolveBrainTarget(nested), { slug: 'brain', agentsPath: join(dir, 'AGENTS.md') })
 
-  const remote = await makeProject(t, '**BRAIN_USE:** remoto\n**BRAIN_SLUG:** brain\n')
-  assert.equal(await resolveBrainTarget(remote), null)
+  const other = await makeProject(t, '**BRAIN_USE:** otro\n**BRAIN_SLUG:** brain\n')
+  assert.equal(await resolveBrainTarget(other), null)
 
   const none = await makeProject(t, null)
   assert.equal(await resolveBrainTarget(none), null)
@@ -128,13 +128,13 @@ test('agent/created: inyecta el contexto de brain con --brain y --budget', async
   assert.deepEqual(agent.injected[0].source, { kind: 'dsh-brain-local' })
 })
 
-test('agent/created: no inyecta con BRAIN_USE remoto, sin AGENTS.md, en subagente o desactivado', async (t) => {
-  const remote = await makeProject(t, '**BRAIN_USE:** remoto\n**BRAIN_SLUG:** brain\n')
+test('agent/created: no inyecta con BRAIN_USE no local, sin AGENTS.md, en subagente o desactivado', async (t) => {
+  const other = await makeProject(t, '**BRAIN_USE:** otro\n**BRAIN_SLUG:** brain\n')
   const none = await makeProject(t, null)
   const local = await makeProject(t)
 
   const h1 = makeHarness()
-  await h1.emit('agent/created', { agent: makeAgent(remote), source: 'startup' })
+  await h1.emit('agent/created', { agent: makeAgent(other), source: 'startup' })
   assert.equal(h1.spawns.length, 0)
 
   const h2 = makeHarness()

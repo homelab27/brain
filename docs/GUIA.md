@@ -1,8 +1,8 @@
 # Brain — Guía completa
 
-**Versión 2.5.1 · Documento canónico**
+**Versión 2.5.2 · Documento canónico**
 
-Esta es la única guía operativa de Brain: qué es, cómo se instala, cómo funciona por dentro, cada comando del CLI, la API MCP, la web local, los hooks de sesión, los plugins para Claude y DeepSeek Harness, cómo conectar cada agente, cómo migrar desde Brain 1.x y cómo mantenerlo. El resto de documentos del repositorio son de diseño o históricos (ADR, `docs/Brain-Prompt-Maestro.md`, `CHANGELOG.md`, planes en `docs/superpowers/`).
+Esta es la única guía operativa de Brain: qué es, cómo se instala, cómo funciona por dentro, cada comando del CLI, la API MCP, la web local, los hooks de sesión, los plugins para Claude y DeepSeek Harness, cómo conectar cada agente, cómo migrar desde Brain 1.x y cómo mantenerlo. El [`CHANGELOG.md`](../CHANGELOG.md) guarda el historial de versiones; los planes de trabajo están en `docs/superpowers/`.
 
 ## Índice
 
@@ -49,8 +49,6 @@ Principios:
 - **Local por defecto, sin telemetría.** No hay red obligatoria ni proveedor de IA. `brain web` solo escucha en loopback.
 - **Intercambiable.** El LLM, el harness y el agente lo son; el conocimiento queda en ficheros.
 
-No confundir con el **Brain remoto** de Manager 2.0 (`https://manager.destroyer.me`), que es otro producto con sus propias tools `manager2`. Un proyecto elige uno u otro con `BRAIN_USE: local | remoto` en su `AGENTS.md` (sección 13).
-
 ## 2. Instalación y primeros pasos
 
 ### 2.1 Requisitos
@@ -67,12 +65,12 @@ Desde una release de GitHub (`https://github.com/homelab27/brain/releases`):
 
 ```bash
 mkdir -p ~/.local/bin
-gh release download v2.5.1 --repo homelab27/brain \
-  --pattern 'brain-v2.5.1-aarch64-apple-darwin.tar.gz' --pattern SHA256SUMS.txt
+gh release download v2.5.2 --repo homelab27/brain \
+  --pattern 'brain-v2.5.2-aarch64-apple-darwin.tar.gz' --pattern SHA256SUMS.txt
 grep aarch64-apple-darwin SHA256SUMS.txt | shasum -a 256 -c -   # Linux: sha256sum -c -
-tar -xzf brain-v2.5.1-aarch64-apple-darwin.tar.gz
+tar -xzf brain-v2.5.2-aarch64-apple-darwin.tar.gz
 install -m 755 brain ~/.local/bin/brain
-brain --version                  # brain 2.5.1
+brain --version                  # brain 2.5.2
 ```
 
 Cambia el patrón según plataforma: `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` (`.tar.gz`) o `x86_64-pc-windows-msvc` (`.zip`, `brain.exe`).
@@ -178,9 +176,9 @@ created: 2026-12-21T10:00:00Z
 updated: 2026-12-21T10:05:00Z
 related:
   - type: supersedes
-    target: adr-001-stack-rust-sqlite-y-tauri
+    target: usar-sqlite-como-verdad
 sources:
-  - docs/adr/0020-markdown-first.md
+  - raw/decision-markdown.md
 rationale: Legibilidad y control del dato.
 alternatives: [SQLite como verdad]
 consequences: Historial mediante git.
@@ -882,7 +880,7 @@ done
 
 Bundle Cordis host-only (sin build; JS) para **DSH 0.3.0-rc.4**. Porta al harness lo que el plugin de Claude hace con `SessionStart`/`Stop`, sin usar transcripts.
 
-- `package.json`: `name: dsh-brain-local`, versión 2.5.1, `engines.dsh: ^0.3.0-rc.4`, `dsh.bundle.patch: ./cordis.patch.yml`.
+- `package.json`: `name: dsh-brain-local`, versión 2.5.2, `engines.dsh: ^0.3.0-rc.4`, `dsh.bundle.patch: ./cordis.patch.yml`.
 - `cordis.patch.yml`: inserta la fila `brain-local` con `name: dsh-brain-local`.
 - `index.js`: `apply(ctx, config)` sobre los eventos; `lib.js`: utilidades puras; `tests/plugin.test.mjs`: 13 tests con `node --test`.
 - `locale/es.json`, `locale/en.json` + `icon.png` + `docs/DETAIL.md`: metadatos de la ficha de Plugin Manager.
@@ -890,7 +888,7 @@ Bundle Cordis host-only (sin build; JS) para **DSH 0.3.0-rc.4**. Porta al harnes
 
 Comportamiento:
 
-1. **`agent/created`** (listener serial, awaited): lee el `AGENTS.md` más cercano subiendo desde el `cwd` de la sesión sin salir de la raíz del workspace (directorio con `.git`). Si declara `BRAIN_USE: local` (no `remoto` ni la plantilla `local | remoto`), resuelve el slug (`config.slug` → `BRAIN_SLUG` → nombre del workspace) y ejecuta `brain --brain <slug> context --budget <n>` con `ctx.subprocess` (timeout `timeoutMs`). Inyecta el texto con `agent.inject(...)` como mensaje `user` con `source.kind = "dsh-brain-local"`, antes del primer prompt. Si falla (binario ausente, error, timeout), avisa por `ctx.logger.warn` y no inyecta. Los subagentes (`origin: subagent` o `delegationDepth`) no reciben inyección propia.
+1. **`agent/created`** (listener serial, awaited): lee el `AGENTS.md` más cercano subiendo desde el `cwd` de la sesión sin salir de la raíz del workspace (directorio con `.git`). Solo actúa si el `AGENTS.md` declara `BRAIN_USE: local`; entonces resuelve el slug (`config.slug` → `BRAIN_SLUG` → nombre del workspace) y ejecuta `brain --brain <slug> context --budget <n>` con `ctx.subprocess` (timeout `timeoutMs`). Inyecta el texto con `agent.inject(...)` como mensaje `user` con `source.kind = "dsh-brain-local"`, antes del primer prompt. Si falla (binario ausente, error, timeout), avisa por `ctx.logger.warn` y no inyecta. Los subagentes (`origin: subagent` o `delegationDepth`) no reciben inyección propia.
 2. **`tools/result`** (observación; nunca modifica resultados): solo si la ejecución no es error. Marca `changed` si la tool es `write`, `edit` o `apply_patch`; marca `wroteBrain` si la tool es de escritura Brain (`brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`, `brain_update`, `brain_session_summary`, con o sin prefijo `mcp__<servidor>__`), si `write`/`edit` toca un fichero dentro de `~/.brain/brains/<slug>/` (con rutas relativas al `cwd`), si `apply_patch` incluye `*** Add/Update/Delete File:` o `*** Move to:` dentro de ese directorio, o si `bash` llama a `brain remember|decision|discovery|correction|update|session summary`.
 3. **`agent/turn-stopping`** (serial): una vez por turno incrementa el contador. Si `reminder` está activo, no se ha recordado antes, no hubo escritura Brain y hubo cambios o al menos 3 turnos, hace un único `agent.steer(...)` con el texto de recordatorio (mismo espíritu que el `Stop` de Claude). No bloquea ni repite.
 
@@ -925,9 +923,7 @@ Límites:
 
 - Una sola recordada por agente (no se reinicia).
 - Una edición de Brain por otros medios (p. ej. un script que no llame a `brain …` y no use las tools `brain_*`) puede no detectarse.
-- Sin `BRAIN_USE: local` no se activa; con `BRAIN_USE: remoto` no hace nada (el Brain remoto se usa con las tools `manager2`).
-
-**No confundir** con el plugin `dsh-brain` de Manager 2.0 (`/Users/destroyer/Homelab/proyectos/manager2.0/plugin/dsh-brain`): ese asocia a la sesión del Brain remoto los ítems escritos con las tools MCP `manager2` (trazabilidad). `dsh-brain-local` es de Brain local y no toca `manager2`.
+- Solo actúa si el `AGENTS.md` del proyecto declara `BRAIN_USE: local`; sin esa directiva no hace nada.
 
 ### 11.4 Matriz de hooks y skills
 
@@ -1318,8 +1314,7 @@ Instrucciones: usuario `~/.dsh/AGENTS.md`; proyecto `AGENTS.md`.
 
 Advertencias:
 
-- `dsh-brain-local` solo actúa con `BRAIN_USE: local`. Con `BRAIN_USE: remoto` no inyecta ni recuerda (eso es cosa de Manager 2.0).
-- No confundir con `dsh-brain` (Manager 2.0).
+- `dsh-brain-local` solo actúa si el `AGENTS.md` del proyecto declara `BRAIN_USE: local`; sin esa directiva no inyecta ni recuerda.
 - La versión activa de DSH en este Mac es la de la app (0.3.0-rc.4); el `dsh` del `PATH` puede ser otra. El plugin declara `engines.dsh: ^0.3.0-rc.4` y DSH rechaza el bundle si no coincide.
 
 ### 12.9 GitHub Copilot CLI
@@ -1416,7 +1411,7 @@ echo '{"transcript_path":"/ruta/transcript.jsonl"}' | brain --brain <slug> hook 
 
 - MCP: pide al agente `brain_context` o `brain_search` y comprueba que responde.
 - Hook de cierre: con una sesión con trabajo sin escritura Brain debe devolver `decision: "block"`; con escritura o reintento (`stop_hook_active: true`) devuelve `{}`.
-- En DSH: tras instalar `dsh-brain-local`, abre una sesión nueva en un proyecto `BRAIN_USE: local` y comprueba que el contexto aparece en el log de sesión (source `dsh-brain-local`) antes del prompt; con `BRAIN_USE: remoto` no debe aparecer. Tras cambios sin escribir en Brain, debe llegar el recordatorio una vez.
+- En DSH: tras instalar `dsh-brain-local`, abre una sesión nueva en un proyecto `BRAIN_USE: local` y comprueba que el contexto aparece en el log de sesión (source `dsh-brain-local`) antes del prompt. Tras cambios sin escribir en Brain, debe llegar el recordatorio una vez.
 
 ## 13. Instrucciones para agentes (`AGENTS.md` / `CLAUDE.md`)
 
@@ -1440,9 +1435,9 @@ Bloque reutilizable:
 ```markdown
 ## Brain, documentación, wiki y memoria
 
-Existen dos Brain: local (`/Users/destroyer/.local/bin/brain`, markdown-first 2.x) y remoto (`https://manager.destroyer.me`). El `AGENTS.md` del proyecto manda y declara el destino:
+El `AGENTS.md` del proyecto manda y declara el cerebro destino:
 
-**BRAIN_USE:** local | remoto
+**BRAIN_USE:** local
 **BRAIN_SLUG:** cerebro destino de wiki, memoria, decisiones e incidencias.
 
 - Sin `BRAIN_USE`, o si el Brain no existe, es ambiguo o está archivado: no se usa, dilo y pregunta. No crees cerebros por iniciativa propia.
@@ -1462,13 +1457,6 @@ Fuente de verdad: markdown en `~/.brain/brains/<slug>/` (`AGENTS.md`, `brain.tom
 - Cierre: `brain --brain <slug> session summary --done "…" --pending "…"` o MCP `brain_session_summary`.
 - Si el hook `Stop` bloquea, guarda lo durable o responde «nada que guardar».
 
-### BRAIN_USE: remoto → MCP `manager2`
-
-- Arranque: `manager_brain_context` y `manager_mem_search`.
-- Fuente concreta: `manager_wiki_get`, `manager_mem_get` o `manager_decision_list`.
-- Escritura: `manager_wiki_write`, `manager_mem_save` y `manager_decision_save`.
-- Actualizar: envía `expectedRevision`; ante 409, relee y reconcilia.
-- Sesión: `manager_session_start` al empezar y `manager_session_summary` al cerrar.
 ```
 
 Ajusta los ejemplos al agente: si no tiene MCP de Brain, usa los comandos CLI; si solo tiene MCP, usa las tools.
@@ -1484,7 +1472,7 @@ El fichero del proyecto es la fuente de verdad para ese repositorio y debe decla
 - Qoder: `AGENTS.md` o `CLAUDE.md`.
 - CommandCode: `AGENTS.md` o `.commandcode/AGENTS.md`.
 
-Plantilla mínima local:
+Plantilla mínima:
 
 ```markdown
 # AGENTS.md — <Nombre del proyecto>
@@ -1509,21 +1497,6 @@ Fuente de verdad: markdown en `~/.brain/brains/<slug>/` (`AGENTS.md`, `wiki/inde
 ## Proyecto
 
 - <Reglas de ramas, commits, tests, despliegue, issues y tareas del proyecto>
-```
-
-Si el proyecto usa el Brain remoto:
-
-```markdown
-## Brain
-
-**BRAIN_USE:** remoto
-**BRAIN_SLUG:** <slug>
-
-- Arranque: `manager_brain_context` y `manager_mem_search`.
-- Fuente concreta: `manager_wiki_get`, `manager_mem_get` o `manager_decision_list`.
-- Escritura: `manager_wiki_write`, `manager_mem_save` y `manager_decision_save`.
-- Actualizar: envía `expectedRevision`; ante 409, relee y reconcilia.
-- Sesión: `manager_session_start` y `manager_session_summary`.
 ```
 
 Reglas prácticas:
@@ -1770,7 +1743,7 @@ Workflows de GitHub Actions:
 | La búsqueda no encuentra algo reciente | El índice se reconstruye si algún `.md` es más nuevo; si dudas, borra `.brain/index.sqlite` y repite. Revisa los filtros de `--kind`/`--status`/`--tag` (todos los tags deben coincidir). |
 | `hook start` no imprime nada | El cerebro no existe o falló la lectura; mira stderr (`brain hook: …`). El hook sale 0 a propósito. |
 | `hook stop` siempre devuelve `{}` | Revisa que el harness pase `transcript_path` (no vacío) y que el transcript sea de un formato reconocido (Claude/Codex/Copilot); `stop_hook_active: true` fuerza `{}`. |
-| El plugin `dsh-brain-local` no inyecta contexto | Comprueba `BRAIN_USE: local` (no `remoto` ni la plantilla), que el proyecto tenga `AGENTS.md`, el `brain` del perfil DSH, y que el bundle esté instalado/activo en Plugins. Mira los avisos `[dsh-brain-local]` en el log. |
+| El plugin `dsh-brain-local` no inyecta contexto | Comprueba que el proyecto tenga `AGENTS.md` con `BRAIN_USE: local`, el `brain` del perfil DSH, y que el bundle esté instalado/activo en Plugins. Mira los avisos `[dsh-brain-local]` en el log. |
 | El plugin DSH no recuerda guardar | Solo recuerda si hubo cambios (`write`/`edit`/`apply_patch`) o ≥3 turnos sin escritura Brain, y una vez por agente. |
 | No aparecen tools `mcp__brain__*` en DSH | La fila `mcp-brain` del perfil está desactivada (`disabled: true`) o el servidor no arranca. Reactívala y revisa el comando/args. |
 | MCP: `indica el cerebro en el argumento brain (slug)…` | Servidor arrancado con `--no-default-brain`: pasa `brain` en cada tool o cambia a `--brain <slug>`. |
@@ -1842,9 +1815,6 @@ Secuencia diaria mínima con un agente:
 
 - [`README.md`](../README.md) — presentación, instalación y estado.
 - [`CHANGELOG.md`](../CHANGELOG.md) — historial de versiones.
-- [`docs/adr/0020-markdown-first.md`](adr/0020-markdown-first.md) — decisión markdown-first y sus consecuencias.
-- [`docs/adr/`](adr/) — ADRs históricos (stack, almacenamiento, MCP, etc.; anteriores a 2.0).
-- [`docs/Brain-Prompt-Maestro.md`](Brain-Prompt-Maestro.md) — documento histórico de diseño v1.x (no normativo).
 - [`docs/superpowers/`](superpowers/) — planes y especificaciones de trabajo.
 - [`AGENTS.md`](../AGENTS.md) — instrucciones para agentes que desarrollan Brain (ramas, versiones, tests, releases).
 - [`plugins/brain/README.md`](../plugins/brain/README.md) — detalle del plugin de Claude.

@@ -145,7 +145,7 @@ dependencies = [
 
 [[package]]
 name = "brain-api"
-version = "2.5.1"
+version = "2.5.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -162,7 +162,7 @@ dependencies = [
 
 [[package]]
 name = "brain-cli"
-version = "2.5.1"
+version = "2.5.2"
 dependencies = [
  "anyhow",
  "brain-api",
@@ -180,7 +180,7 @@ dependencies = [
 
 [[package]]
 name = "brain-core"
-version = "2.5.1"
+version = "2.5.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -190,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "brain-mcp"
-version = "2.5.1"
+version = "2.5.2"
 dependencies = [
  "anyhow",
  "brain-core",
@@ -204,7 +204,7 @@ dependencies = [
 
 [[package]]
 name = "brain-storage"
-version = "2.5.1"
+version = "2.5.2"
 dependencies = [
  "brain-core",
  "rusqlite",
