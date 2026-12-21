@@ -27,7 +27,7 @@ for arg in "$@"; do
     --build-only) PUBLISH=0 ;;
     -h|--help)
       echo "Uso: scripts/release-local.sh [--skip-checks] [--build-only]"
-      echo "  --skip-checks  omite fmt, clippy y tests"
+      echo "  --skip-checks  omite fmt, clippy y tests (el smoke test CLI se ejecuta siempre)"
       echo "  --build-only   compila y empaqueta sin push, tag ni release"
       exit 0
       ;;
@@ -74,6 +74,9 @@ if [[ "$PUBLISH" -ne 0 ]]; then
     exit 1
   fi
 fi
+
+echo "== Smoke test CLI"
+scripts/test-cli.sh
 
 if [[ "$SKIP_CHECKS" -eq 0 ]]; then
   echo "== Verificación"

@@ -1,6 +1,6 @@
 # Brain — Guía completa
 
-**Versión 2.5.2 · Documento canónico**
+**Versión 2.6.0 · Documento canónico**
 
 Esta es la única guía operativa de Brain: qué es, cómo se instala, cómo funciona por dentro, cada comando del CLI, la API MCP, la web local, los hooks de sesión, los plugins para Claude y DeepSeek Harness, cómo conectar cada agente, cómo migrar desde Brain 1.x y cómo mantenerlo. El [`CHANGELOG.md`](../CHANGELOG.md) guarda el historial de versiones; los planes de trabajo están en `docs/superpowers/`.
 
@@ -65,12 +65,12 @@ Desde una release de GitHub (`https://github.com/homelab27/brain/releases`):
 
 ```bash
 mkdir -p ~/.local/bin
-gh release download v2.5.2 --repo homelab27/brain \
-  --pattern 'brain-v2.5.2-aarch64-apple-darwin.tar.gz' --pattern SHA256SUMS.txt
+gh release download v2.6.0 --repo homelab27/brain \
+  --pattern 'brain-v2.6.0-aarch64-apple-darwin.tar.gz' --pattern SHA256SUMS.txt
 grep aarch64-apple-darwin SHA256SUMS.txt | shasum -a 256 -c -   # Linux: sha256sum -c -
-tar -xzf brain-v2.5.2-aarch64-apple-darwin.tar.gz
+tar -xzf brain-v2.6.0-aarch64-apple-darwin.tar.gz
 install -m 755 brain ~/.local/bin/brain
-brain --version                  # brain 2.5.2
+brain --version                  # brain 2.6.0
 ```
 
 Cambia el patrón según plataforma: `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` (`.tar.gz`) o `x86_64-pc-windows-msvc` (`.zip`, `brain.exe`).
@@ -880,7 +880,7 @@ done
 
 Bundle Cordis host-only (sin build; JS) para **DSH 0.3.0-rc.4**. Porta al harness lo que el plugin de Claude hace con `SessionStart`/`Stop`, sin usar transcripts.
 
-- `package.json`: `name: dsh-brain-local`, versión 2.5.2, `engines.dsh: ^0.3.0-rc.4`, `dsh.bundle.patch: ./cordis.patch.yml`.
+- `package.json`: `name: dsh-brain-local`, versión 2.6.0, `engines.dsh: ^0.3.0-rc.4`, `dsh.bundle.patch: ./cordis.patch.yml`.
 - `cordis.patch.yml`: inserta la fila `brain-local` con `name: dsh-brain-local`.
 - `index.js`: `apply(ctx, config)` sobre los eventos; `lib.js`: utilidades puras; `tests/plugin.test.mjs`: 13 tests con `node --test`.
 - `locale/es.json`, `locale/en.json` + `icon.png` + `docs/DETAIL.md`: metadatos de la ficha de Plugin Manager.
@@ -1673,9 +1673,12 @@ Plugins: `plugins/brain` (Claude: MCP, hooks, skills, script del binario) y `plu
 ```bash
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
+scripts/test-cli.sh              # smoke test CLI sobre cerebro temporal
 cargo test --workspace           # 39 tests Rust
 cd plugins/dsh-brain-local && node --test   # 13 tests del plugin DSH
 ```
+
+- `scripts/test-cli.sh` compila el CLI, crea un `--home` temporal y recorre todos los subcomandos (`init`, `create`, `list`, `show`, `rename`, `archive`, `remember`, `decision`, `discovery`, `correction`, `update`, `get`, `items`, `search`, `doctor`, `history`, `links`, `context`, `session`, `hook`, `mcp`, `web`, `export`), incluidos errores esperados. No toca `~/.brain` real ni deja procesos en segundo plano; con `BRAIN_BIN=<ruta>` permite probar otro binario y con `KEEP=1` conserva el directorio temporal.
 
 - El workspace usa Rust 1.88 (edition 2024). CI compila y prueba en Ubuntu y macOS (`ubuntu-latest`, `macos-latest`); tras los tests Rust, instala Node 24 y ejecuta `node --test` en `plugins/dsh-brain-local`.
 - Los tests que escriben usan `--home` temporal; nunca la `~/.brain` real.
@@ -1701,7 +1704,7 @@ scripts/release-local.sh --skip-checks
 scripts/release-local.sh --build-only # solo compila y deja dist/
 ```
 
-Requisitos: macOS con Rust/rustup, `gh` autenticado, Docker (Linux `x86_64-unknown-linux-gnu`, imagen `rust:1.96 --platform linux/amd64`), `cargo-xwin` + LLVM (Windows `x86_64-pc-windows-msvc`) y targets macOS. El árbol debe estar limpio, en `main` y sincronizado con `origin/main`; el tag `vX.Y.Z` no debe existir. Verifica versión de `Cargo.toml` = plugin de Claude, ejecuta fmt/clippy/tests y `claude plugin validate .` si hay `claude`.
+Requisitos: macOS con Rust/rustup, `gh` autenticado, Docker (Linux `x86_64-unknown-linux-gnu`, imagen `rust:1.96 --platform linux/amd64`), `cargo-xwin` + LLVM (Windows `x86_64-pc-windows-msvc`) y targets macOS. El árbol debe estar limpio, en `main` y sincronizado con `origin/main`; el tag `vX.Y.Z` no debe existir. Verifica versión de `Cargo.toml` = plugin de Claude, ejecuta fmt/clippy, `scripts/test-cli.sh`, tests y `claude plugin validate .` si hay `claude`.
 
 Genera en `dist/` (ignorado por git):
 
@@ -1722,8 +1725,8 @@ install -m 755 target/aarch64-apple-darwin/release/brain ~/.local/bin/brain   # 
 
 Workflows de GitHub Actions:
 
-- **CI**: en `push` a `main` y `pull_request`; fmt, clippy, tests y tests del plugin DSH.
-- **Release**: en `push` de tags `v*`; compila y empaqueta los cuatro targets y publica los assets.
+- **CI**: en `push` a `main` y `pull_request`; fmt, clippy, smoke test CLI, tests y tests del plugin DSH.
+- **Release**: en `push` de tags `v*`; primero ejecuta el smoke test CLI en Ubuntu y, solo si pasa, compila y empaqueta los cuatro targets y publica los assets.
 - Se pueden desactivar con `gh workflow disable CI` / `gh workflow disable Release` (y reactivar con `enable`).
 
 ## 17. Solución de problemas

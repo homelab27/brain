@@ -4,7 +4,8 @@ This file provides guidance to the AI agent when working with code in this repos
 
 ## Comandos
 
-- Verificación Rust del workspace: `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`
+- Verificación Rust del workspace: `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && scripts/test-cli.sh && cargo test --workspace`
+- `scripts/test-cli.sh` (smoke test de todos los comandos CLI sobre un cerebro temporal) es obligatorio siempre antes de compilar o publicar: CI, Release y `scripts/release-local.sh` lo ejecutan; si falla, no se compila ni se publica.
 - El workspace usa Rust 1.88 (edition 2024).
 
 ## Ramas y commits
