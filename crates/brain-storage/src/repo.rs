@@ -93,6 +93,29 @@ pub struct CommitInfo {
     pub message: String,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ImportedPage {
+    pub id: String,
+    pub title: String,
+    pub kind: String,
+    pub source: String,
+    pub renamed_from: Option<String>,
+}
+
+#[derive(Debug, Default, Serialize, PartialEq)]
+pub struct ImportReport {
+    pub pages: Vec<ImportedPage>,
+    pub renamed: Vec<(String, String)>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct SyncReport {
+    pub remote: String,
+    pub committed: bool,
+    pub pulled: bool,
+    pub pushed: bool,
+}
+
 impl From<&Page> for PageSummary {
     fn from(page: &Page) -> Self {
         Self {
@@ -374,25 +397,7 @@ impl BrainRepo {
     }
 
     fn unique_id(&self, base: &str) -> String {
-        let base = if validate_slug(base).is_ok() {
-            base.to_string()
-        } else {
-            slugify(base).unwrap_or_else(|_| "page".into())
-        };
-        if !self.page_exists(&base) {
-            return base;
-        }
-        for n in 2..10_000 {
-            let suffix = format!("-{n}");
-            let max_base = 64usize.saturating_sub(suffix.len());
-            let prefix: String = base.chars().take(max_base).collect();
-            let prefix = prefix.trim_end_matches('-');
-            let candidate = format!("{prefix}{suffix}");
-            if !self.page_exists(&candidate) {
-                return candidate;
-            }
-        }
-        base
+        unique_id_with(base, |candidate| self.page_exists(candidate))
     }
 
     /// Crea una página, actualiza `index.md` y añade una entrada a `log.md`.
@@ -582,6 +587,181 @@ impl BrainRepo {
             }
         }
         Ok(links)
+    }
+
+    /// Importa los `.md` de un directorio como páginas, sin sobrescribir ids.
+    pub fn import_markdown(
+        &mut self,
+        path: &Path,
+        kind: Option<&str>,
+        dry_run: bool,
+    ) -> Result<ImportReport, BrainError> {
+        if let Some(kind) = kind
+            && !PAGE_TYPES.contains(&kind)
+        {
+            return Err(BrainError::Invalid(format!(
+                "tipo de página inválido: '{kind}'; usa uno de {}",
+                PAGE_TYPES.join(", ")
+            )));
+        }
+        if !path.is_dir() {
+            return Err(BrainError::Invalid(format!(
+                "no es un directorio: {}",
+                path.display()
+            )));
+        }
+        let mut files = Vec::new();
+        collect_markdown_files(path, &mut files)?;
+        files.sort();
+        let mut taken = self.existing_page_ids();
+        let mut report = ImportReport::default();
+        for file in files {
+            let text = fs::read_to_string(&file)?;
+            let mut page = parse_import_page(&text, &file, kind);
+            let base = page.id.clone();
+            let final_id = unique_id_with(&base, |candidate| taken.contains(candidate));
+            taken.insert(final_id.clone());
+            let renamed_from = (final_id != base).then(|| base.clone());
+            if let Some(from) = &renamed_from {
+                report.renamed.push((from.clone(), final_id.clone()));
+            }
+            let source = file
+                .strip_prefix(path)
+                .unwrap_or(&file)
+                .to_string_lossy()
+                .to_string();
+            let title = page.title.clone();
+            let page_kind = page.kind.clone();
+            page.id = final_id.clone();
+            if !dry_run {
+                self.create_page(
+                    page,
+                    "ingest",
+                    &format!("importa {} — {}", page_kind, title),
+                )?;
+            }
+            report.pages.push(ImportedPage {
+                id: final_id,
+                title,
+                kind: page_kind,
+                source,
+                renamed_from,
+            });
+        }
+        Ok(report)
+    }
+
+    fn existing_page_ids(&self) -> BTreeSet<String> {
+        let mut ids = BTreeSet::new();
+        for dir in [self.pages_dir(), self.sessions_dir()] {
+            let Ok(entries) = fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.filter_map(|entry| entry.ok()) {
+                let path = entry.path();
+                if path.extension().is_some_and(|ext| ext == "md")
+                    && let Some(stem) = path.file_stem().and_then(|stem| stem.to_str())
+                {
+                    ids.insert(stem.to_string());
+                }
+            }
+        }
+        ids
+    }
+
+    /// Commitea el cerebro y hace pull/push contra el remote git del usuario.
+    pub fn sync(
+        &self,
+        remote: Option<&str>,
+        pull: bool,
+        push: bool,
+        message: Option<&str>,
+    ) -> Result<SyncReport, BrainError> {
+        if !self.root.join(".git").exists() {
+            return Err(BrainError::Invalid(format!(
+                "el cerebro '{}' no es un repo git ({}); usa create sin --no-git o ejecuta git init",
+                self.meta.slug,
+                self.root.display()
+            )));
+        }
+        let url = match remote {
+            Some(url) => {
+                match run_git_output(&self.root, &["remote", "get-url", "origin"]) {
+                    Ok(current) if current.trim() == url => {}
+                    Ok(_) => {
+                        run_git_output(&self.root, &["remote", "set-url", "origin", url])?;
+                    }
+                    Err(_) => {
+                        run_git_output(&self.root, &["remote", "add", "origin", url])?;
+                    }
+                }
+                url.to_string()
+            }
+            None => run_git_output(&self.root, &["remote", "get-url", "origin"])
+                .map_err(|_| {
+                    BrainError::Invalid(format!(
+                        "sin remote configurado en '{}'; usa brain sync --remote <url> o configura origin",
+                        self.meta.slug
+                    ))
+                })?
+                .trim()
+                .to_string(),
+        };
+
+        run_git_output(&self.root, &["add", "-A"])?;
+        let committed = run_git_output(&self.root, &["diff", "--cached", "--quiet"]).is_err();
+        if committed {
+            let message = message
+                .map(str::trim)
+                .filter(|message| !message.is_empty())
+                .unwrap_or("chore(sync): sincroniza cerebro");
+            run_git_output(
+                &self.root,
+                &[
+                    "-c",
+                    "user.name=Brain",
+                    "-c",
+                    "user.email=brain@local",
+                    "commit",
+                    "-q",
+                    "-m",
+                    message,
+                ],
+            )?;
+        }
+
+        let branch = run_git_output(&self.root, &["symbolic-ref", "--short", "HEAD"])?
+            .trim()
+            .to_string();
+        let mut pulled = false;
+        if pull {
+            if let Err(error) =
+                run_git_output(&self.root, &["pull", "--no-edit", "origin", &branch])
+            {
+                let _ = run_git(&self.root, &["merge", "--abort"]);
+                let status = run_git_output(&self.root, &["status", "--short", "--branch"])
+                    .unwrap_or_default();
+                return Err(BrainError::Storage(format!(
+                    "pull falló; merge abortado. git status:\n{}\n{error}",
+                    status.trim()
+                )));
+            }
+            pulled = true;
+        }
+
+        let do_push = push || !pull;
+        let mut pushed = false;
+        if do_push {
+            run_git_output(&self.root, &["push", "-u", "origin", &branch])?;
+            pushed = true;
+        }
+
+        Ok(SyncReport {
+            remote: url,
+            committed,
+            pulled,
+            pushed,
+        })
     }
 
     pub fn get_page(&self, id: &str) -> Result<Page, BrainError> {
@@ -1543,6 +1723,145 @@ fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let doy = (153 * mp + 2) / 5 + day as i64 - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146_097 + doe - 719_468
+}
+
+fn unique_id_with(base: &str, is_taken: impl Fn(&str) -> bool) -> String {
+    let base = if validate_slug(base).is_ok() {
+        base.to_string()
+    } else {
+        slugify(base).unwrap_or_else(|_| "page".into())
+    };
+    if !is_taken(&base) {
+        return base;
+    }
+    for n in 2..10_000 {
+        let suffix = format!("-{n}");
+        let max_base = 64usize.saturating_sub(suffix.len());
+        let prefix: String = base.chars().take(max_base).collect();
+        let prefix = prefix.trim_end_matches('-');
+        let candidate = format!("{prefix}{suffix}");
+        if !is_taken(&candidate) {
+            return candidate;
+        }
+    }
+    base
+}
+
+fn collect_markdown_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), BrainError> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            collect_markdown_files(&path, out)?;
+        } else if path.extension().is_some_and(|ext| ext == "md") {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn split_external_frontmatter(text: &str) -> (Option<&str>, &str) {
+    let Some(rest) = text
+        .strip_prefix("---\n")
+        .or_else(|| text.strip_prefix("---\r\n"))
+    else {
+        return (None, text);
+    };
+    let Some((yaml, after)) = rest.split_once("\n---") else {
+        return (None, text);
+    };
+    let yaml = yaml.strip_suffix('\r').unwrap_or(yaml);
+    let body = after
+        .strip_prefix("\r\n")
+        .or_else(|| after.strip_prefix('\n'))
+        .unwrap_or(after);
+    (Some(yaml), body)
+}
+
+fn parse_import_page(text: &str, source: &Path, kind_override: Option<&str>) -> Page {
+    use serde_yaml_ng::Value;
+
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let (yaml, body) = split_external_frontmatter(text);
+    let mut fields = BTreeMap::new();
+    if let Some(yaml) = yaml
+        && let Ok(Value::Mapping(mapping)) = serde_yaml_ng::from_str(yaml)
+    {
+        for (key, value) in mapping {
+            if let Some(key) = key.as_str() {
+                fields.insert(key.to_string(), value);
+            }
+        }
+    }
+    let title = fields
+        .get("title")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            source
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .unwrap_or("página")
+                .to_string()
+        });
+    let kind = kind_override
+        .map(str::to_string)
+        .or_else(|| {
+            fields
+                .get("type")
+                .or_else(|| fields.get("kind"))
+                .and_then(Value::as_str)
+                .filter(|kind| PAGE_TYPES.contains(kind))
+                .map(str::to_string)
+        })
+        .unwrap_or_else(|| "memory".into());
+    let id = match fields
+        .get("id")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+    {
+        Some(raw) if validate_slug(raw).is_ok() => raw.to_string(),
+        Some(raw) => {
+            slugify(raw).unwrap_or_else(|_| slugify(&title).unwrap_or_else(|_| "page".into()))
+        }
+        None => slugify(&title).unwrap_or_else(|_| "page".into()),
+    };
+    let status = fields
+        .get("status")
+        .and_then(Value::as_str)
+        .filter(|status| PAGE_STATUSES.contains(status))
+        .unwrap_or("active")
+        .to_string();
+    let tags = match fields.get("tags") {
+        Some(Value::Sequence(items)) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::trim)
+            .filter(|tag| !tag.is_empty())
+            .map(str::to_string)
+            .collect(),
+        Some(Value::String(tags)) => tags
+            .split(',')
+            .map(str::trim)
+            .filter(|tag| !tag.is_empty())
+            .map(str::to_string)
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut page = Page::new(&kind, &title, body.trim(), tags);
+    page.id = id;
+    page.status = status;
+    if let Some(summary) = fields
+        .get("summary")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|summary| !summary.is_empty())
+    {
+        page.summary = summary.to_string();
+    }
+    page
 }
 
 fn extract_markdown_targets(body: &str) -> Vec<String> {

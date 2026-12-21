@@ -1,6 +1,6 @@
 # Brain — Guía completa
 
-**Versión 2.6.0 · Documento canónico**
+**Versión 2.7.0 · Documento canónico**
 
 Esta es la única guía operativa de Brain: qué es, cómo se instala, cómo funciona por dentro, cada comando del CLI, la API MCP, la web local, los hooks de sesión, los plugins para Claude y DeepSeek Harness, cómo conectar cada agente, cómo migrar desde Brain 1.x y cómo mantenerlo. El [`CHANGELOG.md`](../CHANGELOG.md) guarda el historial de versiones; los planes de trabajo están en `docs/superpowers/`.
 
@@ -65,12 +65,12 @@ Desde una release de GitHub (`https://github.com/homelab27/brain/releases`):
 
 ```bash
 mkdir -p ~/.local/bin
-gh release download v2.6.0 --repo homelab27/brain \
-  --pattern 'brain-v2.6.0-aarch64-apple-darwin.tar.gz' --pattern SHA256SUMS.txt
+gh release download v2.7.0 --repo homelab27/brain \
+  --pattern 'brain-v2.7.0-aarch64-apple-darwin.tar.gz' --pattern SHA256SUMS.txt
 grep aarch64-apple-darwin SHA256SUMS.txt | shasum -a 256 -c -   # Linux: sha256sum -c -
-tar -xzf brain-v2.6.0-aarch64-apple-darwin.tar.gz
+tar -xzf brain-v2.7.0-aarch64-apple-darwin.tar.gz
 install -m 755 brain ~/.local/bin/brain
-brain --version                  # brain 2.6.0
+brain --version                  # brain 2.7.0
 ```
 
 Cambia el patrón según plataforma: `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` (`.tar.gz`) o `x86_64-pc-windows-msvc` (`.zip`, `brain.exe`).
@@ -242,6 +242,7 @@ Tipos semánticos recomendados: `related_to`, `supersedes`, `contradicts`, `deri
 - Al crear el cerebro (sin `--no-git`): `git init`, `git add -A` y commit `chore: inicia cerebro <slug>` con identidad `Brain <brain@local>`.
 - Cada `create_page`/`update_page` hace auto-commit si existe `.git`: `feat(ingest): <tipo> <id>` o `feat(ingest): actualiza <tipo> <id>`. Si no hay git o falla, la operación no falla. El commit incluye todo el árbol preparado (`git add -A`).
 - `history` usa `git log --follow` sobre la ruta de la página y `--diff` usa `git show <rev> -- <ruta>`.
+- `brain sync` commitea los cambios con identidad `Brain <brain@local>` si hay algo preparado y hace push y/o pull contra `origin` (sección 4.21).
 - `wiki/index.md`, `wiki/log.md` y las páginas se versionan; `.brain/` (el índice) queda fuera por `.gitignore`.
 - El índice `.brain/index.sqlite` se abre con FTS5 (`porter unicode61`) y guarda `id`, `title`, `summary`, `kind`, `status`, `tags`, `updated`. Contenido indexado: cuerpo + campos extra. Se reconstruye automáticamente si no existe, si cambia el número de páginas o si algún `.md` es más reciente que la base. Se puede borrar para forzar la reconstrucción.
 - `brain history` sin repo git devuelve lista vacía; `--diff` en un cerebro sin git es un error.
@@ -530,7 +531,35 @@ Exportados N cerebros, N páginas, N sesiones, N relaciones, N adjuntos (N borra
 
 Detalles de la migración en la sección 14.
 
-### 4.20 `brain help` y `brain --version`
+### 4.20 `brain import <PATH>`
+
+```text
+brain import [OPTIONS] <PATH>
+  --kind <KIND>     Tipo de página (por defecto memory o el del frontmatter)
+  --into <DIR>      Cerebro destino (existente o nuevo); por defecto el cerebro abierto
+  --dry-run         Lista lo que se importaría sin escribir nada
+```
+
+Importa los ficheros `.md` de un directorio (recursivo) como páginas del cerebro. El parser de frontmatter es tolerante: mapea `title`, `tags`, `status`, `type`/`kind`, `summary` e `id`; ignora claves desconocidas; si no hay frontmatter (o el YAML es inválido) genera una página con el título tomado del nombre del fichero, tipo `memory` y cuerpo completo. `status` inválido pasa a `active` y `type` inválido cae al tipo por defecto. `--kind` fuerza el tipo y debe ser uno de `PAGE_TYPES`.
+
+Los ids se slugifican; si chocan con una página existente o ya importada se añade `-2`, `-3`, … y se imprime `renombrada: <origen> -> <destino>`, sin sobrescribir nunca. Cada página se crea con `create_page` (índice, log y auto-commit si hay git). Con `--into` en un directorio sin `brain.toml` se inicializa un cerebro nuevo (con git); con `--dry-run` no se crea nada. Texto:
+
+```text
+importada<TAB><id><TAB><kind><TAB><title><TAB><origen>
+Importadas N páginas (M renombradas)
+```
+
+### 4.21 `brain sync`
+
+```text
+brain sync [--remote <URL>] [--push] [--pull] [--message <TEXT>]
+```
+
+Sincroniza el cerebro con un remote git del usuario; sin telemetría. `--remote` añade `origin` o actualiza su URL. Sin `--remote` ni `origin` configurado falla con indicación de uso; un cerebro sin `.git` falla con `no es un repo git`.
+
+Hace commit de los cambios (`git add -A`, sin commit vacío) con identidad `Brain <brain@local>` y mensaje `--message` o `chore(sync): sincroniza cerebro`. Dirección: sin flags hace commit y push; `--push` hace push; `--pull` hace pull; con ambos, pull y luego push. Si el pull falla, ejecuta `git merge --abort`, deja el árbol limpio y devuelve el error con `git status` y el detalle de git; nunca resuelve conflictos a ciegas. `.brain/index.sqlite` queda fuera del repo por `.gitignore`.
+
+### 4.22 `brain help` y `brain --version`
 
 `brain help [COMANDO]` o `brain <COMANDO> --help` muestran la ayuda; `brain --version` la versión. La web (`/ayuda`) sirve esta misma guía y la ayuda de cada comando.
 
@@ -880,7 +909,7 @@ done
 
 Bundle Cordis host-only (sin build; JS) para **DSH 0.3.0-rc.4**. Porta al harness lo que el plugin de Claude hace con `SessionStart`/`Stop`, sin usar transcripts.
 
-- `package.json`: `name: dsh-brain-local`, versión 2.6.0, `engines.dsh: ^0.3.0-rc.4`, `dsh.bundle.patch: ./cordis.patch.yml`.
+- `package.json`: `name: dsh-brain-local`, versión 2.7.0, `engines.dsh: ^0.3.0-rc.4`, `dsh.bundle.patch: ./cordis.patch.yml`.
 - `cordis.patch.yml`: inserta la fila `brain-local` con `name: dsh-brain-local`.
 - `index.js`: `apply(ctx, config)` sobre los eventos; `lib.js`: utilidades puras; `tests/plugin.test.mjs`: 13 tests con `node --test`.
 - `locale/es.json`, `locale/en.json` + `icon.png` + `docs/DETAIL.md`: metadatos de la ficha de Plugin Manager.
@@ -1557,6 +1586,8 @@ Qué **no** se migra: embeddings y búsqueda vectorial, grafo de código/scanner
 
 ### 14.3 Verificar el resultado
 
+> Además de `brain export` (desde SQLite 1.x), puedes traer notas de Obsidian, Notion u otro cerebro con `brain import <dir>` (sección 4.20): prueba primero con `--dry-run`, revisa los renombrados y usa `--into` para un cerebro nuevo o `--brain` para uno existente. `brain sync --remote <url>` deja el cerebro respaldado en un repo git propio (sección 4.21).
+
 ```bash
 brain list
 brain --brain <slug> doctor
@@ -1800,6 +1831,10 @@ brain --brain <slug> web [--addr 127.0.0.1:8788]
 
 # Migración
 brain export --db ~/.brain/brain.db --out ~/.brain/brains [--no-git]
+brain --brain <slug> import <dir> [--kind memory] [--into <dir>] [--dry-run]
+
+# Respaldo y sincronización
+brain --brain <slug> sync [--remote <url>] [--push] [--pull] [--message <texto>]
 
 # Desarrollo
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace

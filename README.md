@@ -16,7 +16,7 @@ Wiki markdown local-first, multiproyecto y multiagente. Cada cerebro es un repos
 
 ## Estado
 
-Versión 2.6.0 (2026-12-21): arnés de pruebas `scripts/test-cli.sh` que recorre todos los comandos CLI sobre un cerebro temporal y se ejecuta antes de compilar en CI, Release y `release-local.sh`; documentación unificada en [`docs/GUIA.md`](docs/GUIA.md), centrada solo en Brain local. Incluye el plugin nativo de DeepSeek Harness (`plugins/dsh-brain-local`, 2.6.0), con contexto automático al iniciar sesión y recordatorio de cierre; de 2.4.0, `brain history` (historial y diff git de una página), `brain links` (backlinks) y auto-commit al escribir páginas en cerebros con git. Incluye el grafo de relaciones en Brain Web (2.3.0) y el sistema de diseño de gitmanual sobre el pivote markdown-first de 2.0.0 (`raw/`, wiki markdown, `AGENTS.md`, `index.md`, `log.md`, git). El almacén SQLite 1.x se exporta con `brain export`; el historial completo está en el [CHANGELOG](CHANGELOG.md).
+Versión 2.7.0 (2026-12-21): `brain import` importa Markdown externo (Obsidian, Notion u otro cerebro) con frontmatter tolerante, `--dry-run`, `--kind`, `--into` y colisiones de id renombradas sin sobrescribir; `brain sync` commitea y sincroniza con un remote git propio (`--remote`, `--push`, `--pull`, `--message`), con `merge --abort` si hay conflicto. Incluye el arnés de pruebas `scripts/test-cli.sh` que recorre todos los comandos CLI sobre un cerebro temporal y se ejecuta antes de compilar en CI, Release y `release-local.sh`; documentación unificada en [`docs/GUIA.md`](docs/GUIA.md), centrada solo en Brain local. Incluye el plugin nativo de DeepSeek Harness (`plugins/dsh-brain-local`, 2.7.0), con contexto automático al iniciar sesión y recordatorio de cierre; de 2.4.0, `brain history` (historial y diff git de una página), `brain links` (backlinks) y auto-commit al escribir páginas en cerebros con git. Incluye el grafo de relaciones en Brain Web (2.3.0) y el sistema de diseño de gitmanual sobre el pivote markdown-first de 2.0.0 (`raw/`, wiki markdown, `AGENTS.md`, `index.md`, `log.md`, git). El almacén SQLite 1.x se exporta con `brain export`; el historial completo está en el [CHANGELOG](CHANGELOG.md).
 
 ```bash
 brain init
@@ -32,6 +32,8 @@ brain --brain homelab-27 history fts5
 brain --brain homelab-27 links fts5
 brain --brain homelab-27 web
 brain --brain homelab-27 mcp
+brain --brain homelab-27 import ./notas-md
+brain --brain homelab-27 sync --remote git@github.com:usuario/cerebro.git
 brain export --db ~/.brain/brain.db --out ~/.brain/brains
 ```
 
