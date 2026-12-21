@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeSet, HashSet},
+    io::IsTerminal,
     net::SocketAddr,
     path::PathBuf,
     sync::Arc,
@@ -127,6 +128,9 @@ async fn free_port_from_previous_brain(addr: SocketAddr) -> anyhow::Result<()> {
 }
 
 fn open_in_browser(host: &str) {
+    if !std::io::stdout().is_terminal() {
+        return;
+    }
     let url = format!("http://{host}");
     let ok = match std::env::consts::OS {
         "macos" => std::process::Command::new("open").arg(&url).spawn().is_ok(),

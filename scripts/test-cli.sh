@@ -1,0 +1,270 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+if [[ -z "${BRAIN_BIN:-}" ]]; then
+  cargo build --quiet -p brain-cli
+  BRAIN_BIN="target/debug/brain"
+fi
+[[ -x "$BRAIN_BIN" ]] || { echo "FALLO: binario no ejecutable: $BRAIN_BIN" >&2; exit 1; }
+BIN="$(cd "$(dirname "$BRAIN_BIN")" && pwd)/$(basename "$BRAIN_BIN")"
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/brain-smoke.XXXXXX")"
+HOME_DIR="$WORK/home"
+OUT="$WORK/out"
+WEB_PID=""
+
+cleanup() {
+  if [[ -n "$WEB_PID" ]] && kill -0 "$WEB_PID" 2>/dev/null; then
+    kill "$WEB_PID" 2>/dev/null || true
+    wait "$WEB_PID" 2>/dev/null || true
+  fi
+  if [[ "${KEEP:-0}" == "1" ]]; then
+    echo "Directorio temporal conservado: $WORK"
+  else
+    rm -rf "$WORK"
+  fi
+}
+trap cleanup EXIT
+
+fail() {
+  echo "FALLO: $*" >&2
+  if [[ -f "$OUT" ]]; then
+    echo "--- salida ---" >&2
+    cat "$OUT" >&2
+  fi
+  exit 1
+}
+
+b() {
+  env -u BRAIN_DEFAULT -u BRAIN_HOME "$BIN" --home "$HOME_DIR" "$@"
+}
+
+expect_line() {
+  local needle="$1" desc="$2"
+  grep -qF -- "$needle" "$OUT" || fail "$desc (falta '$needle')"
+}
+
+expect_no_line() {
+  local needle="$1" desc="$2"
+  if grep -qF -- "$needle" "$OUT"; then
+    fail "$desc (no debería aparecer '$needle')"
+  fi
+}
+
+expect_fail() {
+  if "$@" >"$OUT" 2>&1; then
+    fail "se esperaba error: $*"
+  fi
+}
+
+for dep in python3 git curl; do
+  command -v "$dep" >/dev/null || { echo "FALLO: falta $dep" >&2; exit 1; }
+done
+
+echo "== Administración"
+b init >"$OUT" || fail "init"
+expect_line "Brain inicializado" "init"
+
+b create "Smoke" --slug smoke --kind project --description "cerebro de prueba" >"$OUT" || fail "create"
+expect_line "Creado cerebro 'Smoke' (smoke)" "create"
+[[ -d "$HOME_DIR/brains/smoke/.git" ]] || fail "create sin repo git"
+[[ -f "$HOME_DIR/brains/smoke/brain.toml" ]] || fail "create sin brain.toml"
+
+b list --json >"$OUT" || fail "list"
+expect_line '"slug": "smoke"' "list"
+
+b show smoke --json >"$OUT" || fail "show"
+expect_line '"name": "Smoke"' "show"
+
+b rename smoke "Smoke Renombrado" >"$OUT" || fail "rename"
+expect_line "Smoke Renombrado" "rename"
+b show smoke --json >"$OUT" || fail "show tras rename"
+expect_line '"name": "Smoke Renombrado"' "show tras rename"
+
+b archive smoke >"$OUT" || fail "archive"
+expect_line "smoke: archived" "archive"
+b list --json >"$OUT" || fail "list tras archive"
+expect_no_line '"slug": "smoke"' "list tras archive"
+b list --all --json >"$OUT" || fail "list --all"
+expect_line '"status": "archived"' "list --all"
+b archive --undo smoke >"$OUT" || fail "archive --undo"
+expect_line "smoke: active" "archive --undo"
+b list --json >"$OUT" || fail "list tras undo"
+expect_line '"slug": "smoke"' "list tras undo"
+
+echo "== Escritura"
+MEM_ID="$(b --brain smoke remember "Smoke FTS5 BM25" --title "Memoria Smoke" --summary "resumen memoria" --tag prueba)" || fail "remember"
+[[ -n "$MEM_ID" ]] || fail "remember sin id"
+DEC_ID="$(b --brain smoke decision "Usar markdown" --rationale "legible sin integración" --alternative "SQLite" --consequences "historial git" --tag prueba)" || fail "decision"
+[[ -n "$DEC_ID" ]] || fail "decision sin id"
+DISC_ID="$(b --brain smoke discovery "Hallazgo smoke" --evidence "evidencia smoke" --confidence 0.9 --tag prueba)" || fail "discovery"
+[[ -n "$DISC_ID" ]] || fail "discovery sin id"
+CORR_ID="$(b --brain smoke correction "Corrección smoke" --context "contexto smoke" --solution "solución smoke" --prevents "prevención smoke" --tag prueba)" || fail "correction"
+[[ -n "$CORR_ID" ]] || fail "correction sin id"
+
+PAGES="$HOME_DIR/brains/smoke/wiki/pages"
+for id in "$MEM_ID" "$DEC_ID" "$DISC_ID" "$CORR_ID"; do
+  [[ -f "$PAGES/$id.md" ]] || fail "no existe página $id.md"
+done
+grep -q "type: memory" "$PAGES/$MEM_ID.md" || fail "memoria sin type"
+grep -q "type: decision" "$PAGES/$DEC_ID.md" || fail "decisión sin type"
+grep -q "type: discovery" "$PAGES/$DISC_ID.md" || fail "discovery sin type"
+grep -q "type: correction" "$PAGES/$CORR_ID.md" || fail "correction sin type"
+
+b --brain smoke update "$MEM_ID" --summary "resumen actualizado" --content "contenido actualizado" --add-tag extra --status active --relate "$DEC_ID" >"$OUT" || fail "update"
+expect_line "$MEM_ID" "update"
+grep -q "resumen actualizado" "$PAGES/$MEM_ID.md" || fail "update sin summary"
+grep -q "extra" "$PAGES/$MEM_ID.md" || fail "update sin tag"
+
+echo "== Lectura"
+b --brain smoke get "$MEM_ID" --json >"$OUT" || fail "get"
+expect_line "contenido actualizado" "get"
+expect_line '"summary": "resumen actualizado"' "get summary"
+
+b --brain smoke items --json >"$OUT" || fail "items"
+expect_line "\"id\": \"$MEM_ID\"" "items"
+expect_line "\"id\": \"$DEC_ID\"" "items"
+
+b --brain smoke search "actualizado" --json >"$OUT" || fail "search"
+expect_line "\"id\": \"$MEM_ID\"" "search"
+
+b --brain smoke doctor --json >"$OUT" || fail "doctor --json"
+python3 - "$OUT" <<'PY' || fail "doctor con hallazgos"
+import json, sys
+findings = json.load(open(sys.argv[1], encoding="utf-8"))
+assert findings == [], findings
+PY
+
+b --brain smoke context "tarea smoke" --budget 500 >"$OUT" || fail "context"
+expect_line "tarea smoke" "context"
+expect_line "Índice" "context"
+
+b --brain smoke history "$MEM_ID" --json >"$OUT" || fail "history"
+REV="$(python3 - "$OUT" <<'PY'
+import json, sys
+commits = json.load(open(sys.argv[1], encoding="utf-8"))
+assert len(commits) >= 2, commits
+print(commits[0]["hash"])
+PY
+)" || fail "history sin commits"
+b --brain smoke history "$MEM_ID" --diff "$REV" >"$OUT" || fail "history --diff"
+expect_line "resumen actualizado" "history --diff"
+
+b --brain smoke links "$DEC_ID" --json >"$OUT" || fail "links"
+expect_line "\"id\": \"$MEM_ID\"" "links"
+
+echo "== Sesiones y hooks"
+SESSION_ID="$(b --brain smoke session start "objetivo smoke")" || fail "session start"
+[[ -n "$SESSION_ID" ]] || fail "session start sin id"
+[[ -f "$HOME_DIR/brains/smoke/wiki/sessions/$SESSION_ID.md" ]] || fail "session sin fichero"
+
+b --brain smoke session summary --done "hecho smoke" --discovered "descubierto smoke" --decided "decidido smoke" --pending "pendiente smoke" --notes "notas smoke" --close >"$OUT" || fail "session summary"
+expect_line "$SESSION_ID" "session summary"
+grep -q "hecho smoke" "$HOME_DIR/brains/smoke/wiki/sessions/$SESSION_ID.md" || fail "session summary sin hecho"
+grep -q "status: archived" "$HOME_DIR/brains/smoke/wiki/sessions/$SESSION_ID.md" || fail "session summary sin close"
+
+b --brain smoke hook start --budget 500 >"$OUT" || fail "hook start"
+python3 - "$OUT" <<'PY' || fail "hook start JSON"
+import json, sys
+payload = json.load(open(sys.argv[1], encoding="utf-8"))
+context = payload["hookSpecificOutput"]["additionalContext"]
+assert "Índice" in context, context[:200]
+PY
+
+TRANSCRIPT="$WORK/transcript.jsonl"
+cat >"$TRANSCRIPT" <<'JSON'
+{"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"leo"}]}}
+{"type":"assistant","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/tmp/x"}}]}}
+{"type":"assistant","message":{"id":"m3","role":"assistant","content":[{"type":"text","text":"listo"}]}}
+JSON
+printf '{"transcript_path":"%s"}\n' "$TRANSCRIPT" | b --brain smoke hook stop >"$OUT" || fail "hook stop"
+expect_line '"decision":"block"' "hook stop"
+
+echo "== MCP"
+{
+  printf '%s\n' \
+    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"smoke","version":"1"}}}' \
+    '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+    '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+    '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"brain_search","arguments":{"query":"actualizado"}}}' \
+    '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"brain_remember","arguments":{"text":"Escrito por MCP smoke","title":"MCP Smoke"}}}'
+} | b --brain smoke mcp >"$WORK/mcp.out" 2>"$WORK/mcp.err" || fail "mcp"
+python3 - "$WORK/mcp.out" "$MEM_ID" <<'PY' || fail "MCP respuestas"
+import json, sys
+responses = {}
+for line in open(sys.argv[1], encoding="utf-8"):
+    line = line.strip()
+    if not line:
+        continue
+    value = json.loads(line)
+    if "id" in value:
+        responses[value["id"]] = value
+assert {1, 2, 3, 4} <= responses.keys(), responses.keys()
+tools = [tool["name"] for tool in responses[2]["result"]["tools"]]
+assert "brain_search" in tools and "brain_remember" in tools, tools
+hits = json.loads(responses[3]["result"]["content"][0]["text"])
+assert any(hit["id"] == sys.argv[2] for hit in hits), hits
+created = json.loads(responses[4]["result"]["content"][0]["text"])
+assert created["id"], created
+PY
+grep -rq "Escrito por MCP smoke" "$PAGES" || fail "MCP no escribió página"
+
+echo "== Web"
+WEB_LOG="$WORK/web.log"
+env -u BRAIN_DEFAULT -u BRAIN_HOME "$BIN" --home "$HOME_DIR" --brain smoke web --addr 127.0.0.1:0 >"$WEB_LOG" 2>&1 &
+WEB_PID=$!
+HOST=""
+for _ in $(seq 1 100); do
+  if grep -q "Brain web en http://" "$WEB_LOG" 2>/dev/null; then
+    HOST="$(sed -n 's/^Brain web en http:\/\///p' "$WEB_LOG" | head -1 | tr -d '\r')"
+    break
+  fi
+  kill -0 "$WEB_PID" 2>/dev/null || fail "web terminó antes de arrancar"
+  sleep 0.1
+done
+[[ -n "$HOST" ]] || fail "web no anunció dirección"
+curl -fsS "http://$HOST/data/brains" >"$OUT" || fail "web /data/brains"
+expect_line '"slug":"smoke"' "web /data/brains"
+kill "$WEB_PID" 2>/dev/null || true
+wait "$WEB_PID" 2>/dev/null || true
+WEB_PID=""
+
+echo "== Export"
+python3 - "$WORK/legacy.db" "$PWD/migrations" <<'PY' || fail "crear SQLite legado"
+import glob, os, sqlite3, sys
+db_path, migrations = sys.argv[1], sys.argv[2]
+con = sqlite3.connect(db_path)
+for path in sorted(glob.glob(os.path.join(migrations, "*.sql"))):
+    if path.endswith(".down.sql"):
+        continue
+    with open(path, encoding="utf-8") as fh:
+        con.executescript(fh.read())
+con.execute(
+    "INSERT INTO brains (id, slug, name, kind, description, status, created_at, updated_at)"
+    " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ("legacy-1", "legacy", "Legacy", "project", "", "active",
+     "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"),
+)
+con.execute(
+    "INSERT INTO knowledge_items (id, brain_id, type, slug, title, summary, content,"
+    " status, priority, scope, source, metadata, created_at, updated_at)"
+    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ("item-1", "legacy-1", "memory", "legacy-memoria", "Memoria legacy",
+     "resumen legacy", "contenido legacy", "active", "normal", "brain",
+     "manual", "{}", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"),
+)
+con.commit()
+con.close()
+PY
+b --brain legacy export --db "$WORK/legacy.db" --out "$WORK/export" --no-git >"$OUT" || fail "export"
+expect_line "Exportados 1 cerebros, 1 páginas" "export"
+grep -q "contenido legacy" "$WORK/export/legacy/wiki/pages/legacy-memoria.md" || fail "export sin página"
+
+echo "== Errores esperados"
+expect_fail b subcomando-inexistente
+expect_fail b create
+expect_fail b --brain no-existe items
+
+echo "OK: smoke test CLI completo"

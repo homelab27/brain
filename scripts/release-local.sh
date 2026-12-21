@@ -79,6 +79,7 @@ if [[ "$SKIP_CHECKS" -eq 0 ]]; then
   echo "== Verificación"
   cargo fmt --all --check
   cargo clippy --workspace --all-targets -- -D warnings
+  scripts/test-cli.sh
   cargo test --workspace
   if command -v claude >/dev/null 2>&1; then
     echo "== Validación del plugin"

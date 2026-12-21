@@ -2,6 +2,13 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git.
 
+## 2.6.0
+
+- Arnés de pruebas CLI `scripts/test-cli.sh`: compila el binario, usa un `--home` temporal (nunca `~/.brain`) y recorre todos los subcomandos (`init`, `create`, `list`, `show`, `rename`, `archive`, `archive --undo`, `remember`, `decision`, `discovery`, `correction`, `update`, `get`, `items`, `search`, `doctor`, `history`, `links`, `context`, `session start|summary`, `hook start|stop`, `mcp`, `web` y `export`), validando salidas y errores esperados. Cubre MCP por STDIO, servidor web con puerto efímero y exportación desde una SQLite legada mínima.
+- `scripts/release-local.sh`, CI y el workflow Release ejecutan el smoke test como paso obligatorio antes de compilar o publicar; un fallo detiene el proceso.
+- `brain web` no abre el navegador cuando la salida no es un terminal (útil en CI y pruebas).
+- Versión 2.6.0 en `Cargo.toml`, `Cargo.lock`, plugin de Claude y plugin DSH.
+
 ## 2.5.2
 
 - Documentación centrada únicamente en Brain local: eliminadas las referencias a otros productos y a documentos históricos retirados en `docs/GUIA.md`, README, PRODUCT, CHANGELOG, AGENTS y plugin DSH.
