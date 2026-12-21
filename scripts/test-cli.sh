@@ -262,6 +262,54 @@ b --brain legacy export --db "$WORK/legacy.db" --out "$WORK/export" --no-git >"$
 expect_line "Exportados 1 cerebros, 1 páginas" "export"
 grep -q "contenido legacy" "$WORK/export/legacy/wiki/pages/legacy-memoria.md" || fail "export sin página"
 
+echo "== Import"
+IMPORT_DIR="$WORK/import"
+mkdir -p "$IMPORT_DIR/sub"
+cat >"$IMPORT_DIR/externa.md" <<'MD'
+---
+title: Nota externa
+type: wiki
+tags:
+  - externa
+---
+Cuerpo externo
+MD
+cat >"$IMPORT_DIR/sin-frontmatter.md" <<'MD'
+# Solo cuerpo
+MD
+b --brain smoke import "$IMPORT_DIR" --dry-run >"$OUT" || fail "import --dry-run"
+expect_line "Se importarían 2 páginas" "import --dry-run"
+[[ ! -f "$PAGES/nota-externa.md" ]] || fail "import --dry-run escribió"
+b --brain smoke import "$IMPORT_DIR" >"$OUT" || fail "import"
+expect_line "Importadas 2 páginas" "import"
+grep -q "type: wiki" "$PAGES/nota-externa.md" || fail "import sin type"
+grep -q "Cuerpo externo" "$PAGES/nota-externa.md" || fail "import sin cuerpo"
+grep -q "Solo cuerpo" "$PAGES/sin-frontmatter.md" || fail "import sin frontmatter"
+b --brain smoke import "$IMPORT_DIR" >"$OUT" || fail "import colisión"
+expect_line "renombrada: nota-externa -> nota-externa-2" "import colisión"
+expect_line "Importadas 2 páginas (2 renombradas)" "import colisión resumen"
+
+echo "== Sync"
+b create "SinGit" --slug singit --kind project --no-git >"$OUT" || fail "create singit"
+expect_fail b --brain singit sync
+expect_line "no es un repo git" "sync sin git"
+b archive singit >"$OUT" || fail "archive singit"
+REMOTE_DIR="$WORK/remote.git"
+git init --bare -q "$REMOTE_DIR" || fail "git init bare"
+SMOKE_BRANCH="$(git -C "$HOME_DIR/brains/smoke" symbolic-ref --short HEAD)" || fail "rama smoke"
+git --git-dir "$REMOTE_DIR" symbolic-ref HEAD "refs/heads/$SMOKE_BRANCH" || fail "HEAD remote"
+b --brain smoke sync --remote "$REMOTE_DIR" >"$OUT" || fail "sync --remote"
+expect_line "push:" "sync push"
+git --git-dir "$REMOTE_DIR" log --oneline -1 >"$OUT" || fail "sync sin commit en remote"
+echo "cambio manual" >>"$PAGES/$MEM_ID.md"
+b --brain smoke sync --message "sync smoke" >"$OUT" || fail "sync con origin"
+expect_line "commit: sí" "sync commit"
+expect_line "push:" "sync push 2"
+git --git-dir "$REMOTE_DIR" log --format=%s -1 >"$OUT" || fail "sync log"
+expect_line "sync smoke" "sync mensaje commit"
+git --git-dir "$REMOTE_DIR" ls-tree -r --name-only HEAD >"$OUT" || fail "sync ls-tree"
+expect_no_line ".brain/" "sync index"
+
 echo "== Errores esperados"
 expect_fail b subcomando-inexistente
 expect_fail b create

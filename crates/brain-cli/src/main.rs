@@ -10,7 +10,7 @@ use anyhow::{Context as _, Result, bail};
 use brain_core::BrainError;
 use brain_storage::page::render_page;
 use brain_storage::{
-    BrainRepo, BrainStore, Page, PageFilter, Relation, SearchOptions, export_legacy,
+    BrainRepo, BrainStore, Page, PageFilter, Relation, SearchOptions, export_legacy, init_brain_dir,
 };
 use clap::{CommandFactory, Parser, Subcommand};
 use config::Config;
@@ -244,6 +244,34 @@ enum Command {
         out: PathBuf,
         #[arg(long)]
         no_git: bool,
+    },
+    /// Importa ficheros Markdown externos como páginas
+    Import {
+        path: PathBuf,
+        /// Tipo de página (por defecto memory, o el del frontmatter)
+        #[arg(long)]
+        kind: Option<String>,
+        /// Cerebro destino (existente o nuevo); por defecto el cerebro abierto
+        #[arg(long)]
+        into: Option<PathBuf>,
+        /// Lista lo que se importaría sin escribir nada
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Sincroniza el cerebro con un remote git del usuario
+    Sync {
+        /// URL del remote origin (lo añade o actualiza)
+        #[arg(long)]
+        remote: Option<String>,
+        /// Hace push (por defecto si no se indica --pull)
+        #[arg(long)]
+        push: bool,
+        /// Hace pull antes de empujar
+        #[arg(long)]
+        pull: bool,
+        /// Mensaje del commit de sincronización
+        #[arg(long)]
+        message: Option<String>,
     },
 }
 
@@ -750,6 +778,95 @@ fn run() -> Result<()> {
                 report.attachments,
                 report.skipped_deleted
             );
+        }
+        Command::Import {
+            path,
+            kind,
+            into,
+            dry_run,
+        } => {
+            let mut repo = match into {
+                Some(dir) if dir.join("brain.toml").is_file() => BrainRepo::open(&dir)?,
+                Some(dir) if dry_run => {
+                    let name = dir
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("importado")
+                        .to_string();
+                    let slug = brain_core::slugify(&name).unwrap_or_else(|_| "importado".into());
+                    let now = brain_storage::now_iso();
+                    BrainRepo {
+                        root: dir,
+                        meta: brain_storage::BrainMeta {
+                            name,
+                            slug,
+                            kind: "project".into(),
+                            description: String::new(),
+                            status: "active".into(),
+                            created: now.clone(),
+                            updated: now,
+                        },
+                    }
+                }
+                Some(dir) => {
+                    let name = dir
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("importado")
+                        .to_string();
+                    let slug = brain_core::slugify(&name).unwrap_or_else(|_| "importado".into());
+                    init_brain_dir(&dir, &name, &slug, "project", "", true)?
+                }
+                None => open_brain(&store, &config, cli_brain.as_deref())?,
+            };
+            let report = repo.import_markdown(&path, kind.as_deref(), dry_run)?;
+            for page in &report.pages {
+                let action = if dry_run {
+                    "se importaría"
+                } else {
+                    "importada"
+                };
+                println!(
+                    "{action}\t{}\t{}\t{}\t{}",
+                    page.id, page.kind, page.title, page.source
+                );
+            }
+            for (from, to) in &report.renamed {
+                println!("renombrada: {from} -> {to}");
+            }
+            if dry_run {
+                println!(
+                    "Se importarían {} páginas ({} renombradas)",
+                    report.pages.len(),
+                    report.renamed.len()
+                );
+            } else {
+                println!(
+                    "Importadas {} páginas ({} renombradas)",
+                    report.pages.len(),
+                    report.renamed.len()
+                );
+            }
+        }
+        Command::Sync {
+            remote,
+            push,
+            pull,
+            message,
+        } => {
+            let repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            let report = repo.sync(remote.as_deref(), pull, push, message.as_deref())?;
+            if report.committed {
+                println!("commit: sí");
+            } else {
+                println!("commit: sin cambios");
+            }
+            if report.pulled {
+                println!("pull: {}", report.remote);
+            }
+            if report.pushed {
+                println!("push: {}", report.remote);
+            }
         }
     }
     Ok(())

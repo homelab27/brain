@@ -2,6 +2,13 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git.
 
+## 2.7.0
+
+- `brain import <PATH>` (issue #68): importa recursivamente ficheros `.md` externos como páginas con parser de frontmatter tolerante (`title`, `tags`, `status`, `type`/`kind`, `summary`, `id`; ignora claves desconocidas; sin frontmatter usa el nombre del fichero y tipo `memory`). Opciones `--kind`, `--into <dir>` (cerebro existente o nuevo) y `--dry-run`; colisiones de id se renombran con `-2`, `-3`, … y se reportan sin sobrescribir.
+- `brain sync` (issue #69): commitea los cambios Markdown con identidad `Brain <brain@local>` y sincroniza con un remote git propio (`--remote <url>`, `--push`, `--pull`, `--message`). Sin flags hace commit y push; conflicto de pull → `git merge --abort`, árbol limpio y reporte de `git status`; cerebros sin git o sin remote dan error claro; `.brain/index.sqlite` queda fuera del repo.
+- `scripts/test-cli.sh` cubre `import` (dry-run, import con y sin frontmatter, colisiones) y `sync` (remote bare local, commit con mensaje, exclusión de `.brain/`, error sin git).
+- Versión 2.7.0 en `Cargo.toml`, `Cargo.lock`, plugin de Claude y plugin DSH; README y `docs/GUIA.md` actualizados.
+
 ## 2.6.0
 
 - Arnés de pruebas CLI `scripts/test-cli.sh`: compila el binario, usa un `--home` temporal (nunca `~/.brain`) y recorre todos los subcomandos (`init`, `create`, `list`, `show`, `rename`, `archive`, `archive --undo`, `remember`, `decision`, `discovery`, `correction`, `update`, `get`, `items`, `search`, `doctor`, `history`, `links`, `context`, `session start|summary`, `hook start|stop`, `mcp`, `web` y `export`), validando salidas y errores esperados. Cubre MCP por STDIO, servidor web con puerto efímero y exportación desde una SQLite legada mínima.

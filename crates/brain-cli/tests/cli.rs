@@ -735,3 +735,289 @@ fn history_y_links() {
     let commits: Value = serde_json::from_slice(&history.stdout).unwrap();
     assert!(commits.as_array().unwrap().is_empty());
 }
+
+#[test]
+fn import_markdown_externo() {
+    let (_dir, home) = setup();
+    let existing = brain(
+        &home,
+        &[
+            "--brain",
+            "homelab",
+            "remember",
+            "original intacto",
+            "--title",
+            "Existente",
+        ],
+    );
+    assert_ok(&existing);
+    let existing_id = String::from_utf8_lossy(&existing.stdout).trim().to_string();
+    assert_eq!(existing_id, "existente");
+
+    let source = tempdir().unwrap();
+    let external = source.path().join("externo");
+    std::fs::create_dir_all(external.join("sub")).unwrap();
+    std::fs::write(
+        external.join("con-frontmatter.md"),
+        "---\ntitle: Nota externa\ntype: wiki\ntags:\n  - externa\n  - importada\nstatus: active\nclave_desconocida: ignorada\n---\n\nCuerpo externo\n",
+    )
+    .unwrap();
+    std::fs::write(
+        external.join("sin-frontmatter.md"),
+        "# Solo cuerpo\n\nTexto sin frontmatter\n",
+    )
+    .unwrap();
+    std::fs::write(
+        external.join("colision.md"),
+        "---\nid: existente\ntitle: Otra existente\ntype: memory\n---\n\nNo pisa\n",
+    )
+    .unwrap();
+    std::fs::write(external.join("sub/anidada.md"), "Contenido anidado\n").unwrap();
+
+    let dry = brain(
+        &home,
+        &[
+            "--brain",
+            "homelab",
+            "import",
+            external.to_str().unwrap(),
+            "--dry-run",
+        ],
+    );
+    assert_ok(&dry);
+    let dry_out = String::from_utf8_lossy(&dry.stdout);
+    assert!(
+        dry_out.contains("Se importarían 4 páginas (1 renombradas)"),
+        "{dry_out}"
+    );
+    assert!(
+        dry_out.contains("renombrada: existente -> existente-2"),
+        "{dry_out}"
+    );
+    let pages = home.join("brains/homelab/wiki/pages");
+    assert!(!pages.join("nota-externa.md").exists());
+    assert!(!pages.join("sin-frontmatter.md").exists());
+
+    let imported = brain(
+        &home,
+        &["--brain", "homelab", "import", external.to_str().unwrap()],
+    );
+    assert_ok(&imported);
+    let out = String::from_utf8_lossy(&imported.stdout);
+    assert!(
+        out.contains("Importadas 4 páginas (1 renombradas)"),
+        "{out}"
+    );
+    assert!(
+        out.contains("renombrada: existente -> existente-2"),
+        "{out}"
+    );
+
+    let page = std::fs::read_to_string(pages.join("nota-externa.md")).unwrap();
+    assert!(page.contains("type: wiki"), "{page}");
+    assert!(page.contains("externa"), "{page}");
+    assert!(page.contains("Cuerpo externo"), "{page}");
+    assert!(!page.contains("clave_desconocida"), "{page}");
+
+    let plain = std::fs::read_to_string(pages.join("sin-frontmatter.md")).unwrap();
+    assert!(plain.contains("type: memory"), "{plain}");
+    assert!(plain.contains("Texto sin frontmatter"), "{plain}");
+    assert!(pages.join("anidada.md").is_file());
+
+    let original = std::fs::read_to_string(pages.join("existente.md")).unwrap();
+    assert!(original.contains("original intacto"), "{original}");
+    let renamed = std::fs::read_to_string(pages.join("existente-2.md")).unwrap();
+    assert!(renamed.contains("No pisa"), "{renamed}");
+
+    let nuevo = source.path().join("nuevo-cerebro");
+    let dry_new = brain(
+        &home,
+        &[
+            "import",
+            external.to_str().unwrap(),
+            "--into",
+            nuevo.to_str().unwrap(),
+            "--kind",
+            "decision",
+            "--dry-run",
+        ],
+    );
+    assert_ok(&dry_new);
+    assert!(!nuevo.exists(), "dry-run no debe crear el cerebro");
+
+    let import_new = brain(
+        &home,
+        &[
+            "import",
+            external.to_str().unwrap(),
+            "--into",
+            nuevo.to_str().unwrap(),
+            "--kind",
+            "decision",
+        ],
+    );
+    assert_ok(&import_new);
+    assert!(nuevo.join("brain.toml").is_file());
+    let decision = std::fs::read_to_string(nuevo.join("wiki/pages/nota-externa.md")).unwrap();
+    assert!(decision.contains("type: decision"), "{decision}");
+}
+
+fn git_cmd(dir: &std::path::Path, args: &[&str]) -> std::process::Output {
+    Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .output()
+        .expect("ejecutar git")
+}
+
+#[test]
+fn sync_con_remote_git() {
+    let (dir, home) = setup();
+
+    let no_git = brain(&home, &["--brain", "homelab", "sync"]);
+    assert!(!no_git.status.success());
+    assert!(
+        String::from_utf8_lossy(&no_git.stderr).contains("no es un repo git"),
+        "{}",
+        String::from_utf8_lossy(&no_git.stderr)
+    );
+
+    let created = brain(
+        &home,
+        &["create", "Sync", "--slug", "sync", "--kind", "project"],
+    );
+    assert_ok(&created);
+    let repo_dir = home.join("brains/sync");
+    let branch =
+        String::from_utf8_lossy(&git_cmd(&repo_dir, &["symbolic-ref", "--short", "HEAD"]).stdout)
+            .trim()
+            .to_string();
+
+    let missing = brain(&home, &["--brain", "sync", "sync"]);
+    assert!(!missing.status.success());
+    assert!(
+        String::from_utf8_lossy(&missing.stderr).contains("sin remote configurado"),
+        "{}",
+        String::from_utf8_lossy(&missing.stderr)
+    );
+
+    let bare = dir.path().join("remote.git");
+    let init = git_cmd(
+        dir.path(),
+        &["init", "--bare", "-q", bare.to_str().unwrap()],
+    );
+    assert!(init.status.success());
+    let set_head = git_cmd(
+        &bare,
+        &["symbolic-ref", "HEAD", &format!("refs/heads/{branch}")],
+    );
+    assert!(set_head.status.success());
+
+    let remember = brain(
+        &home,
+        &[
+            "--brain",
+            "sync",
+            "remember",
+            "base",
+            "--title",
+            "Compartida",
+        ],
+    );
+    assert_ok(&remember);
+    let page_id = String::from_utf8_lossy(&remember.stdout).trim().to_string();
+    assert_eq!(page_id, "compartida");
+    let page_path = repo_dir.join("wiki/pages/compartida.md");
+    let mut text = std::fs::read_to_string(&page_path).unwrap();
+    text.push_str("\ncambio manual\n");
+    std::fs::write(&page_path, text).unwrap();
+
+    let pushed = brain(
+        &home,
+        &[
+            "--brain",
+            "sync",
+            "sync",
+            "--remote",
+            bare.to_str().unwrap(),
+            "--message",
+            "prueba sync",
+        ],
+    );
+    assert_ok(&pushed);
+    assert!(String::from_utf8_lossy(&pushed.stdout).contains("push:"));
+    let subject = git_cmd(&bare, &["log", "--format=%s", "-1"]);
+    assert!(subject.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&subject.stdout).trim(),
+        "prueba sync"
+    );
+
+    let _search = brain(&home, &["--brain", "sync", "search", "base"]);
+    let push_again = brain(&home, &["--brain", "sync", "sync"]);
+    assert_ok(&push_again);
+    let tree = git_cmd(&bare, &["ls-tree", "-r", "--name-only", "HEAD"]);
+    assert!(tree.status.success());
+    assert!(!String::from_utf8_lossy(&tree.stdout).contains(".brain/"));
+
+    let home2 = dir.path().join("home2");
+    std::fs::create_dir_all(home2.join("brains")).unwrap();
+    let clone = Command::new("git")
+        .args([
+            "clone",
+            "-q",
+            bare.to_str().unwrap(),
+            home2.join("brains/sync").to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        clone.status.success(),
+        "{}",
+        String::from_utf8_lossy(&clone.stderr)
+    );
+
+    let update_a = brain(
+        &home,
+        &[
+            "--brain",
+            "sync",
+            "update",
+            &page_id,
+            "--content",
+            "version A",
+        ],
+    );
+    assert_ok(&update_a);
+    let push_a = brain(&home, &["--brain", "sync", "sync"]);
+    assert_ok(&push_a);
+
+    let update_b = brain(
+        &home2,
+        &[
+            "--brain",
+            "sync",
+            "update",
+            &page_id,
+            "--content",
+            "version B",
+        ],
+    );
+    assert_ok(&update_b);
+    let pull_b = brain(&home2, &["--brain", "sync", "sync", "--pull"]);
+    assert!(!pull_b.status.success());
+    let stderr = String::from_utf8_lossy(&pull_b.stderr);
+    assert!(stderr.contains("pull falló"), "{stderr}");
+    assert!(stderr.contains("merge abortado"), "{stderr}");
+
+    let repo_b = home2.join("brains/sync");
+    let status = git_cmd(&repo_b, &["status", "--porcelain"]);
+    assert!(
+        String::from_utf8_lossy(&status.stdout).trim().is_empty(),
+        "{}",
+        String::from_utf8_lossy(&status.stdout)
+    );
+    let content = std::fs::read_to_string(repo_b.join("wiki/pages/compartida.md")).unwrap();
+    assert!(content.contains("version B"), "{content}");
+}
