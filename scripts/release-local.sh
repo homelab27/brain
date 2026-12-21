@@ -27,7 +27,7 @@ for arg in "$@"; do
     --build-only) PUBLISH=0 ;;
     -h|--help)
       echo "Uso: scripts/release-local.sh [--skip-checks] [--build-only]"
-      echo "  --skip-checks  omite fmt, clippy y tests"
+      echo "  --skip-checks  omite fmt, clippy y tests (el smoke test CLI se ejecuta siempre)"
       echo "  --build-only   compila y empaqueta sin push, tag ni release"
       exit 0
       ;;
@@ -75,11 +75,13 @@ if [[ "$PUBLISH" -ne 0 ]]; then
   fi
 fi
 
+echo "== Smoke test CLI"
+scripts/test-cli.sh
+
 if [[ "$SKIP_CHECKS" -eq 0 ]]; then
   echo "== Verificación"
   cargo fmt --all --check
   cargo clippy --workspace --all-targets -- -D warnings
-  scripts/test-cli.sh
   cargo test --workspace
   if command -v claude >/dev/null 2>&1; then
     echo "== Validación del plugin"
