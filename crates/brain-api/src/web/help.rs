@@ -4,7 +4,7 @@ use axum::{http::header, response::Html};
 use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, html};
 use serde::Serialize;
 
-const GUIDE: &str = include_str!("../../../../docs/USO.md");
+const GUIDE: &str = include_str!("../../../../docs/GUIA.md");
 
 #[derive(Serialize)]
 pub struct CommandHelp {

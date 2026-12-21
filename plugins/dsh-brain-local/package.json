@@ -1,6 +1,6 @@
 {
   "name": "dsh-brain-local",
-  "version": "2.5.0",
+  "version": "2.5.1",
   "description": "Plugin nativo de Brain para DeepSeek Harness: inyecta contexto al iniciar la sesión y recuerda documentar al cerrar.",
   "type": "module",
   "main": "./index.js",
