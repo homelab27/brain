@@ -38,3 +38,6 @@ skills-lock.json
 .impeccable/
 .atl/
 .commandcode/
+
+# Salidas locales de estudios/informes
+output/
