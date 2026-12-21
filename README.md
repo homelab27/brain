@@ -16,7 +16,7 @@ Wiki markdown local-first, multiproyecto y multiagente. Cada cerebro es un repos
 
 ## Estado
 
-Versión 2.1.0 (2026-12-19): Brain Web estrena el sistema de diseño de gitmanual (`global.css` y fuentes Archivo/IBM Plex Mono locales, portada, catálogo en tarjetas/tabla y ayuda integrada con el mismo tema) sobre el pivote markdown-first de 2.0.0 (`raw/`, wiki markdown, `AGENTS.md`, `index.md`, `log.md`, git). El almacén SQLite 1.x se exporta con `brain export`; el historial completo está en el [CHANGELOG](CHANGELOG.md) y la decisión en el [ADR 0020](docs/adr/0020-markdown-first.md).
+Versión 2.4.0 (2026-12-20): añade `brain history` (historial y diff git de una página), `brain links` (backlinks) y auto-commit al escribir páginas en cerebros con git. Incluye el grafo de relaciones en Brain Web (2.3.0) y el sistema de diseño de gitmanual sobre el pivote markdown-first de 2.0.0 (`raw/`, wiki markdown, `AGENTS.md`, `index.md`, `log.md`, git). El almacén SQLite 1.x se exporta con `brain export`; el historial completo está en el [CHANGELOG](CHANGELOG.md) y la decisión en el [ADR 0020](docs/adr/0020-markdown-first.md).
 
 ```bash
 brain init
@@ -28,6 +28,8 @@ brain --brain homelab-27 context --budget 3000
 brain --brain homelab-27 doctor
 brain --brain homelab-27 session start "migrar storage"
 brain --brain homelab-27 session summary --done "pruebas en verde" --pending "release"
+brain --brain homelab-27 history fts5
+brain --brain homelab-27 links fts5
 brain --brain homelab-27 web
 brain --brain homelab-27 mcp
 brain export --db ~/.brain/brain.db --out ~/.brain/brains
@@ -72,7 +74,7 @@ Sin plugin, cualquier agente puede trabajar directamente sobre el repositorio ma
 
 ## Verificación
 
-29 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS. Guía completa en [`docs/USO.md`](docs/USO.md).
+39 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS. Guía completa en [`docs/USO.md`](docs/USO.md).
 
 ## Documentación
 

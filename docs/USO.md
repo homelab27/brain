@@ -28,7 +28,7 @@ brain --brain homelab-27 discovery "El hook desbordaba presupuesto" --evidence "
 brain --brain homelab-27 correction "Backup sin WAL falla" --context "..." --solution "..." --prevents "..."
 ```
 
-Cada escritura actualiza la página, `wiki/index.md` y `wiki/log.md`. También puedes crear o editar páginas markdown a mano siguiendo `AGENTS.md`; después ejecuta `brain doctor`.
+Cada escritura actualiza la página, `wiki/index.md` y `wiki/log.md`. Si el cerebro es un repo git (tiene `.git`), también hace commit automático con identidad `Brain <brain@local>`; sin git no falla. También puedes crear o editar páginas markdown a mano siguiendo `AGENTS.md`; después ejecuta `brain doctor`.
 
 | Tipo | Uso |
 |---|---|
@@ -45,7 +45,12 @@ Cada escritura actualiza la página, `wiki/index.md` y `wiki/log.md`. También p
 brain --brain homelab-27 items --kind decision --json
 brain --brain homelab-27 get fts5
 brain --brain homelab-27 update fts5 --add-tag busqueda --status active --relate supersedes:otra
+brain --brain homelab-27 history fts5
+brain --brain homelab-27 history fts5 --diff <rev> --limit 10
+brain --brain homelab-27 links fts5 --json
 ```
+
+`history <id>` lista los commits git que tocaron la página (hash corto, fecha, mensaje), con `--limit` (20 por defecto), `--diff <rev>` para ver un diff concreto y `--json`. En cerebros sin git devuelve lista vacía. `links <id>` lista las páginas que enlazan a `<id>` por `[[wiki-links]]` o `related` del frontmatter, sin duplicados ni auto-referencia.
 
 ## 4. Buscar y contexto acotado
 
