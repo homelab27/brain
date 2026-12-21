@@ -16,7 +16,7 @@ Wiki markdown local-first, multiproyecto y multiagente. Cada cerebro es un repos
 
 ## Estado
 
-Versión 2.5.0 (2026-12-21): añade el plugin nativo de DeepSeek Harness (`plugins/dsh-brain-local`), con contexto automático al iniciar sesión y recordatorio de cierre. Incluye de 2.4.0 `brain history` (historial y diff git de una página), `brain links` (backlinks) y auto-commit al escribir páginas en cerebros con git. Incluye el grafo de relaciones en Brain Web (2.3.0) y el sistema de diseño de gitmanual sobre el pivote markdown-first de 2.0.0 (`raw/`, wiki markdown, `AGENTS.md`, `index.md`, `log.md`, git). El almacén SQLite 1.x se exporta con `brain export`; el historial completo está en el [CHANGELOG](CHANGELOG.md) y la decisión en el [ADR 0020](docs/adr/0020-markdown-first.md).
+Versión 2.5.1 (2026-12-21): documentación unificada en [`docs/GUIA.md`](docs/GUIA.md). Incluye el plugin nativo de DeepSeek Harness (`plugins/dsh-brain-local`, 2.5.1), con contexto automático al iniciar sesión y recordatorio de cierre; de 2.4.0, `brain history` (historial y diff git de una página), `brain links` (backlinks) y auto-commit al escribir páginas en cerebros con git. Incluye el grafo de relaciones en Brain Web (2.3.0) y el sistema de diseño de gitmanual sobre el pivote markdown-first de 2.0.0 (`raw/`, wiki markdown, `AGENTS.md`, `index.md`, `log.md`, git). El almacén SQLite 1.x se exporta con `brain export`; el historial completo está en el [CHANGELOG](CHANGELOG.md) y la decisión en el [ADR 0020](docs/adr/0020-markdown-first.md).
 
 ```bash
 brain init
@@ -78,16 +78,12 @@ Sin plugin, cualquier agente puede trabajar directamente sobre el repositorio ma
 
 ## Verificación
 
-39 tests automatizados (`cargo test --workspace`) y CI en Linux/macOS. Guía completa en [`docs/USO.md`](docs/USO.md).
+39 tests Rust (`cargo test --workspace`) y 13 del plugin DSH (`node --test` en `plugins/dsh-brain-local`), con CI en Linux/macOS. Guía completa en [`docs/GUIA.md`](docs/GUIA.md).
 
 ## Documentación
 
-- [Guía de uso](docs/USO.md) — cerebros, páginas, búsqueda, contexto, sesiones, MCP, web y exportación.
-- [Instalación por agente](docs/INSTALACION-AGENTES.md) — MCP, hooks e instrucciones de usuario y proyecto para Claude Code, Qoder, Codex, Qwen, OpenCode, CommandCode, dsh y GitHub Copilot.
-- [ADR 0020](docs/adr/0020-markdown-first.md) — decisión markdown-first y sus consecuencias.
-- [Claude Desktop](docs/claude-desktop.md) — un servidor MCP global, un cerebro por Project.
-- [Agent Bridge](docs/agent-bridge.md) — retirada del instalador multi-harness y vía de integración vigente.
-- [Release local](docs/release-local.md) — publicación de binarios desde tu Mac.
+- [Guía completa](docs/GUIA.md) — **documento canónico**: modelo de datos, cada comando del CLI, búsqueda, doctor, sesiones, MCP, web, hooks, plugins, instalación por agente, migración 1.x→2.x, operación, desarrollo, releases y solución de problemas.
+- [ADR 0020](docs/adr/0020-markdown-first.md) — decisión markdown-first y sus consecuencias; el resto de ADR son históricos.
 - [CHANGELOG](CHANGELOG.md) — historial de versiones.
 - Proyecto en Manager 2.0: https://manager.destroyer.me
 

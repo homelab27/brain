@@ -1,4 +1,4 @@
-> **Documento histórico (v1.x).** El diseño vigente desde 2.0.0 es markdown-first: ver [`docs/adr/0020-markdown-first.md`](adr/0020-markdown-first.md) y [`docs/USO.md`](USO.md).
+> **Documento histórico (v1.x).** El diseño vigente desde 2.0.0 es markdown-first: ver [`docs/adr/0020-markdown-first.md`](adr/0020-markdown-first.md) y [`docs/GUIA.md`](GUIA.md).
 
 # Brain — Prompt maestro de desarrollo
 

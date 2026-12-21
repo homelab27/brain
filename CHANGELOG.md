@@ -2,6 +2,13 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git y en `docs/adr/`.
 
+## 2.5.1
+
+- Documentación unificada en `docs/GUIA.md`: única guía canónica con todos los comandos del CLI, modelo de datos, búsqueda, doctor, sesiones, MCP, web, hooks, plugins, instalación por agente (Claude, Qoder, Codex, Qwen, OpenCode, CommandCode, DSH y GitHub Copilot), instrucciones `AGENTS.md`, migración 1.x→2.x, operación, desarrollo, releases y solución de problemas.
+- Eliminadas las guías dispersas `docs/USO.md`, `docs/INSTALACION-AGENTES.md`, `docs/claude-desktop.md`, `docs/agent-bridge.md` y `docs/release-local.md`; su contenido queda en `docs/GUIA.md` y en el historial de git.
+- La página `/ayuda` de `brain web` incluye `docs/GUIA.md`.
+- README, PRODUCT.md y `docs/Brain-Prompt-Maestro.md` apuntan a la guía única.
+
 ## 2.5.0
 
 - Plugin nativo de Brain para DeepSeek Harness (`plugins/dsh-brain-local`): bundle Cordis host-only para DSH 0.3.0-rc.4.
