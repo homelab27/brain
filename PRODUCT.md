@@ -22,7 +22,7 @@ El LLM y el harness son intercambiables y el conocimiento son ficheros markdown 
 
 - macOS Apple Silicon como entorno principal; Linux y Windows como portabilidad.
 - Uso diario desde CLI, terminal, Finder, web local y agentes; MCP opcional para harnesses.
-- Repositorios propios, ADRs y documentación técnica como fuentes de verdad.
+- Repositorios propios, documentación técnica y la guía de Brain como fuentes de verdad.
 - Sin IA obligatoria: la wiki, la búsqueda FTS5 y el doctor funcionan sin proveedor externo.
 
 ## Capabilities and Constraints
@@ -41,7 +41,7 @@ El LLM y el harness son intercambiables y el conocimiento son ficheros markdown 
 
 ## Evidence on Hand
 
-`docs/adr/0020-markdown-first.md`, `docs/GUIA.md`, README, `crates/brain-storage/templates/AGENTS.md`, 39 tests Rust y 13 del plugin DSH en verde y CI en Linux/macOS. No inventar métricas, clientes ni testimonios.
+`docs/GUIA.md`, README, `crates/brain-storage/templates/AGENTS.md`, 39 tests Rust y 13 del plugin DSH en verde y CI en Linux/macOS. No inventar métricas, clientes ni testimonios.
 
 ## Product Principles
 

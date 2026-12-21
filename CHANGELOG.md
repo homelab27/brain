@@ -1,18 +1,25 @@
 # Changelog
 
-Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git y en `docs/adr/`.
+Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git.
+
+## 2.5.2
+
+- Documentación centrada únicamente en Brain local: eliminadas las referencias a otros productos y a documentos históricos retirados en `docs/GUIA.md`, README, PRODUCT, CHANGELOG, AGENTS y plugin DSH.
+- Eliminados los documentos históricos de arquitectura y de diseño previos a 2.0, sus enlaces y referencias, y el script `scripts/sync-wiki.sh` que los sincronizaba con la wiki.
+- Plantillas de `AGENTS.md` de usuario y proyecto y documentación/tests de `dsh-brain-local` solo contemplan `BRAIN_USE: local`.
+- README sin el enlace a Manager 2.0; AGENTS.md mantiene la regla de trazabilidad con una tarea en Manager 2.0 sin URL.
 
 ## 2.5.1
 
 - Documentación unificada en `docs/GUIA.md`: única guía canónica con todos los comandos del CLI, modelo de datos, búsqueda, doctor, sesiones, MCP, web, hooks, plugins, instalación por agente (Claude, Qoder, Codex, Qwen, OpenCode, CommandCode, DSH y GitHub Copilot), instrucciones `AGENTS.md`, migración 1.x→2.x, operación, desarrollo, releases y solución de problemas.
 - Eliminadas las guías dispersas `docs/USO.md`, `docs/INSTALACION-AGENTES.md`, `docs/claude-desktop.md`, `docs/agent-bridge.md` y `docs/release-local.md`; su contenido queda en `docs/GUIA.md` y en el historial de git.
 - La página `/ayuda` de `brain web` incluye `docs/GUIA.md`.
-- README, PRODUCT.md y `docs/Brain-Prompt-Maestro.md` apuntan a la guía única.
+- README y PRODUCT.md apuntan a la guía única.
 
 ## 2.5.0
 
 - Plugin nativo de Brain para DeepSeek Harness (`plugins/dsh-brain-local`): bundle Cordis host-only para DSH 0.3.0-rc.4.
-  - `agent/created` inyecta `brain --brain <slug> context --budget <n>` si el `AGENTS.md` del proyecto declara `BRAIN_USE: local`; no inyecta en subagentes ni con `BRAIN_USE: remoto`.
+  - `agent/created` inyecta `brain --brain <slug> context --budget <n>` si el `AGENTS.md` del proyecto declara `BRAIN_USE: local`; no inyecta en subagentes.
   - `agent/turn-stopping` recuerda una sola vez guardar en Brain si hubo trabajo sin escritura; detecta tools `brain_*` de escritura, `write`/`edit`/`apply_patch` sobre `~/.brain/brains/<slug>/` y comandos `brain` de escritura por shell. Sin transcript.
   - Config: `budget`, `timeoutMs`, `reminder`, `binary`, `slug`, `brainHome` y `enabled`.
   - 13 tests con `node --test`; guía de instalación en `docs/INSTALACION-AGENTES.md` y en `plugins/dsh-brain-local/README.md`.
@@ -59,7 +66,7 @@ Historial de versiones. Las release publicadas corresponden a las etiquetas `v*`
 - Hook `SessionStart` acotado por presupuesto (índice, log reciente y última sesión); hook `Stop` (`brain hook stop`, alias `end`) que inspecciona el transcript y bloquea una vez la salida si la sesión tuvo sustancia y no hubo escritura en Brain. Web de solo lectura sobre markdown; retirada la API REST autenticada.
 - `brain export --db ~/.brain/brain.db --out ~/.brain/brains` migra cerebros, ítems, etiquetas, relaciones, detalles por tipo, fuentes, sesiones y adjuntos desde SQLite 1.x sin tocar `brain.db`; omite borrados y artefactos derivados.
 - `brain doctor` (antes `lint`): amplía el chequeo mecánico con `id` frente a fichero, fechas ISO y orden, `confidence`, enlaces markdown y embeds, adjuntos inexistentes/huérfanos, índice duplicado/secciones y salud del almacén (symlinks, `brain.toml`, `default_brain`). MCP expone `brain_doctor`.
-- Se eliminan los crates `brain-tui`, `brain-embeddings`, `brain-llm`, `brain-scanner`, `brain-agent` y `brain-git`. Nuevo ADR 0020; documentación, plugin y skills actualizados a 2.0.0.
+- Se eliminan los crates `brain-tui`, `brain-embeddings`, `brain-llm`, `brain-scanner`, `brain-agent` y `brain-git`. Documentación, plugin y skills actualizados a 2.0.0.
 
 ## 1.6.0
 

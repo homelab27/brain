@@ -74,7 +74,7 @@ Utiliza GitHub Issues como sistema centralizado de gestión, planificación y se
 - No cierres una issue hasta que su implementación esté completada, probada y validada.
 - Mantén GitHub Issues sincronizado con el estado real del proyecto.
 
-Toda modificación del código debe estar asociada a una issue y esta a su vez a una tarea en manager.destroyer.me, garantizando la trazabilidad entre requisitos, implementación, pruebas y versiones publicadas. Todo esto se hara siempre y cuando el usuario no diga lo contrario.
+Toda modificación del código debe estar asociada a una issue y esta a su vez a una tarea en Manager 2.0, garantizando la trazabilidad entre requisitos, implementación, pruebas y versiones publicadas. Todo esto se hara siempre y cuando el usuario no diga lo contrario.
 
 ## Publicacion de version
 

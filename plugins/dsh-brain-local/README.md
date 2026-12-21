@@ -51,7 +51,7 @@ Ejemplo de override en el patch del perfil:
 ## Cuándo inyecta
 
 1. Lee el `AGENTS.md` más cercano subiendo desde el `cwd` de la sesión, sin salir de la raíz del workspace (`.git`).
-2. Exige `BRAIN_USE: local`; con `remoto`, la plantilla `local | remoto` o sin directiva no hace nada.
+2. Exige `BRAIN_USE: local`; si falta o tiene otro valor no hace nada.
 3. Slug: `config.slug` → `BRAIN_SLUG` → nombre del workspace.
 4. Si falta el binario, falla la ejecución o el contexto viene vacío: avisa y sigue sin inyectar.
 
@@ -59,7 +59,7 @@ Ejemplo de override en el patch del perfil:
 
 - Una sola recordada por agente (`reminded` no se resetea).
 - Una edición de Brain por otros medios (p. ej. un script dentro de bash que no llame a `brain ...`) puede no detectarse.
-- `enabled: false`, project con `BRAIN_USE: remoto`, o agentes `subagent` no hacen nada.
+- `enabled: false`, proyecto sin `BRAIN_USE: local`, o agentes `subagent` no hacen nada.
 
 ## Desarrollo
 
