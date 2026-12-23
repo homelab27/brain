@@ -113,10 +113,14 @@ grep -q "type: decision" "$PAGES/$DEC_ID.md" || fail "decisión sin type"
 grep -q "type: discovery" "$PAGES/$DISC_ID.md" || fail "discovery sin type"
 grep -q "type: correction" "$PAGES/$CORR_ID.md" || fail "correction sin type"
 
-b --brain smoke update "$MEM_ID" --summary "resumen actualizado" --content "contenido actualizado" --add-tag extra --status active --relate "$DEC_ID" >"$OUT" || fail "update"
-expect_line "$MEM_ID" "update"
+b --brain smoke edit "$MEM_ID" --summary "resumen actualizado" --content "contenido actualizado" --add-tag extra --status active --relate "$DEC_ID" >"$OUT" || fail "edit"
+expect_line "$MEM_ID" "edit"
 grep -q "resumen actualizado" "$PAGES/$MEM_ID.md" || fail "update sin summary"
 grep -q "extra" "$PAGES/$MEM_ID.md" || fail "update sin tag"
+# Compatibilidad: `brain update <id>` sigue editando la página
+b --brain smoke update "$MEM_ID" --title "título legado" >"$OUT" 2>/dev/null || fail "update legado"
+expect_line "$MEM_ID" "update legado"
+grep -q "título legado" "$PAGES/$MEM_ID.md" || fail "update legado sin título"
 
 echo "== Lectura"
 b --brain smoke get "$MEM_ID" --json >"$OUT" || fail "get"

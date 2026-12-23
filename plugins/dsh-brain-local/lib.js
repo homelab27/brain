@@ -241,7 +241,7 @@ export function shellHasBrainWrite(command) {
       index += 1
       break
     }
-    if (['remember', 'decision', 'discovery', 'correction', 'update'].includes(subcommand)) return true
+    if (['remember', 'decision', 'discovery', 'correction', 'edit', 'update'].includes(subcommand)) return true
     if (subcommand === 'session') {
       const next = tokens.slice(index).find((token) => !token.startsWith('-'))
       if (next === 'summary') return true
