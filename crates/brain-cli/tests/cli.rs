@@ -614,6 +614,46 @@ fn doctor_fix_repara_indice_y_reporta_lo_pendiente() {
 }
 
 #[test]
+fn reindex_actualiza_indice_tras_editar_markdown() {
+    let (_dir, home) = setup();
+    let page = home.join("brains/homelab/wiki/pages/editada.md");
+    std::fs::write(
+        &page,
+        "---\nid: editada\ntitle: Editada\ntype: wiki\nstatus: active\ncreated: 2026-01-01T00:00:00Z\nupdated: 2026-01-01T00:00:00Z\n---\n\ntermino inicial\n",
+    )
+    .unwrap();
+    let search = brain(
+        &home,
+        &["--brain", "homelab", "search", "inicial", "--json"],
+    );
+    assert_ok(&search);
+
+    std::fs::write(
+        &page,
+        "---\nid: editada\ntitle: Editada\ntype: wiki\nstatus: active\ncreated: 2026-01-01T00:00:00Z\nupdated: 2026-01-01T00:00:00Z\n---\n\ntermino nuevo tras editar\n",
+    )
+    .unwrap();
+    let reindex = brain(&home, &["--brain", "homelab", "reindex"]);
+    assert_ok(&reindex);
+    assert!(
+        String::from_utf8_lossy(&reindex.stdout).contains("páginas indexadas"),
+        "{}",
+        String::from_utf8_lossy(&reindex.stdout)
+    );
+
+    let search = brain(&home, &["--brain", "homelab", "search", "nuevo", "--json"]);
+    assert_ok(&search);
+    let hits: Value = serde_json::from_slice(&search.stdout).unwrap();
+    assert!(
+        hits.as_array()
+            .unwrap()
+            .iter()
+            .any(|hit| hit["id"] == "editada"),
+        "{hits}"
+    );
+}
+
+#[test]
 fn listado_y_archivado() {
     let (_dir, home) = setup();
     let list = brain(&home, &["list", "--json"]);

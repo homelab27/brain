@@ -190,6 +190,8 @@ enum Command {
         #[arg(long)]
         fix: bool,
     },
+    /// Reconstruye el índice FTS desde el markdown
+    Reindex,
     /// Muestra el historial git de una página
     History {
         item: String,
@@ -657,6 +659,12 @@ fn run() -> Result<()> {
             if !findings.is_empty() {
                 std::process::exit(1);
             }
+        }
+        Command::Reindex => {
+            let repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            repo.rebuild_index()?;
+            let pages = repo.list_pages(&Default::default())?.len();
+            println!("{pages} páginas indexadas");
         }
         Command::History {
             item,

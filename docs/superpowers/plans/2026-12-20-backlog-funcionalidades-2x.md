@@ -162,6 +162,8 @@ Embeddings / búsqueda vectorial, curator, jobs / daemon, scanner de código (Tr
 
 ### F6. Plantillas para `remember/decision/discovery/correction`
 
+**Estado:** descartada (2026-12-23): el agente ya genera la estructura de cada tipo; el flag `--template` no compensa su mantenimiento.
+
 **Files:**
 - Modify: `crates/brain-cli/src/main.rs` (flag `--template <nombre>`).
 - Modify: `crates/brain-storage/src/repo.rs` (prefill de cuerpo/frontmatter por tipo; resolver plantilla en `wiki/templates/<nombre>.md`).
@@ -179,6 +181,8 @@ Embeddings / búsqueda vectorial, curator, jobs / daemon, scanner de código (Tr
 **Esfuerzo:** bajo. **Versión:** MINOR o PATCH.
 
 ### F7. `brain reindex` — reconstruir índice FTS manualmente (sustituye a `brain watch`)
+
+**Estado:** implementada en 2.9.0 (issue #73).
 
 **Decisión confirmada:** descartar `brain watch` con `notify` (dependencia nueva innecesaria: `search` ya reconstruye el índice perezosamente cuando está stale vía `ensure_index` y `web`/grafo leen markdown con `list_pages`). En su lugar:
 
