@@ -186,6 +186,9 @@ enum Command {
     Doctor {
         #[arg(long)]
         json: bool,
+        /// Repara hallazgos seguros e idempotentes antes de comprobar
+        #[arg(long)]
+        fix: bool,
     },
     /// Muestra el historial git de una página
     History {
@@ -614,8 +617,9 @@ fn run() -> Result<()> {
                 }
             }
         }
-        Command::Doctor { json } => {
+        Command::Doctor { json, fix } => {
             let repo = open_brain(&store, &config, cli_brain.as_deref())?;
+            let actions = if fix { repo.doctor_fix()? } else { Vec::new() };
             let mut findings = repo.doctor()?;
             let default_brain = config
                 .default_brain
@@ -623,15 +627,31 @@ fn run() -> Result<()> {
                 .filter(|brain| !brain.trim().is_empty());
             findings.extend(store.doctor(default_brain.as_deref())?);
             if json {
-                println!("{}", serde_json::to_string_pretty(&findings)?);
-            } else if findings.is_empty() {
-                println!("OK: sin hallazgos");
+                if fix {
+                    let payload = serde_json::json!({
+                        "actions": actions,
+                        "findings": findings,
+                    });
+                    println!("{}", serde_json::to_string_pretty(&payload)?);
+                } else {
+                    println!("{}", serde_json::to_string_pretty(&findings)?);
+                }
             } else {
-                for finding in &findings {
+                for action in &actions {
                     println!(
-                        "{}: {}: {}",
-                        finding.severity, finding.path, finding.message
+                        "reparado: {}: {} ({})",
+                        action.action, action.detail, action.path
                     );
+                }
+                if findings.is_empty() {
+                    println!("OK: sin hallazgos");
+                } else {
+                    for finding in &findings {
+                        println!(
+                            "{}: {}: {}",
+                            finding.severity, finding.path, finding.message
+                        );
+                    }
                 }
             }
             if !findings.is_empty() {

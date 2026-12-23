@@ -137,6 +137,13 @@ findings = json.load(open(sys.argv[1], encoding="utf-8"))
 assert findings == [], findings
 PY
 
+b --brain smoke doctor --fix --json >"$OUT" || fail "doctor --fix"
+python3 - "$OUT" <<'PY' || fail "doctor --fix limpio"
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+assert data["actions"] == [] and data["findings"] == [], data
+PY
+
 b --brain smoke context "tarea smoke" --budget 500 >"$OUT" || fail "context"
 expect_line "tarea smoke" "context"
 expect_line "Índice" "context"
