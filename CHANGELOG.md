@@ -2,6 +2,13 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git.
 
+## 2.9.0
+
+- `brain reindex` (issue #73): reconstruye de forma forzada `.brain/index.sqlite` desde el markdown reutilizando `BrainRepo::rebuild_index` e imprime el número de páginas indexadas. Útil tras editar páginas a mano o si el índice está corrupto sin que `doctor --fix` lo detecte; no es daemon ni watcher.
+- Test CLI de edición manual + `reindex` + `search`; `scripts/test-cli.sh` cubre `reindex`.
+- F6 (plantillas) descartada en el plan de backlog 2.x.
+- Versión 2.9.0 en `Cargo.toml`, `Cargo.lock`, plugin de Claude y plugin DSH; README y `docs/GUIA.md` actualizados.
+
 ## 2.8.0
 
 - `brain doctor --fix` (issue #71): ejecuta reparaciones seguras e idempotentes (reconstruye `.brain/index.sqlite` si está desactualizado, añade entradas de páginas huérfanas a `wiki/index.md` y elimina entradas de índice duplicadas conservando la primera), registra cada reparación en `wiki/log.md` con tipo `doctor`, re-ejecuta las comprobaciones y sale con código 1 si quedan hallazgos. No borra páginas ni arregla enlaces rotos, relaciones rotas, adjuntos o frontmatter inválido: solo los reporta. Con `--json` devuelve `{"actions": [...], "findings": [...]}`.

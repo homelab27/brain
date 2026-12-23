@@ -162,6 +162,9 @@ expect_line "resumen actualizado" "history --diff"
 b --brain smoke links "$DEC_ID" --json >"$OUT" || fail "links"
 expect_line "\"id\": \"$MEM_ID\"" "links"
 
+b --brain smoke reindex >"$OUT" || fail "reindex"
+expect_line "páginas indexadas" "reindex"
+
 echo "== Sesiones y hooks"
 SESSION_ID="$(b --brain smoke session start "objetivo smoke")" || fail "session start"
 [[ -n "$SESSION_ID" ]] || fail "session start sin id"

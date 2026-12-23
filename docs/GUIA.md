@@ -1,6 +1,6 @@
 # Brain — Guía completa
 
-**Versión 2.8.0 · Documento canónico**
+**Versión 2.9.0 · Documento canónico**
 
 Esta es la única guía operativa de Brain: qué es, cómo se instala, cómo funciona por dentro, cada comando del CLI, la API MCP, la web local, los hooks de sesión, los plugins para Claude y DeepSeek Harness, cómo conectar cada agente, cómo migrar desde Brain 1.x y cómo mantenerlo. El [`CHANGELOG.md`](../CHANGELOG.md) guarda el historial de versiones; los planes de trabajo están en `docs/superpowers/`.
 
@@ -35,7 +35,7 @@ Brain es una wiki markdown local-first y multiproyecto para agentes y personas. 
 | Capa | Qué aporta |
 |---|---|
 | Ficheros markdown | Conocimiento legible y editable por cualquier herramienta (`wiki/index.md`, `wiki/pages/`, `wiki/log.md`, `raw/`, `wiki/sessions/`, `wiki/attachments/`) |
-| CLI `brain` | Operaciones sobre cerebros: crear, buscar, guardar, actualizar, doctor, historial, sesiones, hooks, MCP, web y exportación |
+| CLI `brain` | Operaciones sobre cerebros: crear, buscar, guardar, actualizar, doctor, reindex, historial, sesiones, hooks, MCP, web y exportación |
 | MCP sobre STDIO | 12 tools `brain_*` para agentes compatibles con Model Context Protocol |
 | Hooks de sesión | `SessionStart`/`Stop` para cargárselos a agentes que hablan el protocolo de hooks de Claude (Claude Code, Qoder, Codex, Qwen, CommandCode, Copilot) |
 | Plugins | `plugins/brain` (MCP + hooks + skills para Claude) y `plugins/dsh-brain-local` (tiempo de ejecución nativo para DeepSeek Harness) |
@@ -65,12 +65,12 @@ Desde una release de GitHub (`https://github.com/homelab27/brain/releases`):
 
 ```bash
 mkdir -p ~/.local/bin
-gh release download v2.8.0 --repo homelab27/brain \
-  --pattern 'brain-v2.8.0-aarch64-apple-darwin.tar.gz' --pattern SHA256SUMS.txt
+gh release download v2.9.0 --repo homelab27/brain \
+  --pattern 'brain-v2.9.0-aarch64-apple-darwin.tar.gz' --pattern SHA256SUMS.txt
 grep aarch64-apple-darwin SHA256SUMS.txt | shasum -a 256 -c -   # Linux: sha256sum -c -
-tar -xzf brain-v2.8.0-aarch64-apple-darwin.tar.gz
+tar -xzf brain-v2.9.0-aarch64-apple-darwin.tar.gz
 install -m 755 brain ~/.local/bin/brain
-brain --version                  # brain 2.8.0
+brain --version                  # brain 2.9.0
 ```
 
 Cambia el patrón según plataforma: `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` (`.tar.gz`) o `x86_64-pc-windows-msvc` (`.zip`, `brain.exe`).
@@ -453,7 +453,15 @@ brain doctor [--json] [--fix]
 
 Comprueba salud del cerebro y del almacén. Sin hallazgos imprime `OK: sin hallazgos` y sale con 0; con hallazgos imprime `severidad: ruta: mensaje` y sale con **1**. `--json` devuelve la lista `[{severity, path, message}]`. Con `--fix` aplica antes las reparaciones seguras e idempotentes; entonces `--json` devuelve `{"actions": [...], "findings": [...]}`. Comprobaciones en la sección 6.
 
-### 4.13 `brain history <ITEM>`
+### 4.13 `brain reindex`
+
+```text
+brain reindex
+```
+
+Reconstruye el índice FTS `.brain/index.sqlite` desde el markdown de forma forzada e idempotente, aunque el índice no parezca desactualizado. Imprime el número de páginas indexadas (`N páginas indexadas`). No es un daemon ni un watcher: se ejecuta bajo demanda.
+
+### 4.14 `brain history <ITEM>`
 
 ```text
 brain history [OPTIONS] <ITEM>
@@ -464,7 +472,7 @@ brain history [OPTIONS] <ITEM>
 
 Texto: hash corto (7 caracteres), fecha ISO y asunto separados por tabuladores. Sin git o sin commits: `Sin historial.`/lista vacía. En `--diff`, la salida es la de `git show --no-color <rev> -- <ruta>`. Las revisiones que empiezan por `-` se rechazan.
 
-### 4.14 `brain links <ITEM>`
+### 4.15 `brain links <ITEM>`
 
 ```text
 brain links [--json] <ITEM>
@@ -472,7 +480,7 @@ brain links [--json] <ITEM>
 
 Lista páginas que enlazan a `<ITEM>` mediante `related` o `[[...]]` (sin autolinks ni duplicados). Texto: `id<TAB>kind<TAB>title`; vacío → `Sin backlinks.`. JSON: resúmenes de página (`id`, `slug`, `kind`, `title`, `summary`, `status`).
 
-### 4.15 Sesiones: `brain session start` y `brain session summary`
+### 4.16 Sesiones: `brain session start` y `brain session summary`
 
 ```text
 brain session start <GOAL>
@@ -493,7 +501,7 @@ brain session summary [OPTIONS] [TEXT]
 
 Añade `## Resumen` al cuerpo con las secciones no vacías. Si no se pasa nada (`TEXT` ni banderas ni `--notes`) falla con `indica texto, --done/--discovered/--decided/--pending o --notes`. `TEXT` se añade antes de las secciones. Si `summary` está vacío o empieza por `Sesión:` se sustituye por la primera línea del resumen. Imprime el id de la sesión.
 
-### 4.16 `brain hook [EVENT]`
+### 4.17 `brain hook [EVENT]`
 
 ```text
 brain hook [start|stop] [--format claude|copilot] [--budget <TOKENS>]
@@ -501,7 +509,7 @@ brain hook [start|stop] [--format claude|copilot] [--budget <TOKENS>]
 
 `EVENT` por defecto `start`; `end`/`stop` son equivalentes. `--format` solo admite `claude` (por defecto) o `copilot`. Semántica, payloads y transcripciones en la sección 10.
 
-### 4.17 `brain mcp`
+### 4.18 `brain mcp`
 
 ```text
 brain mcp [--no-default-brain]
@@ -509,7 +517,7 @@ brain mcp [--no-default-brain]
 
 Arranca el servidor MCP sobre STDIO. Por defecto usa `--brain`/`default_brain` como cerebro por defecto; con `--no-default-brain` ignora ambos y exige el argumento `brain` en cada llamada a una tool. Referencia completa en la sección 8.
 
-### 4.18 `brain web`
+### 4.19 `brain web`
 
 ```text
 brain web [--addr <ADDR>]     # por defecto 127.0.0.1:8788
@@ -517,7 +525,7 @@ brain web [--addr <ADDR>]     # por defecto 127.0.0.1:8788
 
 Servidor web de solo lectura en loopback (detalles en la sección 9).
 
-### 4.19 `brain export`
+### 4.20 `brain export`
 
 ```text
 brain export --db <DB> --out <OUT> [--no-git]
@@ -531,7 +539,7 @@ Exportados N cerebros, N páginas, N sesiones, N relaciones, N adjuntos (N borra
 
 Detalles de la migración en la sección 14.
 
-### 4.20 `brain import <PATH>`
+### 4.21 `brain import <PATH>`
 
 ```text
 brain import [OPTIONS] <PATH>
@@ -549,7 +557,7 @@ importada<TAB><id><TAB><kind><TAB><title><TAB><origen>
 Importadas N páginas (M renombradas)
 ```
 
-### 4.21 `brain sync`
+### 4.22 `brain sync`
 
 ```text
 brain sync [--remote <URL>] [--push] [--pull] [--message <TEXT>]
@@ -559,7 +567,7 @@ Sincroniza el cerebro con un remote git del usuario; sin telemetría. `--remote`
 
 Hace commit de los cambios (`git add -A`, sin commit vacío) con identidad `Brain <brain@local>` y mensaje `--message` o `chore(sync): sincroniza cerebro`. Dirección: sin flags hace commit y push; `--push` hace push; `--pull` hace pull; con ambos, pull y luego push. Si el pull falla, ejecuta `git merge --abort`, deja el árbol limpio y devuelve el error con `git status` y el detalle de git; nunca resuelve conflictos a ciegas. `.brain/index.sqlite` queda fuera del repo por `.gitignore`.
 
-### 4.22 `brain help` y `brain --version`
+### 4.23 `brain help` y `brain --version`
 
 `brain help [COMANDO]` o `brain <COMANDO> --help` muestran la ayuda; `brain --version` la versión. La web (`/ayuda`) sirve esta misma guía y la ayuda de cada comando.
 
@@ -912,7 +920,7 @@ done
 
 Bundle Cordis host-only (sin build; JS) para **DSH 0.3.0-rc.4**. Porta al harness lo que el plugin de Claude hace con `SessionStart`/`Stop`, sin usar transcripts.
 
-- `package.json`: `name: dsh-brain-local`, versión 2.8.0, `engines.dsh: ^0.3.0-rc.4`, `dsh.bundle.patch: ./cordis.patch.yml`.
+- `package.json`: `name: dsh-brain-local`, versión 2.9.0, `engines.dsh: ^0.3.0-rc.4`, `dsh.bundle.patch: ./cordis.patch.yml`.
 - `cordis.patch.yml`: inserta la fila `brain-local` con `name: dsh-brain-local`.
 - `index.js`: `apply(ctx, config)` sobre los eventos; `lib.js`: utilidades puras; `tests/plugin.test.mjs`: 13 tests con `node --test`.
 - `locale/es.json`, `locale/en.json` + `icon.png` + `docs/DETAIL.md`: metadatos de la ficha de Plugin Manager.
@@ -1712,7 +1720,7 @@ cargo test --workspace           # 39 tests Rust
 cd plugins/dsh-brain-local && node --test   # 13 tests del plugin DSH
 ```
 
-- `scripts/test-cli.sh` compila el CLI, crea un `--home` temporal y recorre todos los subcomandos (`init`, `create`, `list`, `show`, `rename`, `archive`, `remember`, `decision`, `discovery`, `correction`, `update`, `get`, `items`, `search`, `doctor`, `history`, `links`, `context`, `session`, `hook`, `mcp`, `web`, `export`), incluidos errores esperados. No toca `~/.brain` real ni deja procesos en segundo plano; con `BRAIN_BIN=<ruta>` permite probar otro binario y con `KEEP=1` conserva el directorio temporal.
+- `scripts/test-cli.sh` compila el CLI, crea un `--home` temporal y recorre todos los subcomandos (`init`, `create`, `list`, `show`, `rename`, `archive`, `remember`, `decision`, `discovery`, `correction`, `update`, `get`, `items`, `search`, `doctor`, `reindex`, `history`, `links`, `context`, `session`, `hook`, `mcp`, `web`, `export`), incluidos errores esperados. No toca `~/.brain` real ni deja procesos en segundo plano; con `BRAIN_BIN=<ruta>` permite probar otro binario y con `KEEP=1` conserva el directorio temporal.
 
 - El workspace usa Rust 1.88 (edition 2024). CI compila y prueba en Ubuntu y macOS (`ubuntu-latest`, `macos-latest`); tras los tests Rust, instala Node 24 y ejecuta `node --test` en `plugins/dsh-brain-local`.
 - Los tests que escriben usan `--home` temporal; nunca la `~/.brain` real.
@@ -1818,6 +1826,7 @@ brain --brain <slug> update <id> [--title …] [--content …] [--status …] [-
 brain --brain <slug> search "consulta" [--kind …] [--status …] [--tag …] [--limit N] [--json]
 brain --brain <slug> context ["tarea"] [--budget 3000]
 brain --brain <slug> doctor [--json] [--fix]
+brain --brain <slug> reindex
 brain --brain <slug> history <id> [--limit N] [--diff REV] [--json]
 brain --brain <slug> links <id> [--json]
 
