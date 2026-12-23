@@ -255,7 +255,8 @@ test('turn-stopping: sin cambios, tres turnos disparan el recordatorio una vez',
 
 test('shellHasBrainWrite: detecta subcomandos de escritura de brain', () => {
   assert.equal(shellHasBrainWrite('brain remember "algo"'), true)
-  assert.equal(shellHasBrainWrite('/Users/x/.local/bin/brain --brain brain update abc'), true)
+  assert.equal(shellHasBrainWrite('/Users/x/.local/bin/brain --brain brain edit abc'), true)
+  assert.equal(shellHasBrainWrite('/Users/x/.local/bin/brain update'), false)
   assert.equal(shellHasBrainWrite('echo hola && brain session summary --close'), true)
   assert.equal(shellHasBrainWrite('brain search "x"'), false)
   assert.equal(shellHasBrainWrite('cat file | grep brain'), false)

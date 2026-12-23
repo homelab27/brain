@@ -2,12 +2,12 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git.
 
-## 2.11.0
+## 3.0.0
 
-- `brain edit <id>` (issue #77): edita páginas con todos los flags que antes usaba `brain update <id>`. `brain update` queda solo para auto-actualizar el binario desde GitHub Releases, sin sobrecarga posicional.
-- Compatibilidad: `brain update <id>` se redirige a `brain edit <id>` con aviso en stderr.
+- `brain edit <id>` (issue #77): edita páginas con todos los flags que antes usaba `brain update <id>`.
+- **BREAKING CHANGE:** `brain update` queda solo para auto-actualizar el binario desde GitHub Releases. `brain update <id>` ya no edita páginas; usa `brain edit <id>`.
 - El hook de sesión y el plugin DSH reconocen `brain edit` como escritura en Brain.
-- Tests en `scripts/test-cli.sh` para `edit` y el alias legado; versión 2.11.0 en `Cargo.toml`, `Cargo.lock` y plugin de Claude; README y `docs/GUIA.md` actualizados.
+- Tests en `scripts/test-cli.sh` para `edit`; versión 3.0.0 en `Cargo.toml`, `Cargo.lock` y plugin de Claude; README y `docs/GUIA.md` actualizados.
 
 ## 2.10.0
 

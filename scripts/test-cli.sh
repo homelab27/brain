@@ -117,10 +117,6 @@ b --brain smoke edit "$MEM_ID" --summary "resumen actualizado" --content "conten
 expect_line "$MEM_ID" "edit"
 grep -q "resumen actualizado" "$PAGES/$MEM_ID.md" || fail "update sin summary"
 grep -q "extra" "$PAGES/$MEM_ID.md" || fail "update sin tag"
-# Compatibilidad: `brain update <id>` sigue editando la página
-b --brain smoke update "$MEM_ID" --title "título legado" >"$OUT" 2>/dev/null || fail "update legado"
-expect_line "$MEM_ID" "update legado"
-grep -q "título legado" "$PAGES/$MEM_ID.md" || fail "update legado sin título"
 
 echo "== Lectura"
 b --brain smoke get "$MEM_ID" --json >"$OUT" || fail "get"

@@ -336,34 +336,8 @@ fn main() {
     }
 }
 
-/// Compatibilidad: `brain update <id>` sigue editando; se redirige a `brain edit`.
-fn rewrite_legacy_update(mut args: Vec<String>) -> Vec<String> {
-    let mut skip_value = false;
-    for i in 1..args.len() {
-        if skip_value {
-            skip_value = false;
-            continue;
-        }
-        if args[i] == "--brain" || args[i] == "--home" {
-            skip_value = true;
-            continue;
-        }
-        if args[i].starts_with('-') {
-            continue;
-        }
-        if args[i] == "update" && args.get(i + 1).is_some_and(|next| !next.starts_with('-')) {
-            args[i] = "edit".into();
-            eprintln!(
-                "brain: aviso: `brain update <item>` está obsoleto; usa `brain edit <item>`."
-            );
-        }
-        break;
-    }
-    args
-}
-
 fn run() -> Result<()> {
-    let cli = Cli::parse_from(rewrite_legacy_update(std::env::args().collect()));
+    let cli = Cli::parse();
     let home = match cli.home {
         Some(home) => home,
         None => PathBuf::from(std::env::var("HOME").context("falta HOME")?).join(".brain"),
@@ -1389,9 +1363,7 @@ fn shell_has_brain_write(command: &str) -> bool {
             break;
         }
         match subcommand {
-            Some("remember" | "decision" | "discovery" | "correction" | "edit" | "update") => {
-                return true;
-            }
+            Some("remember" | "decision" | "discovery" | "correction" | "edit") => return true,
             Some("session") => {
                 let next = tokens
                     .find(|token| !token.starts_with('-'))

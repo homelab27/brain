@@ -418,7 +418,7 @@ Lista páginas y sesiones ordenadas por tipo y título. Texto: `id<TAB>kind<TAB>
 --confidence <N>                Campo confidence
 ```
 
-Actualiza `updated`, mantiene `id` y `type`, vuelve a escribir índice y log, y hace auto-commit. Imprime el id. La forma antigua `brain update <ITEM> …` sigue funcionando: se redirige a `brain edit` con aviso en stderr.
+Actualiza `updated`, mantiene `id` y `type`, vuelve a escribir índice y log, y hace auto-commit. Imprime el id.
 
 Notas de comportamiento:
 
@@ -580,7 +580,7 @@ Hace commit de los cambios (`git add -A`, sin commit vacío) con identidad `Brai
 brain update [--check] [--yes] [--repo <OWNER/NAME>] [--timeout <SEGS>] [--to <RUTA>]
 ```
 
-`brain update` actualiza el propio binario desde la última release de GitHub (si recibe un `<item>` posicional, lo redirige a `brain edit` con aviso) (`homelab27/brain`): consulta la release, compara semver con la versión instalada y, si hay novedad, detecta el target (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), descarga el asset `brain-<tag>-<target>.tar.gz|.zip`, verifica su SHA256 contra `SHA256SUMS.txt`, conserva backup del binario anterior (`brain.bak`) y instala de forma atómica (temporal en el mismo directorio + `rename`). Un checksum inválido o un fallo de red no toca el binario ni deja residuos.
+`brain update` actualiza el propio binario desde la última release de GitHub (`homelab27/brain`): consulta la release, compara semver con la versión instalada y, si hay novedad, detecta el target (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), descarga el asset `brain-<tag>-<target>.tar.gz|.zip`, verifica su SHA256 contra `SHA256SUMS.txt`, conserva backup del binario anterior (`brain.bak`) y instala de forma atómica (temporal en el mismo directorio + `rename`). Un checksum inválido o un fallo de red no toca el binario ni deja residuos.
 
 - `--check`: solo muestra versión actual vs disponible; exit 0 si estás actualizado, 10 si hay novedad. No descarga nada.
 - `--yes`: instala sin confirmación. En TTY pide confirmación `[s/N]`; sin TTY y sin `--yes` aborta.
