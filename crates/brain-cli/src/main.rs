@@ -1,4 +1,5 @@
 mod config;
+mod update;
 
 use std::collections::HashSet;
 use std::fs::File;
@@ -31,6 +32,7 @@ struct Cli {
 }
 
 #[derive(Subcommand)]
+#[allow(clippy::large_enum_variant)] // clap derive: variantes con muchos flags, sin hot path
 enum Command {
     /// Inicializa ~/.brain (configuración y directorio de cerebros)
     Init,
@@ -133,9 +135,10 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Edita una página existente
+    /// Edita una página existente; sin <item>, actualiza el binario desde GitHub
     Update {
-        item: String,
+        /// Página a editar; si se omite, el comando auto-actualiza el binario
+        item: Option<String>,
         #[arg(long)]
         title: Option<String>,
         #[arg(long)]
@@ -167,6 +170,25 @@ enum Command {
         prevents: Option<String>,
         #[arg(long)]
         confidence: Option<f64>,
+        // --- auto-update (solo sin <item>) ---
+        /// Solo comprueba la última release; no descarga ni instala (exit 10 si hay novedad)
+        #[arg(long)]
+        check: bool,
+        /// Instala sin pedir confirmación
+        #[arg(long)]
+        yes: bool,
+        /// Repositorio de releases (propietario/nombre)
+        #[arg(long)]
+        repo: Option<String>,
+        /// Segundos de timeout de red
+        #[arg(long)]
+        timeout: Option<u64>,
+        /// Ruta del binario destino (por defecto, el ejecutable en uso)
+        #[arg(long)]
+        to: Option<PathBuf>,
+        /// URL base alternativa de la API de releases (tests y mirrors)
+        #[arg(long, hide = true)]
+        base_url: Option<String>,
     },
     /// Busca con el índice FTS derivado (BM25)
     Search {
@@ -502,7 +524,7 @@ fn run() -> Result<()> {
             }
         }
         Command::Update {
-            item,
+            item: Some(item),
             title,
             summary,
             content,
@@ -518,6 +540,7 @@ fn run() -> Result<()> {
             solution,
             prevents,
             confidence,
+            ..
         } => {
             let mut repo = open_brain(&store, &config, cli_brain.as_deref())?;
             let page = repo.update_page(&item, &format!("update — {item}"), |page| {
@@ -894,6 +917,30 @@ fn run() -> Result<()> {
             }
             if report.pushed {
                 println!("push: {}", report.remote);
+            }
+        }
+        // Auto-update: brain update sin <item>.
+        #[allow(unreachable_patterns)]
+        Command::Update {
+            item: None,
+            check,
+            yes,
+            repo,
+            timeout,
+            to,
+            base_url,
+            ..
+        } => {
+            let opts = update::UpdateOptions {
+                check,
+                yes,
+                repo,
+                timeout: timeout.map(std::time::Duration::from_secs),
+                to,
+            };
+            let code = update::run_update(&opts, base_url.as_deref())?;
+            if code != 0 {
+                std::process::exit(code);
             }
         }
     }

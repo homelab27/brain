@@ -165,6 +165,52 @@ expect_line "\"id\": \"$MEM_ID\"" "links"
 b --brain smoke reindex >"$OUT" || fail "reindex"
 expect_line "páginas indexadas" "reindex"
 
+echo "== Auto-update (brain update)"
+UPD_WORK="$WORK/update"
+mkdir -p "$UPD_WORK/asset" "$UPD_WORK/bin"
+FAKE_BIN="$UPD_WORK/bin/brain"
+printf 'viejo' >"$FAKE_BIN"
+UPD_TARGET="$(python3 -c 'import platform; m={"Darwin":{"arm64":"aarch64-apple-darwin","x86_64":"x86_64-apple-darwin"},"Linux":{"x86_64":"x86_64-unknown-linux-gnu","aarch64":"aarch64-unknown-linux-gnu"}}; print(m[platform.system()][platform.machine()])')"
+UPD_ASSET="brain-v99.0.0-$UPD_TARGET.tar.gz"
+printf 'BIN' >"$UPD_WORK/asset/brain"
+tar -czf "$UPD_WORK/asset/$UPD_ASSET" -C "$UPD_WORK/asset" brain
+(cd "$UPD_WORK/asset" && shasum -a 256 "$UPD_ASSET" > SHA256SUMS.txt)
+UPD_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+python3 -I - "$UPD_PORT" "$UPD_WORK/asset" "$UPD_ASSET" <<'PY' &
+import http.server, json, os, sys
+port, asset_dir, asset_name = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+release = {"tag_name": "v99.0.0", "assets": [
+    {"name": n, "browser_download_url": "http://127.0.0.1:%d/r/%s" % (port, n)}
+    for n in sorted(os.listdir(asset_dir))]}
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/releases/latest":
+            body = json.dumps(release).encode()
+        else:
+            body = open(os.path.join(asset_dir, os.path.basename(self.path)), "rb").read()
+        self.send_response(200); self.end_headers(); self.wfile.write(body)
+    def log_message(self, *a): pass
+http.server.HTTPServer(("127.0.0.1", port), H).serve_forever()
+PY
+UPD_SRV_PID=$!
+for _ in $(seq 1 50); do curl -sf "http://127.0.0.1:$UPD_PORT/releases/latest" >/dev/null && break; sleep 0.1; done
+
+set +e
+b --brain smoke update --check --base-url "http://127.0.0.1:$UPD_PORT" >"$OUT" 2>&1
+UPD_CHECK_EXIT=$?
+set -e
+[[ $UPD_CHECK_EXIT -eq 10 ]] || fail "update --check exit $UPD_CHECK_EXIT (esperaba 10)"
+expect_line "Actualización disponible" "update --check"
+[[ "$(cat "$FAKE_BIN")" == "viejo" ]] || fail "update --check modificó el binario"
+
+b --brain smoke update --yes --base-url "http://127.0.0.1:$UPD_PORT" --to "$FAKE_BIN" >"$OUT" || fail "update --yes"
+expect_line "Instalada 99.0.0" "update --yes"
+[[ "$(cat "$FAKE_BIN")" == "BIN" ]] || fail "update --yes no instaló el nuevo binario"
+[[ "$(cat "$UPD_WORK/bin/brain.bak")" == "viejo" ]] || fail "update --yes sin backup"
+kill "$UPD_SRV_PID" 2>/dev/null || true
+wait "$UPD_SRV_PID" 2>/dev/null || true
+UPD_SRV_PID=""
+
 echo "== Sesiones y hooks"
 SESSION_ID="$(b --brain smoke session start "objetivo smoke")" || fail "session start"
 [[ -n "$SESSION_ID" ]] || fail "session start sin id"

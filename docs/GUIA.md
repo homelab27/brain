@@ -73,6 +73,13 @@ install -m 755 brain ~/.local/bin/brain
 brain --version                  # brain 2.9.0
 ```
 
+Con el CLI ya instalado, la forma preferida es el auto-update (ver 4.23):
+
+```bash
+brain update --check   # ¿hay novedad? (exit 10 si sí)
+brain update --yes     # descarga, verifica SHA256 e instala con backup
+```
+
 Cambia el patrón según plataforma: `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` (`.tar.gz`) o `x86_64-pc-windows-msvc` (`.zip`, `brain.exe`).
 
 Desde el código:
@@ -567,7 +574,21 @@ Sincroniza el cerebro con un remote git del usuario; sin telemetría. `--remote`
 
 Hace commit de los cambios (`git add -A`, sin commit vacío) con identidad `Brain <brain@local>` y mensaje `--message` o `chore(sync): sincroniza cerebro`. Dirección: sin flags hace commit y push; `--push` hace push; `--pull` hace pull; con ambos, pull y luego push. Si el pull falla, ejecuta `git merge --abort`, deja el árbol limpio y devuelve el error con `git status` y el detalle de git; nunca resuelve conflictos a ciegas. `.brain/index.sqlite` queda fuera del repo por `.gitignore`.
 
-### 4.23 `brain help` y `brain --version`
+### 4.23 `brain update` (auto-update)
+
+```text
+brain update [--check] [--yes] [--repo <OWNER/NAME>] [--timeout <SEGS>] [--to <RUTA>]
+```
+
+Sin `<item>`, `brain update` actualiza el propio binario desde la última release de GitHub (`homelab27/brain`): consulta la release, compara semver con la versión instalada y, si hay novedad, detecta el target (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), descarga el asset `brain-<tag>-<target>.tar.gz|.zip`, verifica su SHA256 contra `SHA256SUMS.txt`, conserva backup del binario anterior (`brain.bak`) y instala de forma atómica (temporal en el mismo directorio + `rename`). Un checksum inválido o un fallo de red no toca el binario ni deja residuos.
+
+- `--check`: solo muestra versión actual vs disponible; exit 0 si estás actualizado, 10 si hay novedad. No descarga nada.
+- `--yes`: instala sin confirmación. En TTY pide confirmación `[s/N]`; sin TTY y sin `--yes` aborta.
+- `--to <ruta>`: destino distinto del ejecutable en uso (por defecto `std::env::current_exe()`).
+- `--repo <owner/name>`: otro repositorio de releases. `--timeout <segs>`: timeout de red (30 s por defecto).
+- No instala si la versión disponible es igual o menor (semver, sin prereleases).
+
+### 4.24 `brain help` y `brain --version`
 
 `brain help [COMANDO]` o `brain <COMANDO> --help` muestran la ayuda; `brain --version` la versión. La web (`/ayuda`) sirve esta misma guía y la ayuda de cada comando.
 
@@ -1758,7 +1779,7 @@ Genera en `dist/` (ignorado por git):
 
 Después: `git push origin main`, crea el tag anotado `vX.Y.Z`, lo sube y publica la release con `gh release create --generate-notes` (o `gh release upload --clobber` si ya existe). Avisa si el workflow `Release` está activo para evitar builds duplicados.
 
-Después de mergear y compilar, **instala el binario** en `~/.local/bin/brain` conservando backup de la versión anterior:
+Después de mergear y compilar, **instala el binario** en `~/.local/bin/brain` conservando backup de la versión anterior (o usa `brain update --yes --to ~/.local/bin/brain`, que ya lo hace):
 
 ```bash
 cp -p ~/.local/bin/brain ~/.local/bin/brain.bak-<versión-anterior>

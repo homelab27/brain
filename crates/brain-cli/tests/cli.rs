@@ -1103,3 +1103,242 @@ fn sync_con_remote_git() {
     let content = std::fs::read_to_string(repo_b.join("wiki/pages/compartida.md")).unwrap();
     assert!(content.contains("version B"), "{content}");
 }
+
+// --- brain update (auto-update, issue #75) ---
+
+/// Servidor HTTP local que emula la API de GitHub Releases y los assets.
+struct ReleaseServer {
+    addr: std::net::SocketAddr,
+    _child: std::process::Child,
+}
+
+impl Drop for ReleaseServer {
+    fn drop(&mut self) {
+        let _ = self._child.kill();
+    }
+}
+
+impl ReleaseServer {
+    fn start(tag: &str, asset_name: &str, asset: Vec<u8>, good_checksum: bool) -> Self {
+        use std::io::Write as _;
+        // Reserva el puerto y lo libera para que lo bindee el hijo.
+        let addr = {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+            listener.local_addr().expect("addr")
+        };
+        let script = r#"
+import hashlib, http.server, json, os, sys
+tag, asset_name, asset_path, good = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == '1'
+port = int(sys.argv[5])
+asset = open(asset_path, 'rb').read()
+digest = hashlib.sha256(asset).hexdigest()
+if not good: digest = '0' * len(digest)
+sums = digest + "  " + asset_name + "\n"
+release = {"tag_name": tag, "assets": [{"name": asset_name,
+    "browser_download_url": "http://127.0.0.1:%d/x/y/releases/download/%s/%s" % (port, tag, asset_name)}]}
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b''
+        if self.path == '/releases/latest':
+            body = json.dumps(release).encode()
+        elif self.path.endswith('/SHA256SUMS.txt'):
+            body = sums.encode()
+        else:
+            body = asset
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *a): pass
+http.server.HTTPServer(('127.0.0.1', port), H).serve_forever()
+"#
+        .to_string();
+        let mut asset_file = tempfile::NamedTempFile::new().unwrap();
+        asset_file.write_all(&asset).unwrap();
+        let mut script_file = tempfile::NamedTempFile::with_suffix(".py").unwrap();
+        script_file.write_all(script.as_bytes()).unwrap();
+        let child = Command::new("python3")
+            .arg("-I")
+            .arg(script_file.path())
+            .arg(tag)
+            .arg(asset_name)
+            .arg(asset_file.path())
+            .arg(if good_checksum { "1" } else { "0" })
+            .arg(addr.port().to_string())
+            .spawn()
+            .expect("servidor de releases");
+        // Espera activa hasta que el servidor del hijo acepte conexiones.
+        for _ in 0..200 {
+            if std::net::TcpStream::connect(addr).is_ok() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        Self {
+            addr,
+            _child: child,
+        }
+    }
+}
+
+fn build_release_asset() -> Vec<u8> {
+    // tar.gz con un binario brain de 3 bytes.
+    let dir = tempdir().unwrap();
+    let bin = dir.path().join("brain");
+    std::fs::write(&bin, b"BIN").unwrap();
+    let dist = dir.path().join("dist");
+    std::fs::create_dir(&dist).unwrap();
+    let tarball = dist.join("asset.tar.gz");
+    let status = Command::new("tar")
+        .arg("-czf")
+        .arg(&tarball)
+        .arg("-C")
+        .arg(dir.path())
+        .arg("brain")
+        .status()
+        .expect("tar");
+    assert!(status.success());
+    std::fs::read(&tarball).unwrap()
+}
+
+/// Triple de plataforma equivalente a detect_target() del CLI.
+fn test_target() -> &'static str {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("macos", "aarch64") => "aarch64-apple-darwin",
+        ("macos", "x86_64") => "x86_64-apple-darwin",
+        ("linux", "x86_64") => "x86_64-unknown-linux-gnu",
+        ("windows", "x86_64") => "x86_64-pc-windows-msvc",
+        _ => unreachable!("plataforma de CI no contemplada"),
+    }
+}
+
+#[test]
+fn update_check_reporta_nueva_version_sin_instalar() {
+    let target_dir = tempdir().unwrap();
+    let fake_bin = target_dir.path().join("brain");
+    std::fs::write(&fake_bin, b"viejo").unwrap();
+    let server = ReleaseServer::start(
+        "v99.0.0",
+        &format!("brain-v99.0.0-{}.tar.gz", test_target()),
+        build_release_asset(),
+        true,
+    );
+    let home = tempdir().unwrap();
+    let base = format!("http://{}", server.addr);
+    let out = brain(
+        home.path(),
+        &[
+            "update",
+            "--check",
+            "--base-url",
+            &base,
+            "--to",
+            fake_bin.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(10),
+        "stdout: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    assert_eq!(std::fs::read(&fake_bin).unwrap(), b"viejo");
+}
+
+#[test]
+fn update_check_actualizado_exit_0() {
+    let server = ReleaseServer::start(
+        "v0.0.1",
+        "brain-v0.0.1-x.tar.gz",
+        build_release_asset(),
+        true,
+    );
+    let home = tempdir().unwrap();
+    let base = format!("http://{}", server.addr);
+    let out = brain(home.path(), &["update", "--check", "--base-url", &base]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stdout: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+}
+
+#[test]
+fn update_yes_instala_con_backup_y_checksum() {
+    let target_dir = tempdir().unwrap();
+    let fake_bin = target_dir.path().join("brain");
+    std::fs::write(&fake_bin, b"viejo").unwrap();
+    let server = ReleaseServer::start(
+        "v99.0.0",
+        &format!("brain-v99.0.0-{}.tar.gz", test_target()),
+        build_release_asset(),
+        true,
+    );
+    let home = tempdir().unwrap();
+    let base = format!("http://{}", server.addr);
+    let out = brain(
+        home.path(),
+        &[
+            "update",
+            "--yes",
+            "--base-url",
+            &base,
+            "--to",
+            fake_bin.to_str().unwrap(),
+        ],
+    );
+    assert_ok(&out);
+    assert_eq!(std::fs::read(&fake_bin).unwrap(), b"BIN");
+    assert_eq!(
+        std::fs::read(target_dir.path().join("brain.bak")).unwrap(),
+        b"viejo"
+    );
+}
+
+#[test]
+fn update_checksum_invalido_no_toca_binario() {
+    let target_dir = tempdir().unwrap();
+    let fake_bin = target_dir.path().join("brain");
+    std::fs::write(&fake_bin, b"viejo").unwrap();
+    let server = ReleaseServer::start(
+        "v99.0.0",
+        &format!("brain-v99.0.0-{}.tar.gz", test_target()),
+        build_release_asset(),
+        false,
+    );
+    let home = tempdir().unwrap();
+    let base = format!("http://{}", server.addr);
+    let out = brain(
+        home.path(),
+        &[
+            "update",
+            "--yes",
+            "--base-url",
+            &base,
+            "--to",
+            fake_bin.to_str().unwrap(),
+        ],
+    );
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("checksum inválido"), "{stderr}");
+    assert_eq!(std::fs::read(&fake_bin).unwrap(), b"viejo");
+    assert!(!target_dir.path().join("brain.bak").exists());
+}
+
+#[test]
+fn update_sin_yes_en_no_tty_no_instala() {
+    let server = ReleaseServer::start(
+        "v99.0.0",
+        &format!("brain-v99.0.0-{}.tar.gz", test_target()),
+        build_release_asset(),
+        true,
+    );
+    let home = tempdir().unwrap();
+    let base = format!("http://{}", server.addr);
+    // .output() no da TTY en stdin.
+    let out = brain(home.path(), &["update", "--base-url", &base]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("--yes"), "{stderr}");
+}
