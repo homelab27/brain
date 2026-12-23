@@ -2,6 +2,13 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git.
 
+## 2.8.0
+
+- `brain doctor --fix` (issue #71): ejecuta reparaciones seguras e idempotentes (reconstruye `.brain/index.sqlite` si está desactualizado, añade entradas de páginas huérfanas a `wiki/index.md` y elimina entradas de índice duplicadas conservando la primera), registra cada reparación en `wiki/log.md` con tipo `doctor`, re-ejecuta las comprobaciones y sale con código 1 si quedan hallazgos. No borra páginas ni arregla enlaces rotos, relaciones rotas, adjuntos o frontmatter inválido: solo los reporta. Con `--json` devuelve `{"actions": [...], "findings": [...]}`.
+- `BrainRepo::rebuild_index` público para forzar la reconstrucción del índice FTS.
+- `scripts/test-cli.sh` cubre `doctor --fix`; tests de huérfanas, índice duplicado, idempotencia y `rebuild_index`.
+- Versión 2.8.0 en `Cargo.toml`, `Cargo.lock`, plugin de Claude y plugin DSH; README y `docs/GUIA.md` actualizados.
+
 ## 2.7.0
 
 - `brain import <PATH>` (issue #68): importa recursivamente ficheros `.md` externos como páginas con parser de frontmatter tolerante (`title`, `tags`, `status`, `type`/`kind`, `summary`, `id`; ignora claves desconocidas; sin frontmatter usa el nombre del fichero y tipo `memory`). Opciones `--kind`, `--into <dir>` (cerebro existente o nuevo) y `--dry-run`; colisiones de id se renombran con `-2`, `-3`, … y se reportan sin sobrescribir.

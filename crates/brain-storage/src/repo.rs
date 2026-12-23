@@ -77,6 +77,13 @@ pub struct DoctorFinding {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct FixAction {
+    pub action: String,
+    pub path: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct PageSummary {
     pub id: String,
     pub slug: String,
@@ -1217,14 +1224,97 @@ impl BrainRepo {
         Ok(findings)
     }
 
+    /// Reparaciones seguras e idempotentes de lo que detecta `doctor`.
+    pub fn doctor_fix(&self) -> Result<Vec<FixAction>, BrainError> {
+        let mut actions = Vec::new();
+        if self.sync_index(false)? {
+            let action = FixAction {
+                action: "índice reconstruido".into(),
+                path: self.index_db_path().display().to_string(),
+                detail: ".brain/index.sqlite".into(),
+            };
+            self.log_append("doctor", "índice reconstruido")?;
+            actions.push(action);
+        }
+
+        let index_path = self.index_path();
+        let index_text = fs::read_to_string(&index_path).unwrap_or_default();
+        let mut seen = BTreeSet::new();
+        let mut kept = Vec::new();
+        let mut duplicates = Vec::new();
+        for line in index_text.lines() {
+            let targets = extract_index_targets(line);
+            let mut duplicate = None;
+            for target in &targets {
+                if !seen.insert(target.clone()) {
+                    duplicate = Some(target.clone());
+                    break;
+                }
+            }
+            match duplicate {
+                Some(target) => duplicates.push(target),
+                None => kept.push(line.to_string()),
+            }
+        }
+        if !duplicates.is_empty() {
+            fs::write(&index_path, format!("{}\n", kept.join("\n")))?;
+            for target in duplicates {
+                let action = FixAction {
+                    action: "entrada duplicada eliminada".into(),
+                    path: index_path.display().to_string(),
+                    detail: target.clone(),
+                };
+                self.log_append(
+                    "doctor",
+                    &format!("entrada duplicada eliminada de index.md: {target}"),
+                )?;
+                actions.push(action);
+            }
+        }
+
+        let index_text = fs::read_to_string(&index_path).unwrap_or_default();
+        let mut referenced: BTreeSet<String> =
+            extract_index_targets(&index_text).into_iter().collect();
+        let (pages, _) = self.scan_pages();
+        for page in &pages {
+            let rel = if page.kind == "session" {
+                format!("sessions/{}.md", page.id)
+            } else {
+                format!("pages/{}.md", page.id)
+            };
+            if referenced.insert(rel.clone()) {
+                self.update_index(page)?;
+                let action = FixAction {
+                    action: "entrada añadida a index.md".into(),
+                    path: index_path.display().to_string(),
+                    detail: rel.clone(),
+                };
+                self.log_append("doctor", &format!("entrada añadida a index.md: {rel}"))?;
+                actions.push(action);
+            }
+        }
+        Ok(actions)
+    }
+
     fn index_db_path(&self) -> PathBuf {
         self.root.join(".brain").join("index.sqlite")
     }
 
+    /// Fuerza la reconstrucción completa del índice FTS.
+    pub fn rebuild_index(&self) -> Result<(), BrainError> {
+        self.sync_index(true).map(|_| ())
+    }
+
     fn ensure_index(&self) -> Result<(), BrainError> {
+        self.sync_index(false).map(|_| ())
+    }
+
+    /// Sincroniza el índice FTS; devuelve `true` si lo reconstruyó.
+    fn sync_index(&self, force: bool) -> Result<bool, BrainError> {
         let db_path = self.index_db_path();
         let existed = db_path.exists();
         let (pages, _) = self.scan_pages();
+        fs::create_dir_all(self.root.join(".brain"))?;
         let conn = Connection::open(&db_path).map_err(db_err)?;
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);",
@@ -1237,13 +1327,14 @@ impl BrainRepo {
             .ok()
             .and_then(|value| value.parse().ok())
             .unwrap_or(usize::MAX);
-        let stale = if !existed {
-            true
-        } else {
-            indexed_count != pages.len() || index_is_older(&db_path, self)
-        };
+        let stale = force
+            || if !existed {
+                true
+            } else {
+                indexed_count != pages.len() || index_is_older(&db_path, self)
+            };
         if !stale {
-            return Ok(());
+            return Ok(false);
         }
         let tx = conn.unchecked_transaction().map_err(db_err)?;
         tx.execute_batch(
@@ -1291,7 +1382,7 @@ impl BrainRepo {
         )
         .map_err(db_err)?;
         tx.commit().map_err(db_err)?;
-        Ok(())
+        Ok(true)
     }
 
     pub fn search(
@@ -2124,6 +2215,78 @@ mod tests {
         let findings = repo.doctor().unwrap();
         assert!(findings.iter().any(|f| f.message.contains("huérfana")));
         assert!(findings.iter().any(|f| f.message.contains("enlace roto")));
+    }
+
+    #[test]
+    fn doctor_fix_repairs_index_idempotently() {
+        let (_dir, mut repo) = setup();
+        repo.create_page(
+            Page::new("wiki", "Con índice", "texto", vec![]),
+            "ingest",
+            "a",
+        )
+        .unwrap();
+        fs::write(
+            repo.pages_dir().join("suelta.md"),
+            "---\nid: suelta\ntitle: Suelta\ntype: wiki\n---\n\n[[no-existe]]\n",
+        )
+        .unwrap();
+        let index_path = repo.index_path();
+        let index = fs::read_to_string(&index_path).unwrap();
+        let entry = index
+            .lines()
+            .find(|line| line.contains("](pages/"))
+            .unwrap()
+            .to_string();
+        fs::write(&index_path, format!("{index}{entry}\n")).unwrap();
+
+        let actions = repo.doctor_fix().unwrap();
+        assert!(
+            actions
+                .iter()
+                .any(|a| a.action.contains("duplicada") && a.detail.contains(".md"))
+        );
+        assert!(
+            actions
+                .iter()
+                .any(|a| a.action.contains("añadida") && a.detail.contains("suelta.md"))
+        );
+        let findings = repo.doctor().unwrap();
+        assert!(
+            !findings
+                .iter()
+                .any(|f| f.message.contains("huérfana") || f.message.contains("duplicada"))
+        );
+        assert!(findings.iter().any(|f| f.message.contains("enlace roto")));
+        let log = fs::read_to_string(repo.log_path()).unwrap();
+        assert!(log.matches("] doctor — ").count() >= 2);
+
+        let actions = repo.doctor_fix().unwrap();
+        assert!(actions.is_empty(), "{actions:?}");
+        assert_eq!(fs::read_to_string(repo.log_path()).unwrap(), log);
+    }
+
+    #[test]
+    fn rebuild_index_forces_reconstruction() {
+        let (_dir, mut repo) = setup();
+        repo.create_page(
+            Page::new("wiki", "Con índice", "texto único", vec![]),
+            "ingest",
+            "a",
+        )
+        .unwrap();
+        repo.rebuild_index().unwrap();
+        let db = repo.root.join(".brain/index.sqlite");
+        let conn = Connection::open(&db).unwrap();
+        conn.execute("DELETE FROM pages_fts", []).unwrap();
+        drop(conn);
+        let options = SearchOptions {
+            limit: 10,
+            ..SearchOptions::default()
+        };
+        assert!(repo.search("texto", &options).unwrap().is_empty());
+        repo.rebuild_index().unwrap();
+        assert_eq!(repo.search("texto", &options).unwrap().len(), 1);
     }
 
     #[test]

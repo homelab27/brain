@@ -572,6 +572,48 @@ fn doctor_detecta_problemas_de_pagina_adjuntos_y_almacen() {
 }
 
 #[test]
+fn doctor_fix_repara_indice_y_reporta_lo_pendiente() {
+    let (_dir, home) = setup();
+    let page = home.join("brains/homelab/wiki/pages/suelta.md");
+    std::fs::write(
+        &page,
+        "---\nid: suelta\ntitle: Suelta\ntype: wiki\n---\n\n[[no-existe]]\n",
+    )
+    .unwrap();
+
+    let doctor = brain(&home, &["--brain", "homelab", "doctor", "--fix", "--json"]);
+    assert!(!doctor.status.success());
+    let payload: Value = serde_json::from_slice(&doctor.stdout).unwrap();
+    let actions = payload["actions"].as_array().unwrap();
+    assert!(
+        actions
+            .iter()
+            .any(|action| action["detail"].as_str().unwrap().contains("suelta.md")),
+        "{payload}"
+    );
+    let findings = payload["findings"].as_array().unwrap();
+    assert!(
+        findings
+            .iter()
+            .any(|f| f["message"].as_str().unwrap().contains("enlace roto")),
+        "{payload}"
+    );
+
+    let again = brain(&home, &["--brain", "homelab", "doctor", "--fix", "--json"]);
+    assert!(!again.status.success());
+    let payload: Value = serde_json::from_slice(&again.stdout).unwrap();
+    assert_eq!(payload["actions"].as_array().unwrap().len(), 0, "{payload}");
+    assert!(
+        payload["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|f| !f["message"].as_str().unwrap().contains("huérfana")),
+        "{payload}"
+    );
+}
+
+#[test]
 fn listado_y_archivado() {
     let (_dir, home) = setup();
     let list = brain(&home, &["list", "--json"]);

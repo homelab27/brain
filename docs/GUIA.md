@@ -1,6 +1,6 @@
 # Brain — Guía completa
 
-**Versión 2.7.0 · Documento canónico**
+**Versión 2.8.0 · Documento canónico**
 
 Esta es la única guía operativa de Brain: qué es, cómo se instala, cómo funciona por dentro, cada comando del CLI, la API MCP, la web local, los hooks de sesión, los plugins para Claude y DeepSeek Harness, cómo conectar cada agente, cómo migrar desde Brain 1.x y cómo mantenerlo. El [`CHANGELOG.md`](../CHANGELOG.md) guarda el historial de versiones; los planes de trabajo están en `docs/superpowers/`.
 
@@ -65,12 +65,12 @@ Desde una release de GitHub (`https://github.com/homelab27/brain/releases`):
 
 ```bash
 mkdir -p ~/.local/bin
-gh release download v2.7.0 --repo homelab27/brain \
-  --pattern 'brain-v2.7.0-aarch64-apple-darwin.tar.gz' --pattern SHA256SUMS.txt
+gh release download v2.8.0 --repo homelab27/brain \
+  --pattern 'brain-v2.8.0-aarch64-apple-darwin.tar.gz' --pattern SHA256SUMS.txt
 grep aarch64-apple-darwin SHA256SUMS.txt | shasum -a 256 -c -   # Linux: sha256sum -c -
-tar -xzf brain-v2.7.0-aarch64-apple-darwin.tar.gz
+tar -xzf brain-v2.8.0-aarch64-apple-darwin.tar.gz
 install -m 755 brain ~/.local/bin/brain
-brain --version                  # brain 2.7.0
+brain --version                  # brain 2.8.0
 ```
 
 Cambia el patrón según plataforma: `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` (`.tar.gz`) o `x86_64-pc-windows-msvc` (`.zip`, `brain.exe`).
@@ -448,10 +448,10 @@ Imprime contexto acotado para una sesión: cabecera `# Brain: <nombre> (<slug>)`
 ### 4.12 `brain doctor`
 
 ```text
-brain doctor [--json]
+brain doctor [--json] [--fix]
 ```
 
-Comprueba salud del cerebro y del almacén. Sin hallazgos imprime `OK: sin hallazgos` y sale con 0; con hallazgos imprime `severidad: ruta: mensaje` y sale con **1**. `--json` devuelve la lista `[{severity, path, message}]`. Comprobaciones en la sección 6.
+Comprueba salud del cerebro y del almacén. Sin hallazgos imprime `OK: sin hallazgos` y sale con 0; con hallazgos imprime `severidad: ruta: mensaje` y sale con **1**. `--json` devuelve la lista `[{severity, path, message}]`. Con `--fix` aplica antes las reparaciones seguras e idempotentes; entonces `--json` devuelve `{"actions": [...], "findings": [...]}`. Comprobaciones en la sección 6.
 
 ### 4.13 `brain history <ITEM>`
 
@@ -594,7 +594,7 @@ En MCP, `brain_context` acepta `task`, `brain` y `budget_tokens` (3000 por defec
 
 ## 6. Salud: `doctor`
 
-`brain doctor [--json]` ejecuta comprobaciones mecánicas sobre el cerebro y el almacén. Sale con código **1** si hay cualquier hallazgo (`error` o `warning`); `OK: sin hallazgos` si está limpio.
+`brain doctor [--json] [--fix]` ejecuta comprobaciones mecánicas sobre el cerebro y el almacén. Sale con código **1** si hay cualquier hallazgo (`error` o `warning`); `OK: sin hallazgos` si está limpio. Con `--fix`, primero repara lo seguro e idempotente: reconstruye `.brain/index.sqlite` si está desactualizado, añade entradas de páginas huérfanas a `wiki/index.md` y elimina entradas de índice duplicadas (conserva la primera). Cada reparación se registra en `wiki/log.md` con tipo `doctor`; después repite las comprobaciones y sale con 1 si quedan hallazgos. No borra páginas ni resuelve enlaces rotos, relaciones rotas, adjuntos o frontmatter inválido: esos los reporta para revisión humana.
 
 ### 6.1 Comprobaciones del cerebro
 
@@ -617,9 +617,12 @@ En MCP, `brain_context` acepta `task`, `brain` y `budget_tokens` (3000 por defec
 brain --brain homelab-27 doctor
 brain --brain homelab-27 doctor --json
 # JSON: [{"severity":"warning","path":"…","message":"…"}]
+brain --brain homelab-27 doctor --fix
+brain --brain homelab-27 doctor --fix --json
+# JSON: {"actions":[...],"findings":[...]}
 ```
 
-Corrige los hallazgos editando los ficheros markdown; el doctor no repara nada por su cuenta. Las contradicciones o conceptos que faltan los revisa el agente según el `AGENTS.md` del cerebro.
+Repara los hallazgos seguros con `doctor --fix` o edítalos a mano (el doctor no toca enlaces rotos, adjuntos ni frontmatter). Las contradicciones o conceptos que faltan los revisa el agente según el `AGENTS.md` del cerebro.
 
 ## 7. Sesiones y protocolo de trabajo
 
@@ -669,7 +672,7 @@ Todas las tools aceptan `brain` opcional (salvo que el servidor esté en `--no-d
 | `brain_discovery` | `title` (req), `evidence?`, `confidence?` (0.5), `tags?` | Página creada |
 | `brain_correction` | `title` (req), `context?`, `solution?`, `prevents?`, `tags?` | Página creada |
 | `brain_update` | `item` (req); `title?`, `summary?`, `content?`, `status?`, `add_tags?`, `remove_tags?`, `rationale?`, `alternatives?`, `consequences?`, `context?`, `solution?`, `prevents?`, `confidence?` | Página actualizada |
-| `brain_doctor` | — | Lista de hallazgos `{severity, path, message}` |
+| `brain_doctor` | — | Lista de hallazgos `{severity, path, message}` (sin `--fix`; para reparar usa el CLI) |
 | `brain_session_start` | `goal` (req) | `{id, title, status}` |
 | `brain_session_summary` | `session?`, `done?`, `discovered?`, `decided?`, `pending?` (listas), `notes?`, `close?` | Página actualizada |
 
@@ -909,7 +912,7 @@ done
 
 Bundle Cordis host-only (sin build; JS) para **DSH 0.3.0-rc.4**. Porta al harness lo que el plugin de Claude hace con `SessionStart`/`Stop`, sin usar transcripts.
 
-- `package.json`: `name: dsh-brain-local`, versión 2.7.0, `engines.dsh: ^0.3.0-rc.4`, `dsh.bundle.patch: ./cordis.patch.yml`.
+- `package.json`: `name: dsh-brain-local`, versión 2.8.0, `engines.dsh: ^0.3.0-rc.4`, `dsh.bundle.patch: ./cordis.patch.yml`.
 - `cordis.patch.yml`: inserta la fila `brain-local` con `name: dsh-brain-local`.
 - `index.js`: `apply(ctx, config)` sobre los eventos; `lib.js`: utilidades puras; `tests/plugin.test.mjs`: 13 tests con `node --test`.
 - `locale/es.json`, `locale/en.json` + `icon.png` + `docs/DETAIL.md`: metadatos de la ficha de Plugin Manager.
@@ -1773,7 +1776,7 @@ Workflows de GitHub Actions:
 | `frontmatter sin cierre '---'` / `frontmatter inválido: …` | Corrige el bloque YAML de la página que indique `doctor`. |
 | `tipo de página inválido: '<x>'; usa uno de …` | `type` fuera de la lista de tipos admitidos. |
 | `estado inválido: '<x>'` | `--status` debe ser `active`, `superseded` o `archived`. |
-| `brain doctor` devuelve hallazgos y código 1 | No es un fallo del doctor: corrige cada hallazgo (huérfanas, enlaces, fechas, adjuntos, log, `default_brain`). |
+| `brain doctor` devuelve hallazgos y código 1 | No es un fallo del doctor: prueba `doctor --fix` para índice, huérfanas y duplicados; el resto (enlaces, fechas, adjuntos, log, `default_brain`, frontmatter) se corrige a mano. |
 | La búsqueda no encuentra algo reciente | El índice se reconstruye si algún `.md` es más nuevo; si dudas, borra `.brain/index.sqlite` y repite. Revisa los filtros de `--kind`/`--status`/`--tag` (todos los tags deben coincidir). |
 | `hook start` no imprime nada | El cerebro no existe o falló la lectura; mira stderr (`brain hook: …`). El hook sale 0 a propósito. |
 | `hook stop` siempre devuelve `{}` | Revisa que el harness pase `transcript_path` (no vacío) y que el transcript sea de un formato reconocido (Claude/Codex/Copilot); `stop_hook_active: true` fuerza `{}`. |
@@ -1814,7 +1817,7 @@ brain --brain <slug> update <id> [--title …] [--content …] [--status …] [-
 # Consulta
 brain --brain <slug> search "consulta" [--kind …] [--status …] [--tag …] [--limit N] [--json]
 brain --brain <slug> context ["tarea"] [--budget 3000]
-brain --brain <slug> doctor [--json]
+brain --brain <slug> doctor [--json] [--fix]
 brain --brain <slug> history <id> [--limit N] [--diff REV] [--json]
 brain --brain <slug> links <id> [--json]
 
