@@ -15,8 +15,13 @@ This file provides guidance to the AI agent when working with code in this repos
 
 ## Versionado y releases
 
-- Cada cambio sube la versión semver en `Cargo.toml` y `Cargo.lock`: MINOR para funcionalidad, PATCH para correcciones, MAJOR para rupturas.
-- Publicar es crear y subir un tag `vX.Y.Z`; el workflow Release compila el CLI para arm64/x64. No reutilices una versión ya publicada.
+- La versión se sube **solo al cortar una release**, no en cada PR ni commit. Entre releases `Cargo.toml` puede ir por detrás de la última versión publicada; `CHANGELOG.md` acumula los cambios bajo `## Unreleased`.
+- Al publicar, decidir el bump:
+  - `MAJOR`: rupturas de contrato persistente (formato de páginas/frontmatter, datos, API/web/MCP, protocolo de hooks).
+  - `MINOR`: funcionalidad nueva y cambios incompatibles de CLI/flags; estos últimos se documentan como `BREAKING CHANGE` en el CHANGELOG.
+  - `PATCH`: correcciones sin cambio de comportamiento.
+- Publicar es crear y subir un tag `vX.Y.Z`; el workflow Release compila el CLI para arm64/x64. No reutilices una versión ya publicada ni bajes la versión (el auto-update compara numéricamente).
+- Mantener sincronizados `Cargo.toml`, `Cargo.lock` y `plugins/brain/.claude-plugin/plugin.json` al publicar.
 
 ## Gotchas
 
@@ -54,10 +59,9 @@ Utiliza Semantic Versioning (SemVer) y Conventional Commits como estándares obl
 - Identifica los cambios incompatibles mediante BREAKING CHANGE.
 - Mantén actualizado el archivo CHANGELOG.md.
 - Utiliza etiquetas Git (v1.0.0) para identificar las versiones publicadas.
-- Incrementa la versión según la naturaleza de los cambios.MINOR para funcionalidad, PATCH para correcciones, MAJOR para rupturas.
+- La versión semver se decide y sube solo al generar release (ver «Versionado y releases»).
 - Mantén los commits atómicos, descriptivos y trazables.
 - Garantiza la coherencia entre las versiones del código, los archivos de configuración y las compilaciones.
-- Cualquier cambio final antes de generar release debe subir la version dependiendo del tipo de cambio realizado.
 
 ## GitHub Issue Management
 
