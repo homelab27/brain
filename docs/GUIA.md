@@ -215,13 +215,13 @@ Tipos y qué guarda cada uno con los comandos:
 | `decision` | `brain decision "title"` | Cuerpo = `--rationale` (alias `--context`). `--alternative` (repetible) → `alternatives`; `--consequences`; `--tag`. |
 | `discovery` | `brain discovery "title"` | Cuerpo = `--evidence`. `confidence` (0–1, por defecto 0.5); `--tag`. |
 | `correction` | `brain correction "title"` | Cuerpo = `--solution`. `context` y `prevents` si se pasan; `--tag`. |
-| `wiki`, `incidencia`, `doc`, `session` | edición manual o `brain update` | Páginas generales, incidencias, documentación y sesiones (`session start`). |
+| `wiki`, `incidencia`, `doc`, `session` | edición manual o `brain edit` | Páginas generales, incidencias, documentación y sesiones (`session start`). |
 
 Los ids de página se generan slugificando el título; si el id ya existe se añade `-2`, `-3`…
 
 ### 3.4 Relaciones y enlaces
 
-- **Frontmatter**: `related: [{type: <tipo>, target: <id>}]` o forma corta `related: [<id>]` (tipo `related_to`). Con el CLI: `brain update <id> --relate "tipo:target"` o `--relate target`.
+- **Frontmatter**: `related: [{type: <tipo>, target: <id>}]` o forma corta `related: [<id>]` (tipo `related_to`). Con el CLI: `brain edit <id> --relate "tipo:target"` o `--relate target`.
 - **Enlaces wiki en el cuerpo**: `[[id]]` (también `[[id|texto]]`; Brain extrae el objetivo antes de `|`).
 - **Backlinks**: `brain links <id>` lista las páginas que llegan a `<id>` por `related` o `[[...]]`, sin duplicados ni autolinks.
 
@@ -398,7 +398,7 @@ brain items [OPTIONS]
 
 Lista páginas y sesiones ordenadas por tipo y título. Texto: `id<TAB>kind<TAB>status<TAB>title`.
 
-#### `brain update <ITEM>`
+#### `brain edit <ITEM>`
 
 ```text
 --title <TITLE>                 Nuevo título
@@ -580,7 +580,7 @@ Hace commit de los cambios (`git add -A`, sin commit vacío) con identidad `Brai
 brain update [--check] [--yes] [--repo <OWNER/NAME>] [--timeout <SEGS>] [--to <RUTA>]
 ```
 
-Sin `<item>`, `brain update` actualiza el propio binario desde la última release de GitHub (`homelab27/brain`): consulta la release, compara semver con la versión instalada y, si hay novedad, detecta el target (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), descarga el asset `brain-<tag>-<target>.tar.gz|.zip`, verifica su SHA256 contra `SHA256SUMS.txt`, conserva backup del binario anterior (`brain.bak`) y instala de forma atómica (temporal en el mismo directorio + `rename`). Un checksum inválido o un fallo de red no toca el binario ni deja residuos.
+`brain update` actualiza el propio binario desde la última release de GitHub (`homelab27/brain`): consulta la release, compara semver con la versión instalada y, si hay novedad, detecta el target (`aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`), descarga el asset `brain-<tag>-<target>.tar.gz|.zip`, verifica su SHA256 contra `SHA256SUMS.txt`, conserva backup del binario anterior (`brain.bak`) y instala de forma atómica (temporal en el mismo directorio + `rename`). Un checksum inválido o un fallo de red no toca el binario ni deja residuos.
 
 - `--check`: solo muestra versión actual vs disponible; exit 0 si estás actualizado, 10 si hay novedad. No descarga nada.
 - `--yes`: instala sin confirmación. En TTY pide confirmación `[s/N]`; sin TTY y sin `--yes` aborta.
@@ -658,8 +658,8 @@ Repara los hallazgos seguros con `doctor --fix` o edítalos a mano (el doctor no
 ### 7.1 Ciclo de trabajo recomendado
 
 1. **Arranque**: `brain --brain <slug> context --budget 3000` (o `brain_context`), y si hay trabajo con continuidad `brain --brain <slug> session start "<objetivo>"`.
-2. **Buscar antes de crear**: `brain search "…"` (o `brain_search`); si existe una página, actualiza con `brain update` / `brain_update` en vez de duplicar.
-3. **Escribir**: `remember`/`decision`/`discovery`/`correction` para hechos, decisiones, descubrimientos y correcciones; `brain update` o edición de markdown para páginas wiki.
+2. **Buscar antes de crear**: `brain search "…"` (o `brain_search`); si existe una página, actualiza con `brain edit` / `brain_update` en vez de duplicar.
+3. **Escribir**: `remember`/`decision`/`discovery`/`correction` para hechos, decisiones, descubrimientos y correcciones; `brain edit` o edición de markdown para páginas wiki.
 4. **Cierre**: `brain session summary --done "…" --discovered "…" --decided "…" --pending "…" --notes "…"` y opcionalmente `--close`. La versión MCP es `brain_session_summary` (con `close: true`).
 5. Si el hook `Stop` bloquea, guarda lo durable o responde «nada que guardar».
 
@@ -1546,7 +1546,7 @@ Plantilla mínima:
 Fuente de verdad: markdown en `~/.brain/brains/<slug>/` (`AGENTS.md`, `wiki/index.md`, `wiki/pages/`, `wiki/sessions/`, `wiki/log.md`). `.brain/index.sqlite` es un índice FTS derivado y reconstruible. Cualquier agente puede leer y editar el markdown siguiendo el `AGENTS.md` del cerebro; CLI, MCP y hook son capas finas.
 
 - Arranque: `brain --brain <slug> context --budget 3000` (o MCP `brain_context`) y, si hay continuidad, `brain --brain <slug> session start "objetivo"`.
-- Buscar antes de crear: `brain --brain <slug> search "consulta"` (o MCP `brain_search`); si existe, actualiza con `brain update` / `brain_update`.
+- Buscar antes de crear: `brain --brain <slug> search "consulta"` (o MCP `brain_search`); si existe, actualiza con `brain edit` / `brain_update`.
 - Escribir: `brain --brain <slug> remember|decision|discovery|correction` o MCP `brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`, `brain_update`.
 - Relaciones: `[[slug]]` o `related` en frontmatter (`related_to`, `supersedes`, `contradicts`, `derived_from`, `governed_by`, `documented_by`, `solves`, `documents`, `supports`).
 - Doctor: `brain --brain <slug> doctor` (o MCP `brain_doctor`).
@@ -1651,7 +1651,7 @@ El MCP de 2.x sigue siendo STDIO con el mismo formato (`{"command": ".../brain",
 En el `AGENTS.md` o `CLAUDE.md` del proyecto:
 
 1. Añade `BRAIN_USE: local` y `BRAIN_SLUG: <slug>`.
-2. Sustituye comandos 1.x por los de 2.x (`context`, `search`, `session start|summary`, `hook`, `remember`, `decision`, `discovery`, `correction`, `update`).
+2. Sustituye comandos 1.x por los de 2.x (`context`, `search`, `session start|summary`, `hook`, `remember`, `decision`, `discovery`, `correction`, `edit`).
 3. Elimina referencias a `brain agents`, TUI, API `serve`, daemon, `watch`, `sync`, `backup`, `migrate`, embeddings, curator y jobs.
 4. Mantén el protocolo de arranque, búsqueda, escritura y cierre (sección 13).
 
@@ -1741,7 +1741,7 @@ cargo test --workspace           # 39 tests Rust
 cd plugins/dsh-brain-local && node --test   # 13 tests del plugin DSH
 ```
 
-- `scripts/test-cli.sh` compila el CLI, crea un `--home` temporal y recorre todos los subcomandos (`init`, `create`, `list`, `show`, `rename`, `archive`, `remember`, `decision`, `discovery`, `correction`, `update`, `get`, `items`, `search`, `doctor`, `reindex`, `history`, `links`, `context`, `session`, `hook`, `mcp`, `web`, `export`), incluidos errores esperados. No toca `~/.brain` real ni deja procesos en segundo plano; con `BRAIN_BIN=<ruta>` permite probar otro binario y con `KEEP=1` conserva el directorio temporal.
+- `scripts/test-cli.sh` compila el CLI, crea un `--home` temporal y recorre todos los subcomandos (`init`, `create`, `list`, `show`, `rename`, `archive`, `remember`, `decision`, `discovery`, `correction`, `edit`, `update`, `get`, `items`, `search`, `doctor`, `reindex`, `history`, `links`, `context`, `session`, `hook`, `mcp`, `web`, `export`), incluidos errores esperados. No toca `~/.brain` real ni deja procesos en segundo plano; con `BRAIN_BIN=<ruta>` permite probar otro binario y con `KEEP=1` conserva el directorio temporal.
 
 - El workspace usa Rust 1.88 (edition 2024). CI compila y prueba en Ubuntu y macOS (`ubuntu-latest`, `macos-latest`); tras los tests Rust, instala Node 24 y ejecuta `node --test` en `plugins/dsh-brain-local`.
 - Los tests que escriben usan `--home` temporal; nunca la `~/.brain` real.
@@ -1800,7 +1800,7 @@ Workflows de GitHub Actions:
 | `brain: indica --brain <slug> o define default_brain en config.toml` | Hay varios cerebros y ninguno por defecto. Pasa `--brain` o define `default_brain`. |
 | `brain: no encontrado: brain '<x>'` | Slug/nombre inexistente o mal escrito (`brain list --all`). |
 | `brain: conflicto: ya existe un brain en <ruta>` | El destino de `create` ya tiene `brain.toml`. Usa otro slug o `--path`. |
-| `brain: conflicto: ya existe la página '<id>'` | El id ya existe; usa `update` o cambia el título. |
+| `brain: conflicto: ya existe la página '<id>'` | El id ya existe; usa `edit` o cambia el título. |
 | `frontmatter ausente: el fichero debe empezar por '---'` | Un `.md` de `pages/`/`sessions/` no tiene el delimitador inicial. |
 | `frontmatter sin cierre '---'` / `frontmatter inválido: …` | Corrige el bloque YAML de la página que indique `doctor`. |
 | `tipo de página inválido: '<x>'; usa uno de …` | `type` fuera de la lista de tipos admitidos. |
@@ -1841,7 +1841,7 @@ brain --brain <slug> discovery "Título" --evidence "…" --confidence 0.9
 brain --brain <slug> correction "Título" --context "…" --solution "…" --prevents "…"
 brain --brain <slug> get <id> [--json]
 brain --brain <slug> items [--kind t] [--status s] [--tag t] [--json]
-brain --brain <slug> update <id> [--title …] [--content …] [--status …] [--add-tag …] [--remove-tag …] [--relate tipo:target]
+brain --brain <slug> edit <id> [--title …] [--content …] [--status …] [--add-tag …] [--remove-tag …] [--relate tipo:target]
 
 # Consulta
 brain --brain <slug> search "consulta" [--kind …] [--status …] [--tag …] [--limit N] [--json]
@@ -1879,7 +1879,7 @@ Secuencia diaria mínima con un agente:
 
 1. `brain --brain <slug> context --budget 3000` (o lo inyecta el hook/plugin).
 2. `brain --brain <slug> search "<tema>"`.
-3. Guardar con `remember`/`decision`/`discovery`/`correction` o actualizar con `update`.
+3. Guardar con `remember`/`decision`/`discovery`/`correction` o actualizar con `edit`.
 4. `brain --brain <slug> session summary --done "…" --pending "…" --close`.
 
 ## 19. Documentación relacionada

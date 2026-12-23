@@ -135,10 +135,10 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Edita una página existente; sin <item>, actualiza el binario desde GitHub
-    Update {
-        /// Página a editar; si se omite, el comando auto-actualiza el binario
-        item: Option<String>,
+    /// Edita una página existente
+    Edit {
+        /// Página a editar
+        item: String,
         #[arg(long)]
         title: Option<String>,
         #[arg(long)]
@@ -170,7 +170,9 @@ enum Command {
         prevents: Option<String>,
         #[arg(long)]
         confidence: Option<f64>,
-        // --- auto-update (solo sin <item>) ---
+    },
+    /// Auto-actualiza el binario desde GitHub Releases
+    Update {
         /// Solo comprueba la última release; no descarga ni instala (exit 10 si hay novedad)
         #[arg(long)]
         check: bool,
@@ -523,8 +525,8 @@ fn run() -> Result<()> {
                 }
             }
         }
-        Command::Update {
-            item: Some(item),
+        Command::Edit {
+            item,
             title,
             summary,
             content,
@@ -540,10 +542,9 @@ fn run() -> Result<()> {
             solution,
             prevents,
             confidence,
-            ..
         } => {
             let mut repo = open_brain(&store, &config, cli_brain.as_deref())?;
-            let page = repo.update_page(&item, &format!("update — {item}"), |page| {
+            let page = repo.update_page(&item, &format!("edit — {item}"), |page| {
                 if let Some(title) = title {
                     page.title = title;
                 }
@@ -919,17 +920,14 @@ fn run() -> Result<()> {
                 println!("push: {}", report.remote);
             }
         }
-        // Auto-update: brain update sin <item>.
-        #[allow(unreachable_patterns)]
+        // Auto-update: brain update.
         Command::Update {
-            item: None,
             check,
             yes,
             repo,
             timeout,
             to,
             base_url,
-            ..
         } => {
             let opts = update::UpdateOptions {
                 check,
@@ -1365,7 +1363,7 @@ fn shell_has_brain_write(command: &str) -> bool {
             break;
         }
         match subcommand {
-            Some("remember" | "decision" | "discovery" | "correction" | "update") => return true,
+            Some("remember" | "decision" | "discovery" | "correction" | "edit") => return true,
             Some("session") => {
                 let next = tokens
                     .find(|token| !token.starts_with('-'))

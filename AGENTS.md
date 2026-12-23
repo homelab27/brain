@@ -35,7 +35,7 @@ This file provides guidance to the AI agent when working with code in this repos
 Fuente de verdad: markdown en `~/.brain/brains/brain/` (`AGENTS.md`, `wiki/index.md`, `wiki/pages/`, `wiki/sessions/`, `wiki/log.md`). `.brain/index.sqlite` es un índice FTS derivado. Cualquier agente puede leer y editar el markdown siguiendo el `AGENTS.md` del cerebro; CLI, MCP y hook son capas finas.
 
 - Arranque: `brain_context` / `brain --brain brain context --budget 3000` y, si hay continuidad, `brain_session_start` / `brain --brain brain session start "objetivo"`.
-- Buscar antes de crear: `brain_search` / `brain --brain brain search "consulta"`; si existe, actualiza con `brain_update` / `brain update`.
+- Buscar antes de crear: `brain_search` / `brain --brain brain search "consulta"`; si existe, actualiza con `brain_update` / `brain edit`.
 - Escribir: `brain_remember` (hechos), `brain_decision` (rationale y alternativas), `brain_discovery` (evidencia y confianza), `brain_correction` (error y solución).
 - Relaciones: `[[slug]]` o `related` en frontmatter (`related_to`, `supersedes`, `contradicts`, `derived_from`, `governed_by`, `documented_by`, `solves`, `documents`, `supports`); no hay tools de relaciones en 2.x.
 - Doctor: `brain_doctor` / `brain --brain brain doctor`; comprueba índice, enlaces, frontmatter, fechas, adjuntos, log y almacén.

@@ -2,6 +2,13 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git.
 
+## 3.0.0
+
+- `brain edit <id>` (issue #77): edita páginas con todos los flags que antes usaba `brain update <id>`.
+- **BREAKING CHANGE:** `brain update` queda solo para auto-actualizar el binario desde GitHub Releases. `brain update <id>` ya no edita páginas; usa `brain edit <id>`.
+- El hook de sesión y el plugin DSH reconocen `brain edit` como escritura en Brain.
+- Tests en `scripts/test-cli.sh` para `edit`; versión 3.0.0 en `Cargo.toml`, `Cargo.lock` y plugin de Claude; README y `docs/GUIA.md` actualizados.
+
 ## 2.10.0
 
 - `brain update` (issue #75): auto-update integrado del binario desde las releases de GitHub de `homelab27/brain`. Sin `<item>`, el subcomando consulta la última release, compara semver con la versión instalada y, con novedad, detecta el target, descarga el asset `brain-<tag>-<target>.tar.gz|.zip`, verifica su SHA256 contra `SHA256SUMS.txt`, conserva backup del binario anterior (`brain.bak`) e instala de forma atómica (temporal en el mismo directorio + `rename`). Flags: `--check` (solo consulta; exit 10 si hay actualización, 0 si estás al día), `--yes` (instala sin confirmación; sin TTY y sin `--yes` aborta), `--to <ruta>`, `--repo <owner/name>`, `--timeout <segs>`. Checksum inválido o fallo de red no sustituyen el binario ni dejan residuos. Con `<item>` sigue editando páginas como siempre.

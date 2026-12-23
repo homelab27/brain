@@ -6,7 +6,7 @@ Sustituye al hook `SessionStart`/`Stop` del plugin de Claude, que DSH no tiene:
 
 - **Al crear un agente** (`agent/created`): si el proyecto declara `BRAIN_USE: local` en su `AGENTS.md`, ejecuta `brain --brain <slug> context --budget <n>` y llama a `agent.inject(...)` con el contexto. Antes de la primera petición del modelo.
 - **Al cerrar el turno** (`agent/turn-stopping`): si hubo trabajo sin escritura en Brain, hace un único `agent.steer(...)` recordando guardar o responder «nada que guardar». No usa transcript.
-- **Qué cuenta como escritura**: tools `brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`, `brain_update`, `brain_session_summary` (con o sin prefijo `mcp__<server>__`), `write`/`edit` dentro de `~/.brain/brains/<slug>/`, `apply_patch` que toque ese directorio, o una llamada shell a `brain remember|decision|discovery|correction|update|session summary`.
+- **Qué cuenta como escritura**: tools `brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`, `brain_update`, `brain_session_summary` (con o sin prefijo `mcp__<server>__`), `write`/`edit` dentro de `~/.brain/brains/<slug>/`, `apply_patch` que toque ese directorio, o una llamada shell a `brain remember|decision|discovery|correction|edit|session summary`.
 - Los subagentes (`origin: subagent`) no reciben inyección propia.
 
 ## Requisitos

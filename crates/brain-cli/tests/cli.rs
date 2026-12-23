@@ -725,7 +725,7 @@ fn history_y_links() {
         &[
             "--brain",
             "congit",
-            "update",
+            "edit",
             &a_id,
             "--summary",
             "resumen actualizado",
@@ -784,7 +784,7 @@ fn history_y_links() {
     let c_id = String::from_utf8_lossy(&c.stdout).trim().to_string();
     let relate = brain(
         &home,
-        &["--brain", "congit", "update", &c_id, "--relate", &a_id],
+        &["--brain", "congit", "edit", &c_id, "--relate", &a_id],
     );
     assert_ok(&relate);
 
@@ -1065,7 +1065,7 @@ fn sync_con_remote_git() {
         &[
             "--brain",
             "sync",
-            "update",
+            "edit",
             &page_id,
             "--content",
             "version A",
@@ -1080,7 +1080,7 @@ fn sync_con_remote_git() {
         &[
             "--brain",
             "sync",
-            "update",
+            "edit",
             &page_id,
             "--content",
             "version B",
