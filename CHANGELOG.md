@@ -2,6 +2,13 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git.
 
+## 2.10.0
+
+- `brain update` (issue #75): auto-update integrado del binario desde las releases de GitHub de `homelab27/brain`. Sin `<item>`, el subcomando consulta la última release, compara semver con la versión instalada y, con novedad, detecta el target, descarga el asset `brain-<tag>-<target>.tar.gz|.zip`, verifica su SHA256 contra `SHA256SUMS.txt`, conserva backup del binario anterior (`brain.bak`) e instala de forma atómica (temporal en el mismo directorio + `rename`). Flags: `--check` (solo consulta; exit 10 si hay actualización, 0 si estás al día), `--yes` (instala sin confirmación; sin TTY y sin `--yes` aborta), `--to <ruta>`, `--repo <owner/name>`, `--timeout <segs>`. Checksum inválido o fallo de red no sustituyen el binario ni dejan residuos. Con `<item>` sigue editando páginas como siempre.
+- Nuevas dependencias: `ureq`, `sha2`, `flate2`, `tar`, `zip`.
+- Tests de integración con servidor HTTP local (sin red real): `--check` con novedad y al día, instalación con backup, checksum inválido y no-TTY sin `--yes`.
+- Versión 2.10.0 en `Cargo.toml` y `Cargo.lock`; README y `docs/GUIA.md` (2.2 y 4.23) actualizados.
+
 ## 2.9.0
 
 - `brain reindex` (issue #73): reconstruye de forma forzada `.brain/index.sqlite` desde el markdown reutilizando `BrainRepo::rebuild_index` e imprime el número de páginas indexadas. Útil tras editar páginas a mano o si el índice está corrupto sin que `doctor --fix` lo detecte; no es daemon ni watcher.
