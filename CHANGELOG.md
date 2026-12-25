@@ -2,6 +2,10 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git.
 
+## Unreleased
+
+- Nueva política de versionado (AGENTS.md): la versión se sube solo al cortar release; `MAJOR` se reserva a rupturas de contrato persistente (páginas/frontmatter, datos, API/web/MCP, hooks) y las rupturas de CLI van en `MINOR` con `BREAKING CHANGE`.
+
 ## 3.0.0
 
 - `brain edit <id>` (issue #77): edita páginas con todos los flags que antes usaba `brain update <id>`.
