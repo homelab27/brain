@@ -11,9 +11,11 @@ license: Apache-2.0
 ## Ejecución
 
 1. Verifica antes de afirmar: fmt, clippy, pruebas o la comprobación propia del cambio; anota lo que no pudiste comprobar.
-2. Guarda hechos con `brain_remember`, decisiones con `brain_decision` (rationale y alternativas) y errores resueltos con `brain_correction`. Relaciona páginas con enlaces `[[slug]]` o `related` en frontmatter si aplica, no con tablas.
-3. Cierra con `brain_session_summary` (hecho, descubierto, decidido y pendiente) o `brain session summary`.
-4. No guardes secretos, tokens ni datos personales.
+2. Guarda hechos con `brain --brain <slug> remember`, decisiones con `brain --brain <slug> decision` (rationale y alternativas) y errores resueltos con `brain --brain <slug> correction`. Si la página ya existe, actualízala con `brain --brain <slug> edit <id>`, no dupliques.
+3. Relaciona páginas con enlaces `[[slug]]`/`related` o `--relate tipo:target`, no con tablas.
+4. Cierra con `brain --brain <slug> session summary --done "…" --pending "…" --close`.
+5. No guardes secretos, tokens ni datos personales.
+6. Sin shell (Claude Desktop): usa las tools MCP `brain_remember`, `brain_decision`, `brain_correction`, `brain_update` y `brain_session_summary`.
 
 ## Salida
 
