@@ -592,6 +592,20 @@ brain update [--check] [--yes] [--repo <OWNER/NAME>] [--timeout <SEGS>] [--to <R
 
 `brain help [COMANDO]` o `brain <COMANDO> --help` muestran la ayuda; `brain --version` la versión. La web (`/ayuda`) sirve esta misma guía y la ayuda de cada comando.
 
+### 4.25 `brain skills`
+
+```text
+brain skills list
+brain skills install [--scope user|project] [--agent claude|codex|qwen|dsh|opencode|all]
+```
+
+Las skills `brain`, `brain-retomar` y `brain-cerrar` van embebidas en el binario (fuente: `plugins/brain/skills/`). `list` las enumera. `install` las escribe en `<agente>/skills/<nombre>/SKILL.md` y es idempotente (`instalada`, `actualizada` o `sin cambios`).
+
+- `--scope user`: `~/.claude/skills`, `~/.codex/skills`, `~/.qwen/skills`, `~/.dsh/skills`, `~/.config/opencode/skills`.
+- `--scope project`: `.claude/skills`, `.codex/skills`, `.qwen/skills`, `.dsh/skills`, `.opencode/skills` en el directorio actual.
+- Sin `--scope` en TTY pregunta `[u]suario o [p]royecto`; sin TTY exige `--scope`.
+- Sin `--agent` instala en los agentes detectados (si no hay ninguno, `claude`); `--agent all` fuerza los cinco.
+
 ## 5. Búsqueda y contexto
 
 ### 5.1 Cómo busca `brain search` / `brain_search`
@@ -931,13 +945,11 @@ Las skills viven en `plugins/brain/skills/` y (copiadas) en `~/.dsh/skills/` par
 - **`brain-retomar`** — al reanudar trabajo previo sobre un tema/objetivo. Pasos: `brain context --budget 3000`; leer `wiki/index.md`; `brain search` y `brain get` de los resúmenes relevantes; contrastar con el estado real (rama, diff, tests, ficheros); si se continúa, `brain session start`. Regla: el conocimiento de Brain es contexto, no estado verificado.
 - **`brain-cerrar`** — al terminar una unidad de trabajo documentable. Pasos: verificar (fmt, clippy, tests o la comprobación propia) y anotar lo no comprobado; guardar con `brain remember`, `brain decision` (rationale y alternativas) y `brain correction`; relacionar con `[[slug]]`/`related` o `--relate`; cerrar con `brain session summary --close`; nada de secretos.
 
-Copia a DSH (donde las skills se leen de `~/.dsh/skills/`):
+Instalación con un comando (ver 4.25):
 
 ```bash
-for s in brain brain-retomar brain-cerrar; do
-  install -d ~/.dsh/skills/$s
-  cp plugins/brain/skills/$s/SKILL.md ~/.dsh/skills/$s/SKILL.md
-done
+brain skills install --scope user --agent all   # usuario
+brain skills install --scope project            # proyecto actual
 ```
 
 ### 11.3 Plugin nativo de DeepSeek Harness (`plugins/dsh-brain-local`)

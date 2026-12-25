@@ -366,6 +366,19 @@ expect_line "sync smoke" "sync mensaje commit"
 git --git-dir "$REMOTE_DIR" ls-tree -r --name-only HEAD >"$OUT" || fail "sync ls-tree"
 expect_no_line ".brain/" "sync index"
 
+echo "== Skills"
+SKILL_HOME="$WORK/skills-home"
+mkdir -p "$SKILL_HOME"
+env -u BRAIN_DEFAULT -u BRAIN_HOME "$BIN" --home "$HOME_DIR" skills list >"$OUT" || fail "skills list"
+expect_line "brain" "skills list brain"
+env -u BRAIN_DEFAULT -u BRAIN_HOME HOME="$SKILL_HOME" "$BIN" --home "$HOME_DIR" skills install --scope user --agent claude >"$OUT" || fail "skills install user"
+[[ -f "$SKILL_HOME/.claude/skills/brain/SKILL.md" ]] || fail "skills install user sin SKILL.md"
+(
+  cd "$WORK"
+  env -u BRAIN_DEFAULT -u BRAIN_HOME HOME="$SKILL_HOME" "$BIN" --home "$HOME_DIR" skills install --scope project --agent codex >"$OUT"
+) || fail "skills install project"
+[[ -f "$WORK/.codex/skills/brain/SKILL.md" ]] || fail "skills install project sin SKILL.md"
+
 echo "== Errores esperados"
 expect_fail b subcomando-inexistente
 expect_fail b create

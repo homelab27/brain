@@ -4,6 +4,8 @@ Historial de versiones. Las release publicadas corresponden a las etiquetas `v*`
 
 ## Unreleased
 
+- `brain skills list|install`: instala las skills `brain`, `brain-retomar` y `brain-cerrar` embebidas en el binario. `--scope user|project` (pregunta en TTY si falta), `--agent claude|codex|qwen|dsh|opencode|all` (por defecto detecta agentes), idempotente.
+- Skill `brain`: rutas genéricas (`brain` en `PATH` o `~/.local/bin/brain`), sin rutas personales.
 - Skill canónica `brain` CLI-first (mapa de todos los subcomandos top-level y reglas) y skills `brain-retomar`/`brain-cerrar` reescritas con CLI como vía principal y MCP como fallback.
 - Migración de agentes con shell a skill + CLI; MCP queda congelado como fallback para clientes sin shell (Claude Desktop).
 - Documentación (`docs/GUIA.md`, `plugins/brain/README.md`, `README.md`) actualizada con la decisión.

@@ -45,6 +45,15 @@ claude plugin update brain@homelab27
 
 En Desktop, actualiza desde la ficha del marketplace. El auto-update de marketplaces de terceros está desactivado por defecto; actívalo en `/plugin` o en la UI de plugins.
 
+## Skills sin plugin
+
+```bash
+brain skills install --scope user --agent all
+brain skills install --scope project
+```
+
+`--scope` elige usuario o proyecto; `--agent` limita a `claude`, `codex`, `qwen`, `dsh`, `opencode` o `all`.
+
 ## Uso directo sin plugin
 
 Los cerebros son repositorios markdown normales: cualquier agente puede leer `wiki/index.md` y las páginas con sus herramientas de ficheros. El CLI (`brain search`, `brain context`, `brain doctor`) es la vía principal y el MCP es fallback para clientes sin shell.

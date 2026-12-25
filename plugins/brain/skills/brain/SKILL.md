@@ -10,7 +10,7 @@ license: Apache-2.0
 
 ## Regla
 
-- Vía principal: CLI `brain` (`/Users/destroyer/.local/bin/brain` o `brain` en `PATH`).
+- Vía principal: CLI `brain` (`brain` en `PATH` o `~/.local/bin/brain`).
 - Usa `--brain <slug>` o la variable `BRAIN_DEFAULT`; si no sabes el cerebro, `brain list`.
 - Los ficheros markdown son la verdad; el índice FTS y el MCP son capas finas.
 - Nunca guardes secretos, tokens ni datos personales. Archivar o borrar exige confirmación.
