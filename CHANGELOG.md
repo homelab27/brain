@@ -2,6 +2,12 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git.
 
+## 3.2.0
+
+- `brain skills install` (issue #86): añade agentes `qoder` (`~/.qoder/skills`, `.qoder/skills`) y `copilot` (`~/.copilot/skills`, `.github/skills`); `--agent all` incluye los siete.
+- Tests Rust y bloque `Skills` de `scripts/test-cli.sh`; GUIA 4.25 y README del plugin actualizados.
+- Versión 3.2.0 en `Cargo.toml`, `Cargo.lock` y plugin de Claude.
+
 ## 3.1.0
 
 - `brain skills list|install`: instala las skills `brain`, `brain-retomar` y `brain-cerrar` embebidas en el binario. `--scope user|project` (pregunta en TTY si falta), `--agent claude|codex|qwen|dsh|opencode|all` (por defecto detecta agentes), idempotente.
