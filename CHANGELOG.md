@@ -2,7 +2,7 @@
 
 Historial de versiones. Las release publicadas corresponden a las etiquetas `v*` del repositorio; el registro completo de fases previas a la 1.1.0 vive en el historial de Git.
 
-## Unreleased
+## 3.1.0
 
 - `brain skills list|install`: instala las skills `brain`, `brain-retomar` y `brain-cerrar` embebidas en el binario. `--scope user|project` (pregunta en TTY si falta), `--agent claude|codex|qwen|dsh|opencode|all` (por defecto detecta agentes), idempotente.
 - Skill `brain`: rutas genéricas (`brain` en `PATH` o `~/.local/bin/brain`), sin rutas personales.
