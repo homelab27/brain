@@ -1342,3 +1342,80 @@ fn update_sin_yes_en_no_tty_no_instala() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("--yes"), "{stderr}");
 }
+
+#[test]
+fn skills_install_project_scope_instala_skills() {
+    let home = tempdir().unwrap();
+    let project = tempdir().unwrap();
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_brain"))
+            .arg("--home")
+            .arg(home.path())
+            .args([
+                "skills", "install", "--scope", "project", "--agent", "claude",
+            ])
+            .current_dir(project.path())
+            .output()
+            .expect("ejecutar brain")
+    };
+    let out = run();
+    assert_ok(&out);
+    for skill in ["brain", "brain-retomar", "brain-cerrar"] {
+        let path = project
+            .path()
+            .join(".claude/skills")
+            .join(skill)
+            .join("SKILL.md");
+        assert!(path.is_file(), "falta {}", path.display());
+    }
+    let content =
+        std::fs::read_to_string(project.path().join(".claude/skills/brain/SKILL.md")).unwrap();
+    assert!(content.contains("CLI"));
+    assert!(!content.contains("/Users/"));
+    let again = run();
+    assert_ok(&again);
+    assert!(String::from_utf8_lossy(&again.stdout).contains("sin cambios"));
+}
+
+#[test]
+fn skills_install_user_scope_respeta_home() {
+    let brain_home = tempdir().unwrap();
+    let user_home = tempdir().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_brain"))
+        .arg("--home")
+        .arg(brain_home.path())
+        .args(["skills", "install", "--scope", "user", "--agent", "all"])
+        .env("HOME", user_home.path())
+        .output()
+        .expect("ejecutar brain");
+    assert_ok(&out);
+    for rel in [
+        ".claude/skills/brain/SKILL.md",
+        ".codex/skills/brain/SKILL.md",
+        ".qwen/skills/brain/SKILL.md",
+        ".dsh/skills/brain/SKILL.md",
+        ".config/opencode/skills/brain/SKILL.md",
+    ] {
+        assert!(user_home.path().join(rel).is_file(), "falta {rel}");
+    }
+}
+
+#[test]
+fn skills_install_sin_scope_en_no_tty_falla() {
+    let home = tempdir().unwrap();
+    let out = brain(home.path(), &["skills", "install"]);
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("--scope"), "{stderr}");
+}
+
+#[test]
+fn skills_list_muestra_las_tres_skills() {
+    let home = tempdir().unwrap();
+    let out = brain(home.path(), &["skills", "list"]);
+    assert_ok(&out);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    for skill in ["brain", "brain-retomar", "brain-cerrar"] {
+        assert!(stdout.lines().any(|line| line == skill), "{stdout}");
+    }
+}

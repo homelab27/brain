@@ -2,10 +2,10 @@ mod config;
 mod update;
 
 use std::collections::HashSet;
-use std::fs::File;
-use std::io::{BufRead, BufReader, IsTerminal, Read};
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader, IsTerminal, Read, Write};
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, bail};
 use brain_core::BrainError;
@@ -192,6 +192,11 @@ enum Command {
         #[arg(long, hide = true)]
         base_url: Option<String>,
     },
+    /// Instala o lista las skills de Brain embebidas (brain, brain-retomar, brain-cerrar)
+    Skills {
+        #[command(subcommand)]
+        action: SkillsAction,
+    },
     /// Busca con el índice FTS derivado (BM25)
     Search {
         query: String,
@@ -327,6 +332,202 @@ enum SessionCommand {
         #[arg(long)]
         close: bool,
     },
+}
+
+#[derive(Subcommand)]
+enum SkillsAction {
+    /// Instala las skills embebidas a nivel de usuario o de proyecto
+    Install {
+        /// Nivel: user (home del usuario) o project (directorio actual)
+        #[arg(long, value_parser = ["user", "project"])]
+        scope: Option<String>,
+        /// Agente destino: claude, codex, qwen, dsh, opencode o all (por defecto, los detectados)
+        #[arg(long)]
+        agent: Option<String>,
+    },
+    /// Lista las skills embebidas en el binario
+    List,
+}
+
+const EMBEDDED_SKILLS: &[(&str, &str)] = &[
+    (
+        "brain",
+        include_str!("../../../plugins/brain/skills/brain/SKILL.md"),
+    ),
+    (
+        "brain-retomar",
+        include_str!("../../../plugins/brain/skills/brain-retomar/SKILL.md"),
+    ),
+    (
+        "brain-cerrar",
+        include_str!("../../../plugins/brain/skills/brain-cerrar/SKILL.md"),
+    ),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SkillScope {
+    User,
+    Project,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SkillAgent {
+    Claude,
+    Codex,
+    Qwen,
+    Dsh,
+    Opencode,
+}
+
+impl SkillAgent {
+    const ALL: [SkillAgent; 5] = [
+        SkillAgent::Claude,
+        SkillAgent::Codex,
+        SkillAgent::Qwen,
+        SkillAgent::Dsh,
+        SkillAgent::Opencode,
+    ];
+
+    fn name(self) -> &'static str {
+        match self {
+            SkillAgent::Claude => "claude",
+            SkillAgent::Codex => "codex",
+            SkillAgent::Qwen => "qwen",
+            SkillAgent::Dsh => "dsh",
+            SkillAgent::Opencode => "opencode",
+        }
+    }
+
+    fn user_root(self, home: &Path) -> PathBuf {
+        match self {
+            SkillAgent::Claude => home.join(".claude"),
+            SkillAgent::Codex => home.join(".codex"),
+            SkillAgent::Qwen => home.join(".qwen"),
+            SkillAgent::Dsh => home.join(".dsh"),
+            SkillAgent::Opencode => home.join(".config/opencode"),
+        }
+    }
+
+    fn project_root(self, root: &Path) -> PathBuf {
+        match self {
+            SkillAgent::Claude => root.join(".claude"),
+            SkillAgent::Codex => root.join(".codex"),
+            SkillAgent::Qwen => root.join(".qwen"),
+            SkillAgent::Dsh => root.join(".dsh"),
+            SkillAgent::Opencode => root.join(".opencode"),
+        }
+    }
+}
+
+fn prompt_scope() -> Result<SkillScope> {
+    if !std::io::stdin().is_terminal() {
+        bail!("indica el nivel con --scope user o --scope project");
+    }
+    eprint!("Instalar skills a nivel [u]suario o [p]royecto? ");
+    std::io::stdout().flush().ok();
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line)?;
+    match line.trim().to_lowercase().as_str() {
+        "u" | "usuario" | "user" => Ok(SkillScope::User),
+        "p" | "proyecto" | "project" => Ok(SkillScope::Project),
+        other => bail!("nivel inválido: '{other}' (usa u o p)"),
+    }
+}
+
+fn parse_agents(raw: Option<&str>, scope: SkillScope, base: &Path) -> Result<Vec<SkillAgent>> {
+    let Some(raw) = raw else {
+        let detected: Vec<SkillAgent> = SkillAgent::ALL
+            .into_iter()
+            .filter(|agent| match scope {
+                SkillScope::User => agent.user_root(base).exists(),
+                SkillScope::Project => agent.project_root(base).exists(),
+            })
+            .collect();
+        return Ok(if detected.is_empty() {
+            vec![SkillAgent::Claude]
+        } else {
+            detected
+        });
+    };
+    let mut agents = Vec::new();
+    for name in raw.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        if name.eq_ignore_ascii_case("all") {
+            return Ok(SkillAgent::ALL.to_vec());
+        }
+        let agent = match name.to_lowercase().as_str() {
+            "claude" => SkillAgent::Claude,
+            "codex" => SkillAgent::Codex,
+            "qwen" => SkillAgent::Qwen,
+            "dsh" => SkillAgent::Dsh,
+            "opencode" => SkillAgent::Opencode,
+            _ => bail!("agente inválido: '{name}' (claude, codex, qwen, dsh, opencode o all)"),
+        };
+        if !agents.contains(&agent) {
+            agents.push(agent);
+        }
+    }
+    if agents.is_empty() {
+        bail!("indica al menos un agente con --agent");
+    }
+    Ok(agents)
+}
+
+fn install_skills(
+    scope: SkillScope,
+    agents: &[SkillAgent],
+    home: &Path,
+    project: &Path,
+) -> Result<()> {
+    for agent in agents {
+        let root = match scope {
+            SkillScope::User => agent.user_root(home),
+            SkillScope::Project => agent.project_root(project),
+        };
+        for (name, content) in EMBEDDED_SKILLS {
+            let dir = root.join("skills").join(name);
+            let path = dir.join("SKILL.md");
+            fs::create_dir_all(&dir)?;
+            let state = match fs::read_to_string(&path) {
+                Ok(existing) if existing == *content => "sin cambios",
+                Ok(_) => {
+                    fs::write(&path, content)?;
+                    "actualizada"
+                }
+                Err(_) => {
+                    fs::write(&path, content)?;
+                    "instalada"
+                }
+            };
+            println!("{state}\t{}\t{}\t{}", agent.name(), name, path.display());
+        }
+    }
+    Ok(())
+}
+
+fn run_skills(action: SkillsAction) -> Result<()> {
+    match action {
+        SkillsAction::List => {
+            for (name, _) in EMBEDDED_SKILLS {
+                println!("{name}");
+            }
+            Ok(())
+        }
+        SkillsAction::Install { scope, agent } => {
+            let scope = match scope.as_deref() {
+                Some("user") => SkillScope::User,
+                Some("project") => SkillScope::Project,
+                Some(other) => bail!("nivel inválido: '{other}' (user o project)"),
+                None => prompt_scope()?,
+            };
+            let base = match scope {
+                SkillScope::User => PathBuf::from(std::env::var("HOME").context("falta HOME")?),
+                SkillScope::Project => std::env::current_dir()?,
+            };
+            let agents = parse_agents(agent.as_deref(), scope, &base)?;
+            let home = PathBuf::from(std::env::var("HOME").context("falta HOME")?);
+            install_skills(scope, &agents, &home, &base)
+        }
+    }
 }
 
 fn main() {
@@ -941,6 +1142,7 @@ fn run() -> Result<()> {
                 std::process::exit(code);
             }
         }
+        Command::Skills { action } => run_skills(action)?,
     }
     Ok(())
 }
