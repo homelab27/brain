@@ -1395,6 +1395,8 @@ fn skills_install_user_scope_respeta_home() {
         ".qwen/skills/brain/SKILL.md",
         ".dsh/skills/brain/SKILL.md",
         ".config/opencode/skills/brain/SKILL.md",
+        ".qoder/skills/brain/SKILL.md",
+        ".copilot/skills/brain/SKILL.md",
     ] {
         assert!(user_home.path().join(rel).is_file(), "falta {rel}");
     }
@@ -1418,4 +1420,37 @@ fn skills_list_muestra_las_tres_skills() {
     for skill in ["brain", "brain-retomar", "brain-cerrar"] {
         assert!(stdout.lines().any(|line| line == skill), "{stdout}");
     }
+}
+
+#[test]
+fn skills_install_project_qoder_y_copilot() {
+    let home = tempdir().unwrap();
+    let project = tempdir().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_brain"))
+        .arg("--home")
+        .arg(home.path())
+        .args([
+            "skills",
+            "install",
+            "--scope",
+            "project",
+            "--agent",
+            "qoder,copilot",
+        ])
+        .current_dir(project.path())
+        .output()
+        .expect("ejecutar brain");
+    assert_ok(&out);
+    assert!(
+        project
+            .path()
+            .join(".qoder/skills/brain/SKILL.md")
+            .is_file()
+    );
+    assert!(
+        project
+            .path()
+            .join(".github/skills/brain/SKILL.md")
+            .is_file()
+    );
 }

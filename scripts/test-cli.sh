@@ -378,6 +378,12 @@ env -u BRAIN_DEFAULT -u BRAIN_HOME HOME="$SKILL_HOME" "$BIN" --home "$HOME_DIR" 
   env -u BRAIN_DEFAULT -u BRAIN_HOME HOME="$SKILL_HOME" "$BIN" --home "$HOME_DIR" skills install --scope project --agent codex >"$OUT"
 ) || fail "skills install project"
 [[ -f "$WORK/.codex/skills/brain/SKILL.md" ]] || fail "skills install project sin SKILL.md"
+(
+  cd "$WORK"
+  env -u BRAIN_DEFAULT -u BRAIN_HOME HOME="$SKILL_HOME" "$BIN" --home "$HOME_DIR" skills install --scope project --agent qoder,copilot >"$OUT"
+) || fail "skills install project qoder/copilot"
+[[ -f "$WORK/.qoder/skills/brain/SKILL.md" ]] || fail "skills install qoder sin SKILL.md"
+[[ -f "$WORK/.github/skills/brain/SKILL.md" ]] || fail "skills install copilot sin SKILL.md"
 
 echo "== Errores esperados"
 expect_fail b subcomando-inexistente

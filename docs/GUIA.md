@@ -596,15 +596,15 @@ brain update [--check] [--yes] [--repo <OWNER/NAME>] [--timeout <SEGS>] [--to <R
 
 ```text
 brain skills list
-brain skills install [--scope user|project] [--agent claude|codex|qwen|dsh|opencode|all]
+brain skills install [--scope user|project] [--agent claude|codex|qwen|dsh|opencode|qoder|copilot|all]
 ```
 
 Las skills `brain`, `brain-retomar` y `brain-cerrar` van embebidas en el binario (fuente: `plugins/brain/skills/`). `list` las enumera. `install` las escribe en `<agente>/skills/<nombre>/SKILL.md` y es idempotente (`instalada`, `actualizada` o `sin cambios`).
 
-- `--scope user`: `~/.claude/skills`, `~/.codex/skills`, `~/.qwen/skills`, `~/.dsh/skills`, `~/.config/opencode/skills`.
-- `--scope project`: `.claude/skills`, `.codex/skills`, `.qwen/skills`, `.dsh/skills`, `.opencode/skills` en el directorio actual.
+- `--scope user`: `~/.claude/skills`, `~/.codex/skills`, `~/.qwen/skills`, `~/.dsh/skills`, `~/.config/opencode/skills`, `~/.qoder/skills`, `~/.copilot/skills`.
+- `--scope project`: `.claude/skills`, `.codex/skills`, `.qwen/skills`, `.dsh/skills`, `.opencode/skills`, `.qoder/skills`, `.github/skills` en el directorio actual.
 - Sin `--scope` en TTY pregunta `[u]suario o [p]royecto`; sin TTY exige `--scope`.
-- Sin `--agent` instala en los agentes detectados (si no hay ninguno, `claude`); `--agent all` fuerza los cinco.
+- Sin `--agent` instala en los agentes detectados (si no hay ninguno, `claude`); `--agent all` fuerza los siete.
 
 ## 5. Búsqueda y contexto
 

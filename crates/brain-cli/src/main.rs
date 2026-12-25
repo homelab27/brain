@@ -341,7 +341,7 @@ enum SkillsAction {
         /// Nivel: user (home del usuario) o project (directorio actual)
         #[arg(long, value_parser = ["user", "project"])]
         scope: Option<String>,
-        /// Agente destino: claude, codex, qwen, dsh, opencode o all (por defecto, los detectados)
+        /// Agente destino: claude, codex, qwen, dsh, opencode, qoder, copilot o all (por defecto, los detectados)
         #[arg(long)]
         agent: Option<String>,
     },
@@ -377,15 +377,19 @@ enum SkillAgent {
     Qwen,
     Dsh,
     Opencode,
+    Qoder,
+    Copilot,
 }
 
 impl SkillAgent {
-    const ALL: [SkillAgent; 5] = [
+    const ALL: [SkillAgent; 7] = [
         SkillAgent::Claude,
         SkillAgent::Codex,
         SkillAgent::Qwen,
         SkillAgent::Dsh,
         SkillAgent::Opencode,
+        SkillAgent::Qoder,
+        SkillAgent::Copilot,
     ];
 
     fn name(self) -> &'static str {
@@ -395,6 +399,8 @@ impl SkillAgent {
             SkillAgent::Qwen => "qwen",
             SkillAgent::Dsh => "dsh",
             SkillAgent::Opencode => "opencode",
+            SkillAgent::Qoder => "qoder",
+            SkillAgent::Copilot => "copilot",
         }
     }
 
@@ -405,6 +411,8 @@ impl SkillAgent {
             SkillAgent::Qwen => home.join(".qwen"),
             SkillAgent::Dsh => home.join(".dsh"),
             SkillAgent::Opencode => home.join(".config/opencode"),
+            SkillAgent::Qoder => home.join(".qoder"),
+            SkillAgent::Copilot => home.join(".copilot"),
         }
     }
 
@@ -415,6 +423,8 @@ impl SkillAgent {
             SkillAgent::Qwen => root.join(".qwen"),
             SkillAgent::Dsh => root.join(".dsh"),
             SkillAgent::Opencode => root.join(".opencode"),
+            SkillAgent::Qoder => root.join(".qoder"),
+            SkillAgent::Copilot => root.join(".github"),
         }
     }
 }
@@ -460,7 +470,11 @@ fn parse_agents(raw: Option<&str>, scope: SkillScope, base: &Path) -> Result<Vec
             "qwen" => SkillAgent::Qwen,
             "dsh" => SkillAgent::Dsh,
             "opencode" => SkillAgent::Opencode,
-            _ => bail!("agente inválido: '{name}' (claude, codex, qwen, dsh, opencode o all)"),
+            "qoder" => SkillAgent::Qoder,
+            "copilot" => SkillAgent::Copilot,
+            _ => bail!(
+                "agente inválido: '{name}' (claude, codex, qwen, dsh, opencode, qoder, copilot o all)"
+            ),
         };
         if !agents.contains(&agent) {
             agents.push(agent);
