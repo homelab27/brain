@@ -657,8 +657,8 @@ Repara los hallazgos seguros con `doctor --fix` o edítalos a mano (el doctor no
 
 ### 7.1 Ciclo de trabajo recomendado
 
-1. **Arranque**: `brain --brain <slug> context --budget 3000` (o `brain_context`), y si hay trabajo con continuidad `brain --brain <slug> session start "<objetivo>"`.
-2. **Buscar antes de crear**: `brain search "…"` (o `brain_search`); si existe una página, actualiza con `brain edit` / `brain_update` en vez de duplicar.
+1. **Arranque**: `brain --brain <slug> context --budget 3000`, y si hay trabajo con continuidad `brain --brain <slug> session start "<objetivo>"`. En agentes con shell la vía principal es CLI + skill `brain`; las tools MCP `brain_*` son fallback para clientes sin shell.
+2. **Buscar antes de crear**: `brain search "…"`; si existe una página, actualiza con `brain edit` en vez de duplicar.
 3. **Escribir**: `remember`/`decision`/`discovery`/`correction` para hechos, decisiones, descubrimientos y correcciones; `brain edit` o edición de markdown para páginas wiki.
 4. **Cierre**: `brain session summary --done "…" --discovered "…" --decided "…" --pending "…" --notes "…"` y opcionalmente `--close`. La versión MCP es `brain_session_summary` (con `close: true`).
 5. Si el hook `Stop` bloquea, guarda lo durable o responde «nada que guardar».
@@ -673,6 +673,8 @@ Repara los hallazgos seguros con `doctor --fix` o edítalos a mano (el doctor no
 ## 8. MCP
 
 Brain expone un servidor **MCP sobre STDIO** (`brain mcp`). Capabilities: solo `tools` (no recursos ni prompts). El mensaje `initialize` incluye instrucciones que describen las tools.
+
+**MCP es el fallback para clientes sin shell** (Claude Desktop, clientes MCP genéricos) y se mantiene congelado, sin features nuevas. En agentes con terminal la vía recomendada es la skill `brain` + CLI (sección 11.2): menos contexto fijo y cobertura completa.
 
 ```bash
 brain --brain homelab-27 mcp
@@ -888,10 +890,10 @@ Se publica como marketplace del repo (`homelab27/brain`). Contiene:
 | Fichero | Función |
 |---|---|
 | `.claude-plugin/plugin.json` | manifiesto (`name: brain`, `version` = versión de Cargo.toml) |
-| `.mcp.json` | servidor MCP `brain` por STDIO vía `scripts/brain.sh mcp` |
 | `hooks/hooks.json` | hooks `SessionStart` → `brain hook start` (timeout 20) y `Stop` → `brain hook stop` (timeout 10) |
 | `scripts/brain.sh` | resuelve el binario y ejecuta `brain --brain "$BRAIN_BRAIN" …` |
-| `skills/brain-retomar/SKILL.md`, `skills/brain-cerrar/SKILL.md` | skills para retomar y cerrar |
+| `skills/brain/SKILL.md` | skill CLI-first de Brain: comandos, reglas y fallback MCP |
+| `skills/brain-retomar/SKILL.md`, `skills/brain-cerrar/SKILL.md` | skills para retomar y cerrar (CLI-first, fallback MCP) |
 | `README.md` | guía del plugin (sección 12.1) |
 
 `scripts/brain.sh` resuelve el binario en este orden:
@@ -919,19 +921,20 @@ claude plugin marketplace update homelab27
 claude plugin update brain@homelab27
 ```
 
-También existe la CLI interactiva (`/plugin marketplace add homelab27/brain`, `/plugin install brain@homelab27`) y Claude Desktop (Customize → Plugins → Add → Add marketplace → `homelab27/brain`, luego instalar `brain`). En Desktop, los skills y el MCP local funcionan; las sesiones cloud de claude.ai no ejecutan MCP STDIO.
+También existe la CLI interactiva (`/plugin marketplace add homelab27/brain`, `/plugin install brain@homelab27`) y Claude Desktop (Customize → Plugins → Add → Add marketplace → `homelab27/brain`, luego instalar `brain`). En Desktop, los skills funcionan y el MCP local hay que configurarlo a mano (sección 12.2); las sesiones cloud de claude.ai no ejecutan MCP STDIO.
 
 ### 11.2 Skills
 
-Ambas skills viven en `plugins/brain/skills/` y (copiadas) en `~/.dsh/skills/` para DeepSeek Harness u otros agentes con soporte de skills.
+Las skills viven en `plugins/brain/skills/` y (copiadas) en `~/.dsh/skills/` para DeepSeek Harness u otros agentes con soporte de skills. Las tres son **CLI-first**: usan `brain --brain <slug> …` y reservan las tools `brain_*` para agentes sin shell.
 
-- **`brain-retomar`** — al reanudar trabajo previo sobre un tema/objetivo. Pasos: `brain_context` con presupuesto razonable o `brain context --budget 3000`; leer `wiki/index.md`; `brain_search` y `brain_get` de los resúmenes relevantes; contrastar con el estado real (rama, diff, tests, ficheros); si se continúa, `brain_session_start`. Regla: el conocimiento de Brain es contexto, no estado verificado.
-- **`brain-cerrar`** — al terminar una unidad de trabajo documentable. Pasos: verificar (fmt, clippy, tests o la comprobación propia) y anotar lo no comprobado; guardar con `brain_remember`, `brain_decision` (rationale y alternativas) y `brain_correction`; relacionar con `[[slug]]`/`related`; cerrar con `brain_session_summary` o `brain session summary`; nada de secretos.
+- **`brain`** — mapa de todos los subcomandos top-level con ejemplo mínimo y reglas (arranque con `context`, búsqueda, escritura con `remember`/`decision`/`discovery`/`correction`/`edit`, cierre, `update` es el binario y no edita páginas). Los flags se consultan con `brain <comando> --help` o esta guía.
+- **`brain-retomar`** — al reanudar trabajo previo sobre un tema/objetivo. Pasos: `brain context --budget 3000`; leer `wiki/index.md`; `brain search` y `brain get` de los resúmenes relevantes; contrastar con el estado real (rama, diff, tests, ficheros); si se continúa, `brain session start`. Regla: el conocimiento de Brain es contexto, no estado verificado.
+- **`brain-cerrar`** — al terminar una unidad de trabajo documentable. Pasos: verificar (fmt, clippy, tests o la comprobación propia) y anotar lo no comprobado; guardar con `brain remember`, `brain decision` (rationale y alternativas) y `brain correction`; relacionar con `[[slug]]`/`related` o `--relate`; cerrar con `brain session summary --close`; nada de secretos.
 
 Copia a DSH (donde las skills se leen de `~/.dsh/skills/`):
 
 ```bash
-for s in brain-retomar brain-cerrar; do
+for s in brain brain-retomar brain-cerrar; do
   install -d ~/.dsh/skills/$s
   cp plugins/brain/skills/$s/SKILL.md ~/.dsh/skills/$s/SKILL.md
 done
@@ -950,7 +953,7 @@ Bundle Cordis host-only (sin build; JS) para **DSH 0.3.0-rc.4**. Porta al harnes
 Comportamiento:
 
 1. **`agent/created`** (listener serial, awaited): lee el `AGENTS.md` más cercano subiendo desde el `cwd` de la sesión sin salir de la raíz del workspace (directorio con `.git`). Solo actúa si el `AGENTS.md` declara `BRAIN_USE: local`; entonces resuelve el slug (`config.slug` → `BRAIN_SLUG` → nombre del workspace) y ejecuta `brain --brain <slug> context --budget <n>` con `ctx.subprocess` (timeout `timeoutMs`). Inyecta el texto con `agent.inject(...)` como mensaje `user` con `source.kind = "dsh-brain-local"`, antes del primer prompt. Si falla (binario ausente, error, timeout), avisa por `ctx.logger.warn` y no inyecta. Los subagentes (`origin: subagent` o `delegationDepth`) no reciben inyección propia.
-2. **`tools/result`** (observación; nunca modifica resultados): solo si la ejecución no es error. Marca `changed` si la tool es `write`, `edit` o `apply_patch`; marca `wroteBrain` si la tool es de escritura Brain (`brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`, `brain_update`, `brain_session_summary`, con o sin prefijo `mcp__<servidor>__`), si `write`/`edit` toca un fichero dentro de `~/.brain/brains/<slug>/` (con rutas relativas al `cwd`), si `apply_patch` incluye `*** Add/Update/Delete File:` o `*** Move to:` dentro de ese directorio, o si `bash` llama a `brain remember|decision|discovery|correction|update|session summary`.
+2. **`tools/result`** (observación; nunca modifica resultados): solo si la ejecución no es error. Marca `changed` si la tool es `write`, `edit` o `apply_patch`; marca `wroteBrain` si la tool es de escritura Brain (`brain_remember`, `brain_decision`, `brain_discovery`, `brain_correction`, `brain_update`, `brain_session_summary`, con o sin prefijo `mcp__<servidor>__`), si `write`/`edit` toca un fichero dentro de `~/.brain/brains/<slug>/` (con rutas relativas al `cwd`), si `apply_patch` incluye `*** Add/Update/Delete File:` o `*** Move to:` dentro de ese directorio, o si `bash` llama a `brain remember|decision|discovery|correction|edit|session summary`.
 3. **`agent/turn-stopping`** (serial): una vez por turno incrementa el contador. Si `reminder` está activo, no se ha recordado antes, no hubo escritura Brain y hubo cambios o al menos 3 turnos, hace un único `agent.steer(...)` con el texto de recordatorio (mismo espíritu que el `Stop` de Claude). No bloquea ni repite.
 
 Configuración (fila `brain-local` en el patch del perfil DSH):
@@ -1002,7 +1005,7 @@ Límites:
 
 ## 12. Instalación de Brain por agente
 
-Cada agente se integra en tres piezas independientes: **MCP** (tools `brain_*`), **hooks** (contexto y recordatorio, protocolo tipo Claude) e **instrucciones** (`AGENTS.md`/`CLAUDE.md` de usuario y proyecto). Los tres son opcionales; con instrucciones + CLI ya se puede trabajar.
+Cada agente se integra en tres piezas independientes: **CLI + skill** (vía principal en agentes con shell), **hooks** (contexto y recordatorio, protocolo tipo Claude) e **instrucciones** (`AGENTS.md`/`CLAUDE.md` de usuario y proyecto). Los tres son opcionales; con instrucciones + CLI ya se puede trabajar. **MCP** (tools `brain_*`) queda como fallback para clientes sin shell (Claude Desktop, clientes MCP genéricos); en agentes con terminal se recomienda no cargarlo para ahorrar contexto.
 
 Antes de empezar:
 
@@ -1038,11 +1041,13 @@ brain --brain <slug> hook start --budget 200
 | CommandCode | `~/.commandcode/AGENTS.md` | `AGENTS.md` o `.commandcode/AGENTS.md` | `~/.commandcode/mcp.json` o `.commandcode/mcp.json` | `~/.commandcode/settings.json` |
 | DeepSeek Harness | `~/.dsh/AGENTS.md` | `AGENTS.md` | `~/.dsh/profiles/<perfil>/cordis.patch.yml` (fila `mcp-brain`) | Plugin nativo `dsh-brain-local` |
 | GitHub Copilot CLI | `~/.copilot/copilot-instructions.md` | `.github/copilot-instructions.md` o `AGENTS.md` | `~/.copilot/mcp-config.json`, `.mcp.json` o `.github/mcp.json` | `~/.copilot/hooks/*.json` o `.github/hooks/*.json` |
-| Cliente MCP genérico | — | — | configuración propia | — |
+| Cliente MCP genérico | — | — | configuración propia (única vía) | — |
+
+En agentes con shell, la columna MCP es opcional y se recomienda desactivarla si la skill `brain` + CLI está disponible. Claude Desktop no tiene shell: depende de MCP.
 
 ### 12.1 Claude Code
 
-Instalación recomendada con plugin (MCP + hooks + skills):
+Instalación recomendada con plugin (hooks + skills CLI-first). En Claude Code el MCP de Brain no se carga: se usa `brain` por CLI. Claude Desktop no tiene shell y necesita el MCP manual global de la sección 12.2.
 
 ```bash
 claude plugin marketplace add homelab27/brain
@@ -1086,8 +1091,8 @@ MCP manual, si no usas plugin, en `.mcp.json` del proyecto:
 
 Dos formas:
 
-1. **Plugin** (MCP + hooks + skills): Customize → Plugins → Add → Add marketplace → `homelab27/brain`; construye el repo privado con la GitHub App de Claude si hace falta. Funciona en Desktop/Cowork local; las sesiones cloud de claude.ai no ejecutan MCP STDIO.
-2. **MCP manual global**: una entrada en `~/Library/Application Support/Claude/claude_desktop_config.json` con `args: ["mcp", "--no-default-brain"]` y, en las instrucciones de cada Project, `BRAIN_SLUG: <slug>` y el requisito de pasar `brain` en cada tool. Ver la sección 8.4.
+1. **Plugin** (hooks + skills): Customize → Plugins → Add → Add marketplace → `homelab27/brain`; construye el repo privado con la GitHub App de Claude si hace falta.
+2. **MCP manual global** (obligatorio en Desktop para leer/escribir Brain, porque no hay shell): una entrada en `~/Library/Application Support/Claude/claude_desktop_config.json` con `args: ["mcp", "--no-default-brain"]` y, en las instrucciones de cada Project, `BRAIN_SLUG: <slug>` y el requisito de pasar `brain` en cada tool. Ver la sección 8.4. Las sesiones cloud de claude.ai no ejecutan MCP STDIO.
 
 ### 12.3 Qoder
 

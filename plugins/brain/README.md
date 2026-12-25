@@ -2,9 +2,8 @@
 
 Plugin de [Brain](https://github.com/homelab27/brain) para Claude Code y Claude Desktop. Aporta:
 
-- Servidor MCP `brain` (STDIO), capa fina sobre los cerebros markdown de `~/.brain/brains/`.
+- Skills CLI-first `brain`, `brain-retomar` y `brain-cerrar` (vía principal en Claude Code).
 - Hook `SessionStart` que inyecta contexto acotado por presupuesto (índice, log reciente y última sesión) y hook `Stop` que bloquea una vez la salida si la sesión fue sustancial y no hubo escritura en Brain, pidiendo guardar o responder «nada que guardar».
-- Skills `brain-retomar` y `brain-cerrar`.
 
 La versión del plugin sigue la versión de Brain; cada release publica binarios nuevos.
 
@@ -23,7 +22,7 @@ O desde la CLI interactiva: `/plugin marketplace add homelab27/brain` y `/plugin
 2. Indica `homelab27/brain` (repo privado: conecta la GitHub App de Claude con acceso al repo).
 3. Instala el plugin `brain`.
 
-Los skills y el MCP local funcionan en Claude Code y en Desktop/Cowork local; las sesiones cloud de claude.ai no ejecutan MCP por STDIO.
+En Claude Code se usan las skills + CLI (`brain` en PATH o `~/.local/bin/brain`); el plugin no carga MCP. Claude Desktop no tiene shell: configura el MCP manual global (sección 8.4 de `docs/GUIA.md`). Las sesiones cloud de claude.ai no ejecutan MCP por STDIO.
 
 ## Binario de Brain
 
@@ -48,4 +47,4 @@ En Desktop, actualiza desde la ficha del marketplace. El auto-update de marketpl
 
 ## Uso directo sin plugin
 
-Los cerebros son repositorios markdown normales: cualquier agente puede leer `wiki/index.md` y las páginas con sus herramientas de ficheros. El CLI (`brain search`, `brain context`, `brain doctor`) y el MCP son opcionales.
+Los cerebros son repositorios markdown normales: cualquier agente puede leer `wiki/index.md` y las páginas con sus herramientas de ficheros. El CLI (`brain search`, `brain context`, `brain doctor`) es la vía principal y el MCP es fallback para clientes sin shell.
