@@ -52,7 +52,7 @@ brain skills install --scope user --agent all
 brain skills install --scope project
 ```
 
-`--scope` elige usuario o proyecto; `--agent` limita a `claude`, `codex`, `qwen`, `dsh`, `opencode` o `all`.
+`--scope` elige usuario o proyecto; `--agent` limita a `claude`, `codex`, `qwen`, `dsh`, `opencode`, `qoder`, `copilot` o `all`.
 
 ## Uso directo sin plugin
 
